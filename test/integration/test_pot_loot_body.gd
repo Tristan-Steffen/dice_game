@@ -77,6 +77,11 @@ func test_money_falls_as_loose_chips_and_energy_as_violet_cells() -> void:
 	assert_gt(tint.b, tint.g * 1.5, "violett")
 	assert_gt(tint.r, tint.g, "violett")
 
+func test_each_rarity_of_money_falls_in_its_own_chips() -> void:
+	var chips := Pack.RARITIES.map(func(tier: int) -> Array:
+		return PotLootBody.parts_of(PotPrize.money_piece(tier)).map(func(part: Dictionary) -> int: return part["chip"]))
+	assert_eq(chips, [[1, 1, 1], [5, 5], [25], [25, 5, 5, 5, 5], [100]])
+
 func test_every_kind_stands_inside_its_foot_on_the_glass() -> void:
 	var goods := [] + items
 	goods.append(PotPrize.powerbank_piece())

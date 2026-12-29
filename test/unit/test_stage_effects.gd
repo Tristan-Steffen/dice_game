@@ -266,7 +266,7 @@ func test_the_texts_name_the_built_numbers() -> void:
 
 ## Kein sichtbarer Text spricht noch von Runden, Blinds oder Überladung (geparkte Mechaniken ausgenommen).
 func test_no_text_speaks_of_rounds() -> void:
-	var dead := RegEx.create_from_string("Runde|Rundenende|\\bBlinds?\\b|Überladung|[Aa]ufschieb|Vorschuß|\\bHebel\\b")
+	var dead := RegEx.create_from_string("Runde(?!t)|Rundenende|\\bBlinds?\\b|Überladung|[Aa]ufschieb|Vorschuß|\\bHebel\\b")
 	var texts: Array[String] = []
 	for charm in Charm.all():
 		texts.append(charm.description)

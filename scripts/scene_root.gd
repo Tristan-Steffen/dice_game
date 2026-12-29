@@ -263,10 +263,8 @@ const LOG_BAR_HEIGHT := 0.16
 var title_view: TitleView
 var title_prev_mode: CameraRig.Mode = CameraRig.Mode.OVERVIEW
 
-## Lexikon als Hub-Seite; geöffnet aus dem Hub-Fußknopf oder per Schlüsselwort-
-## Klick (Laden-Tooltip). Schließen fliegt nach lexikon_prev_mode zurück.
-var lexikon_view: LexikonView
-var lexikon_prev_mode: CameraRig.Mode = CameraRig.Mode.HUB
+## Woher der Spieler ans Lexikon kam: dorthin führt der Rechtsklick.
+var lexikon_prev_mode: CameraRig.Mode = CameraRig.Mode.OVERVIEW
 
 ## Auszahlungs-Seite des Etappenendes (Hub-Seite): sie steht, solange die
 ## Zeremonie zählt, und hält der Ablauf bis zum Kassieren an.
@@ -318,7 +316,8 @@ var score_click_zone: StaticBody3D
 var workshop_click_zone: StaticBody3D
 var chips_click_zone: StaticBody3D
 var bank_click_zone: StaticBody3D
-var house_bank: TableBankView
+var lexikon_pit: LexikonPitView
+var lexikon_pointer := Vector2.ZERO  # der Zeiger während eines Zugs, aus den Ereignissen
 var jukebox_click_zone: StaticBody3D
 var jukebox: JukeboxView
 var table_body: TableBodyView
@@ -1089,22 +1088,24 @@ func _setup_camera_targets() -> void:
 	# verschoben, damit die Charm-Konsolen mit im Blick sind.
 	camera_rig.configure_pit_target(Vector3(DicePit.PIT_CENTER.x + PIT_ZOOM_UP, 0.0, DicePit.PIT_CENTER.z))
 	_setup_charms_zoom()
-	_setup_house_bank()
+	_setup_lexikon()
 	_setup_jukebox()
 	_setup_glide_bounds()
 
-## Die BANK des Hauses im linken Band: Station und Klickzone aus ihrem Tablett.
-func _setup_house_bank() -> void:
-	house_bank = get_tree().root.find_child("Bank", true, false) as TableBankView
-	if house_bank == null:
+## Das LEXIKON im linken Band: Station, Klickzone und das Loch in der Anzeige aus seinem Grundriß.
+func _setup_lexikon() -> void:
+	lexikon_pit = get_tree().root.find_child("Lexikon", true, false) as LexikonPitView
+	if lexikon_pit == null:
 		return
-	var frame := TableBankView.frame_rect()
-	var mid := house_bank.to_global(Vector3(frame.get_center().x, 0.0, frame.get_center().y))
-	var library := TableBankView.library_rect()
-	camera_rig.configure_bank_target(
-		house_bank.to_global(Vector3(library.get_center().x, 0.0, library.get_center().y)),
-		Vector2(library.size.y, library.size.x) * 0.5)
-	bank_click_zone = _add_click_zone("BankClickZone", mid, Vector3(frame.size.x, 4.0, frame.size.y))
+	var frame := LexikonPitView.frame_rect()
+	var mid := lexikon_pit.to_global(Vector3(frame.get_center().x, 0.0, frame.get_center().y))
+	camera_rig.configure_bank_target(mid, Vector2(frame.size.y, frame.size.x) * 0.5)
+	bank_click_zone = _add_click_zone("LexikonClickZone", mid, Vector3(frame.size.x, 4.0, frame.size.y))
+	lexikon_pit.sound.connect(func(sfx: StringName) -> void: _sfx(sfx))
+	if table_screen != null:
+		var pit := LexikonPitView.pit_rect()
+		table_screen.set_lift_pit(TableScreen.PIT_LEXIKON,
+			lexikon_pit.to_global(Vector3(pit.get_center().x, 0.0, pit.get_center().y)), pit.size * 0.5)
 
 ## Die JUKEBOX in der Ecke oben rechts: Station und Klickzone aus ihrem Grundriß.
 func _setup_jukebox() -> void:
@@ -1207,15 +1208,81 @@ func _save_jukebox() -> void:
 	title_view.settings.jukebox_order = music_director.order_files()
 	title_view.settings.save()
 
-## Die BIBLIOTHEK der Bank: der Würfel oder das Modul unter dem Zeiger steht auf ihrem Schirm.
-func _sync_house_bank() -> void:
-	if house_bank == null or not is_instance_valid(house_bank):
+const LEXIKON_OWNED_FRAMES := 20
+
+## Steht der Spieler am Lexikon und darf es bedienen? Von fern ist ein Klick der Flug dorthin.
+func _lexikon_live() -> bool:
+	return lexikon_pit != null and is_instance_valid(lexikon_pit) and _table_operable() \
+		and camera_rig.mode == CameraRig.Mode.BANK and not camera_rig.free_camera and not _lexikon_blocked()
+
+## Was modal steht, sperrt auch das Lexikon.
+func _lexikon_blocked() -> bool:
+	return log_open or _pot_holding or not _slot_pick.is_empty() or not _charm_swap.is_empty() \
+		or _pack_choice_modal() or _part_install_forced() or _install_seating
+
+func _sync_lexikon() -> void:
+	if lexikon_pit == null or not is_instance_valid(lexikon_pit):
 		return
-	var index := -1
-	if _table_operable():
-		var mouse := get_viewport().get_mouse_position()
-		index = house_bank.item_at(camera_rig.project_ray_origin(mouse), camera_rig.project_ray_normal(mouse))
-	house_bank.show_item(index)
+	var mouse := get_viewport().get_mouse_position()
+	var origin := camera_rig.project_ray_origin(mouse)
+	var dir := camera_rig.project_ray_normal(mouse)
+	var live := _lexikon_live()
+	if lexikon_pit.pressing():
+		mouse = lexikon_pointer
+		origin = camera_rig.project_ray_origin(mouse)
+		dir = camera_rig.project_ray_normal(mouse)
+		if not live:
+			lexikon_pit.release_hard()
+		else:
+			lexikon_pit.drag(origin, dir, mouse, get_process_delta_time())
+			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+				lexikon_pit.release(mouse)
+	lexikon_pit.hover(origin, dir, live)
+	if run != null and Engine.get_process_frames() % LEXIKON_OWNED_FRAMES == 0:
+		lexikon_pit.set_owned(_owned_lexikon_ids())
+
+## Die Einträge dessen, was der Spieler besitzt.
+func _owned_lexikon_ids() -> Dictionary:
+	var ids := {}
+	for charm in run.owned_charms:
+		ids["charm:%s" % charm.id] = true
+	for essence_id in run.pool_essence_ids():
+		ids["essence:%s" % essence_id] = true
+	for row: Array in run.combo_parts.values():
+		for part: ComboPart in row:
+			if part != null:
+				ids["part:%s" % part.id] = true
+	for part in run.pending_parts:
+		ids["part:%s" % part.id] = true
+	return ids
+
+## Solange das Band gegriffen ist, gehört ihm die Maus.
+func _handle_lexikon_drag_input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		lexikon_pointer = (event as InputEventMouse).position
+	var button := event as InputEventMouseButton
+	if button != null and button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
+		_sync_lexikon()  # der letzte Weg zählt noch mit
+
+## Druck, Rad und Rechtsklick an der eigenen Station (true = verbraucht).
+func _try_lexikon_input(event: InputEvent) -> bool:
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or not _lexikon_live():
+		return false
+	match button.button_index:
+		MOUSE_BUTTON_LEFT:
+			if _assign_running:
+				return false  # der Klick überspringt das Licht
+			lexikon_pointer = button.position
+			return lexikon_pit.press(camera_rig.project_ray_origin(button.position),
+				camera_rig.project_ray_normal(button.position), button.position)
+		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+			lexikon_pit.scroll(-1 if button.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+			return true
+		MOUSE_BUTTON_RIGHT:
+			_close_lexikon()
+			return true
+	return false
 
 ## Grenze des Gleitflugs: an der echten Anzeigefläche GEMESSEN (sie IST das
 ## Rechteck ihrer Textur), nie getippt - daneben liegt nur noch dunkler Raum.
@@ -1321,15 +1388,6 @@ func _setup_panels() -> void:
 		camera_rig.configure_title_target(
 			_hub_center(),
 			Vector2(HUB_WIDTH_WORLD * 0.5, _hub_height() * 0.5))
-
-	# Lexikon: das Nachschlagewerk als Hub-Seite. Ohne Hub gibt es keins (wie
-	# beim Titel) - alles, was das Spiel sagt, sagt es auf einem Display.
-	if table_screen != null and table_screen.hub != null:
-		lexikon_view = LexikonView.new()
-		lexikon_view.visible = false
-		table_screen.hub.attach_panel(lexikon_view)
-		lexikon_view.layout()
-		lexikon_view.close_requested.connect(_close_lexikon)
 
 	# Auszahlungs-Seite: der Hub wird am Etappenende zur Cash-Out-Seite. Sie MELDET
 	# nichts zurück außer dem Kassieren - gezählt wird, was die Zeremonie bucht.
@@ -1924,6 +1982,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_part_drag_input(event)
 		return
 
+	if lexikon_pit != null and is_instance_valid(lexikon_pit) and lexikon_pit.pressing():
+		_handle_lexikon_drag_input(event)
+		return
+
 	if shell_drag_active:
 		_handle_shell_drag_input(event)
 		return
@@ -1976,9 +2038,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Rechtsklick behalten dabei ihre Freikamera-Bedeutung (Zoom bzw. heim), weil
 	# _handle_zoom_wheel und zoom_out sie selbst kennen.
 
-	# Das offene Lexikon bekommt das Rad zuerst: über der Hub-Fläche scrollt es
-	# den Text, überall sonst bleibt das Rad Kamera.
-	if _forward_lexikon_wheel(event):
+	# An seiner Station nimmt das Lexikon Zug, Rad und Rechtsklick zuerst.
+	if _try_lexikon_input(event):
 		return
 
 	# Mausrad: hoch = heranfahren, runter = eine Stufe zurück. Steht hinter den
@@ -2037,13 +2098,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if camera_rig.mode == CameraRig.Mode.TITLE:
 			if title_view.visible:
 				title_view.go_back()
-			return
-		# Im Lexikon geht Rechtsklick den Verweis-Weg zurück: Historie, dann
-		# Eintrag -> Index, und erst am Index klappt die Seite zu.
-		if lexikon_view != null and lexikon_view.visible \
-				and camera_rig.mode == CameraRig.Mode.HUB:
-			if not lexikon_view.go_back():
-				_close_lexikon()
 			return
 		# Der Rückblick schließt sich vor der Kamera - erst zurück in die
 		# Gegenwart, dann darf man den Zoom verlassen.
@@ -4799,10 +4853,9 @@ func _sync_opening_page() -> void:
 	table_screen.show_opening_window(shown)
 	pack_choice_view.modulate.a = opening_page.modulate.a if shown else 1.0
 
-## Titel und Lexikon schlagen die Seite ÖFFNUNG.
+## Der Titel schlägt die Seite ÖFFNUNG.
 func _hub_page_blocked() -> bool:
 	return (title_view != null and title_view.visible) \
-		or (lexikon_view != null and lexikon_view.visible) \
 		or (camera_rig != null and camera_rig.mode == CameraRig.Mode.TITLE)
 
 ## Die Auskunft einer Karten-Option nennt, wie viele Stempel ihrer Sorte das Lager hält.
@@ -6815,36 +6868,6 @@ func _forward_screen_mouse(event: InputEventMouse) -> bool:
 	table_screen.push_input(forwarded)
 	return true
 
-## Reicht das Mausrad an das offene Lexikon weiter (true = verbraucht): nur in
-## der Hub-Sicht und nur über der Hub-Fläche - dort scrollt es den Text statt
-## die Kamera. Der Freikamera-Einstieg per Rad ist am Hub solange geopfert;
-## überall sonst (und bei zugeklapptem Lexikon) bleibt das Rad Kamera.
-func _forward_lexikon_wheel(event: InputEvent) -> bool:
-	var button := event as InputEventMouseButton
-	if button == null or not button.pressed:
-		return false
-	if button.button_index != MOUSE_BUTTON_WHEEL_UP \
-			and button.button_index != MOUSE_BUTTON_WHEEL_DOWN:
-		return false
-	if camera_rig.mode != CameraRig.Mode.HUB or camera_rig.is_animating:
-		return false
-	if lexikon_view == null or not lexikon_view.visible or table_screen == null \
-			or table_screen.hub == null:
-		return false
-	var camera := get_viewport().get_camera_3d()
-	if camera == null:
-		return false
-	var pixel := table_screen.pixel_from_ray(
-		camera.project_ray_origin(button.position),
-		camera.project_ray_normal(button.position))
-	if pixel.x < 0.0 or not table_screen.hub.get_rect().has_point(pixel):
-		return false
-	var forwarded := button.duplicate() as InputEventMouseButton
-	forwarded.position = pixel
-	forwarded.global_position = pixel
-	table_screen.push_input(forwarded)
-	return true
-
 ## Ob ein Display-Pixel an die Bildschirm-UI geht. SICHTBAR HEISST BEDIENBAR: nicht
 ## die Kamerastation entscheidet, sondern der Zustand von Fenster und Seite - jedes
 ## sichtbare Fenster nimmt an, wo es wirklich zu sehen ist, auch aus der Freikamera.
@@ -7022,6 +7045,9 @@ func _felt_pick_live(station: int) -> bool:
 ## Fährt auf ein Zoom-Ziel aus _zone_mode_at; -1 tut nichts. again = auch dann
 ## fahren, wenn die Station schon die eigene ist (aus einem temporären Rahmen).
 func _zoom_to_mode(target: int, again := false) -> void:
+	if target == CameraRig.Mode.BANK and not again:
+		open_lexikon()
+		return
 	if target == -1 or _shop_holds_camera():
 		return
 	camera_rig.zoom_to(target as CameraRig.Mode, CameraRig.ZOOM_DURATION,
@@ -7030,7 +7056,11 @@ func _zoom_to_mode(target: int, again := false) -> void:
 ## Im Laden steht die Kamera an der Theke fest: hinaus führt nur FERTIG (Fahrten des Systems
 ## gehen an zoom_to direkt und kehren zurück).
 func _shop_holds_camera() -> bool:
-	return phase == Phase.SHOP and camera_rig != null and camera_rig.mode == CameraRig.Mode.SHOP
+	if phase != Phase.SHOP or camera_rig == null:
+		return false
+	# Wer von der Theke aus nachschlägt, gehört noch in den Laden.
+	return camera_rig.mode == CameraRig.Mode.SHOP \
+		or (camera_rig.mode == CameraRig.Mode.BANK and lexikon_prev_mode == CameraRig.Mode.SHOP)
 
 ## Ein Rad-Schritt. Taub während einer Kamerafahrt (das ist zugleich die Sperre
 ## gegen nachlaufende Flicks). Gezoomt wird NUR aus der Übersicht: dort schaltet das Rad
@@ -7142,7 +7172,7 @@ func _process(delta: float) -> void:
 	_sync_bar_ware()  # und die Rohlinge in der Wanne unter der Mitte
 	_sync_pit_keys(delta)
 	_sync_pot()  # und die Beute unter dem Glas samt Chancentafel
-	_sync_house_bank()  # und der Schirm der Bank nennt, was der Zeiger trifft
+	_sync_lexikon()  # und das Band des Lexikons folgt Zug und Zeiger
 	_sync_jukebox()
 	_sync_bench_dice()  # die Würfel der Prägebank fliegen und klappen auf
 	_sync_bench_stamps()  # und die Stempel liegen in der Hand, auf dem Brett oder im Dock
@@ -9973,8 +10003,8 @@ func _reset_game() -> void:
 	if table_screen != null and table_screen.hub != null:
 		table_screen.hub.reset_pages()
 	_opening_page_up = false
-	if lexikon_view != null:
-		lexikon_view.reset()  # die Verweis-Historie stirbt mit dem Lauf
+	if lexikon_pit != null:
+		lexikon_pit.reset()  # Stand und Verlauf sterben mit dem Lauf
 	if payout_ledger != null:
 		payout_ledger.reset()  # eine offene Abrechnung gehört dem alten Lauf
 	game_over_panel.visible = false
@@ -10587,13 +10617,8 @@ func _on_camera_mode_changed(new_mode: CameraRig.Mode) -> void:
 			or pack_choice_view.mode() == PackChoiceView.MODE_NONE:
 		_choice_home = {}
 	_sync_screen_reflection()
-	# Wer mit offenem Lexikon wegfährt, hat es zugeklappt gemeint: hart zu, ohne
-	# Rückflug (der Spieler ist schon unterwegs). Hart und VOR der Laden-Logik
-	# unten, damit die Seitenregel einen verdrängten Laden JETZT zurückholt und
-	# die Grubenfahrt ihn noch als offen sieht.
-	if lexikon_view != null and lexikon_view.visible \
-			and new_mode != CameraRig.Mode.HUB and new_mode != CameraRig.Mode.TITLE:
-		lexikon_view.visible = false
+	if lexikon_pit != null and new_mode != CameraRig.Mode.BANK:
+		lexikon_pit.release_hard()
 	_update_gameplay_ui_visibility()
 
 ## Der Hand-Hinweistext ist nur in der fokussierten Grubensicht sichtbar;
@@ -10636,40 +10661,23 @@ func _on_shop_closed() -> void:
 	if camera_rig.mode != CameraRig.Mode.WORKSHOP or camera_rig.free_camera:
 		camera_rig.zoom_to(CameraRig.Mode.WORKSHOP)
 
-## Öffnet das Lexikon auf entry_id ("" = Index) und merkt sich die Herkunft:
-## Schließen fliegt dorthin zurück. Kamera und Seite starten im selben Frame,
-## nicht awaited - das Muster des Laden-Wieder-Eintritts. Die Seitenregel
-## verdrängt einen offenen Laden und holt ihn beim Schließen zurück (LIFO);
-## ShopController.closed feuert dabei nie, die Etappe beginnt also nicht.
+## Fährt ans Lexikon und springt dort zu entry_id ("" = der Stand bleibt). Der EINE Eingang, auch aus dem
+## Laden: der bleibt offen, und der Rechtsklick führt an die Theke zurück.
 func open_lexikon(entry_id := "") -> void:
-	if lexikon_view == null or table_screen == null or table_screen.hub == null:
+	if lexikon_pit == null or not is_instance_valid(lexikon_pit):
 		return
-	var fresh := not lexikon_view.visible
-	if fresh:
-		lexikon_prev_mode = camera_rig.mode
-		table_screen.hub.fade_page_in(lexikon_view)
-	if entry_id.is_empty():
-		lexikon_view.show_index()
-	elif fresh:
-		# Schlüsselwort-Klick von außen: ein Rechtsklick führt zurück ins Spiel.
-		lexikon_view.open_landing(entry_id)
-	else:
-		lexikon_view.open_entry(entry_id)
-	if camera_rig.mode != CameraRig.Mode.HUB:
-		camera_rig.zoom_to(CameraRig.Mode.HUB)
+	if camera_rig.mode != CameraRig.Mode.BANK:
+		lexikon_prev_mode = CameraRig.Mode.OVERVIEW if camera_rig.free_camera else camera_rig.mode
+		camera_rig.zoom_to(CameraRig.Mode.BANK)
+	if entry_id != "":
+		lexikon_pit.go_to(entry_id)
 
-## Klappt das Lexikon zu und fliegt zur Herkunft zurück - aber nur, wenn die
-## Kamera wirklich noch am Hub steht (die Regel von _on_shop_closed: eine
-## laufende Fahrt wird nie zurückgerissen).
+## Der Rechtsklick: zurück, woher der Spieler kam.
 func _close_lexikon() -> void:
-	if lexikon_view == null or not lexikon_view.visible:
-		return
-	table_screen.hub.fade_page_out(lexikon_view)  # LIFO holt ggf. den Laden zurück
-	if camera_rig.mode == CameraRig.Mode.HUB and lexikon_prev_mode != CameraRig.Mode.HUB:
-		if lexikon_prev_mode == CameraRig.Mode.OVERVIEW:
-			camera_rig.zoom_out()
-		else:
-			camera_rig.zoom_to(lexikon_prev_mode)
+	if CameraRig.is_station(lexikon_prev_mode) and lexikon_prev_mode != CameraRig.Mode.BANK:
+		camera_rig.zoom_to(lexikon_prev_mode)
+	else:
+		camera_rig.zoom_out()
 
 ## Spielende auf dem Display: die Ende-Karte des Titel-HUDs übernimmt die
 ## Hub-Fläche, die Kamera fährt in die Nahsicht. Ohne Display bleibt das

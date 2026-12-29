@@ -1,6 +1,6 @@
 extends SceneTree
 ## Sichtprobe der PAKET-WAREN (PackGoodsBody, Plan docs/plan_paket_magazin.md) im echten Spiel: ein Blatt
-## mit jeder Sorte in jeder Seltenheit und zwei Auslagen der Theke, Kauf eines Sonder- und eines Modul-Pakets, die Bank.
+## mit jeder Sorte in jeder Seltenheit und zwei Auslagen der Theke, Kauf eines Sonder- und eines Modul-Pakets.
 ##   Godot --path . --fixed-fps 60 --resolution 1280x720 --position 4000,2400 --quit-after 1200 \
 ##     --script tools/godot_pack_goods_probe.gd
 ## Bilder: E:/Generated Images/Fumble/paket_waren_2026-12-21/
@@ -121,21 +121,6 @@ func _process(_delta: float) -> bool:
 			while not run.pending_parts.is_empty():
 				run.discard_pending_part(0)
 		700:
-			rig.zoom_to(CameraRig.Mode.BANK)
-		800:
-			_shot("bank")
-			var packs := game.find_child("Pakete", true, false) as Node3D
-			var box := AABB()
-			for mesh: MeshInstance3D in packs.find_children("*", "MeshInstance3D", true, false) + ([packs] if packs is MeshInstance3D else []):
-				var part := mesh.global_transform * mesh.get_aabb()
-				box = part if box.size == Vector3.ZERO else box.merge(part)
-			var cam := Camera3D.new()
-			cam.far = 2000.0
-			root.add_child(cam)
-			cam.look_at_from_position(box.get_center() + Vector3(-box.size.length() * 0.75, box.size.length() * 0.75, 0.0), box.get_center())
-			cam.make_current()
-		804:
-			_shot("bank_nah")
 			print("FERTIG")
 			return true
 	return false

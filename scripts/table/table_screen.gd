@@ -251,7 +251,10 @@ const PIT_SIDE_BET2 := 7
 ## Die WANNE unter den Abschnitten des mittleren Balkens (StageBarsView.well_rect).
 const PIT_BAR := 8
 
-## 10-15 sind frei.
+## Die Grube des Lexikon-Bands, soweit sie unter der Anzeige liegt (LexikonPitView.pit_rect).
+const PIT_LEXIKON := 10
+
+## 11-15 sind frei.
 ## Die WÜRFEL-Hebebühne des Vorrats (ihr PARK-Zustand ist das offene PIT, in dem der Träger steht).
 const PIT_POOL := 16
 
@@ -1400,7 +1403,7 @@ const PERMANENT_PITS: Array[int] = [
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY, 3, 4, 9,
-	PIT_SOCKET, PIT_ENERGY, PIT_BAR,
+	PIT_SOCKET, PIT_ENERGY, PIT_BAR, PIT_LEXIKON,
 	PIT_SIDE_BET0, PIT_SIDE_BET1, PIT_SIDE_BET2]
 
 func clear_lift_pits() -> void:

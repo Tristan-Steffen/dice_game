@@ -87,15 +87,16 @@ func test_announced_kinds_share_the_room() -> void:
 
 # --- Seltenheit und Inhalt ---
 
-func test_the_ladder_matches_the_shown_odds() -> void:
+func test_the_roll_matches_the_shown_odds() -> void:
 	var rng := _rng()
-	for filled in [0, 3]:
-		var hits := [0, 0, 0, 0, 0]
-		for i in 8000:
-			hits[StageRewards.roll_tier(Stage.rise_at(filled), Pack.RARITY_COMMON, rng)] += 1
-		var odds := Stage.odds_at(filled)
-		for tier in Pack.RARITIES:
-			assert_almost_eq(hits[tier] / 8000.0, float(odds[tier]), 0.02)
+	for filled in [0, 3, 20]:
+		for from: int in [Pack.RARITY_COMMON, StageRewards.BIG_TIER]:
+			var hits := [0, 0, 0, 0, 0]
+			for i in 8000:
+				hits[StageRewards.roll_tier(Stage.ratio_at(filled), from, rng)] += 1
+			var odds := Stage.odds_at(filled, from)
+			for tier in Pack.RARITIES:
+				assert_almost_eq(hits[tier] / 8000.0, float(odds[tier]), 0.02)
 
 func test_every_kind_gives_its_own_piece() -> void:
 	for kind: String in StageRewards.KIND_WEIGHTS:
@@ -115,7 +116,7 @@ func test_a_missing_rarity_falls_to_the_next_lower_one() -> void:
 	assert_eq(StageRewards._tiers_from(Pack.RARITY_COMMON), [0, 1, 2, 3, 4] as Array[int])
 	for space: int in [2, 1]:
 		run.energy = run.energy_cap() - space
-		# p so klein, daß jede Treppe steht: groß heißt selten, auch wenn der Platz knapp ist.
+		# q = 0, nichts steigt: groß heißt selten, auch wenn der Platz knapp ist.
 		assert_eq(int(StageRewards._earn(PotPrize.ITEM_ENERGY, true, 0.0, PotPrize.room_of(run), _rng())["tier"]), Pack.RARITY_RARE)
 	var epic: Dictionary = StageRewards._piece(PotPrize.ITEM_CHARM, Pack.RARITY_EPIC, 1, PotPrize.room_of(run), true, _rng())
 	assert_eq((epic["charm"] as Charm).rarity, Charm.RARITY_EPIC)
@@ -134,7 +135,7 @@ func test_the_big_section_pays_two_rare_pieces_each_on_its_own() -> void:
 			if part.has_levels():
 				assert_eq(part.level, StageRewards.BIG_PART_LEVEL)
 		differ = differ or pieces[0]["item"]["tier"] != pieces[1]["item"]["tier"]
-	assert_true(differ, "jedes steigt für sich auf")
+	assert_true(differ, "jedes würfelt für sich")
 
 # --- Menge ---
 

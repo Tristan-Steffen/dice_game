@@ -159,15 +159,19 @@ func test_bracket_armored_before_tagging() -> void:
 	assert_string_contains(marked, "[lb]Test]")
 
 
-func test_every_part_has_entry_with_phase_and_source() -> void:
+func test_every_part_has_entry_with_its_effect_and_meta() -> void:
 	for part in ComboPart.all():
 		var e := Lexikon.entry("part:%s" % part.id)
 		assert_false(e.is_empty(), part.id)
 		assert_eq(e.get("category", ""), Lexikon.CAT_MODULE)
 		var body := String(e.get("body", ""))
 		assert_string_contains(body, part.description)
-		assert_string_contains(body, "Phase:")
-		assert_string_contains(body, "Schwarzmarkt" if part.secret else "Laden")
+		assert_false(body.contains("Phase:"), part.id)
+		assert_false(body.contains("Erhältlich:"), part.id)
+		assert_eq(body.contains("Stufe III:"), part.has_levels(), part.id)
+		var meta := String(e.get("meta", ""))
+		assert_string_starts_with(meta, part.rarity_name())
+		assert_eq(meta.contains("Schwarzmarkt"), part.secret, part.id)
 	assert_eq(Lexikon.ids_in_category(Lexikon.CAT_MODULE).size(), ComboPart.all().size())
 
 
@@ -232,3 +236,113 @@ func test_no_entry_names_the_dead_bundles() -> void:
 		var body := String(Lexikon.entry(id)["body"])
 		for word in ["Bündel", "KASSE", "HAUPTGEWINN", "Kolossal"]:
 			assert_false(body.contains(word), "%s nennt %s" % [id, word])
+
+# --- Kapitel des Bandes --------------------------------------------------------
+
+func _assert_chapters_complete() -> void:
+	var seen := {}
+	for category in Lexikon.CATEGORIES:
+		for id in Lexikon.chapter_ids(category):
+			assert_false(seen.has(id), "doppelt: %s" % id)
+			assert_eq(String(Lexikon.entries()[id]["category"]), category, id)
+			seen[id] = true
+	for id: String in Lexikon.entries():
+		assert_true(seen.has(id), "fehlt auf dem Band: %s" % id)
+
+func test_every_entry_is_in_exactly_one_chapter() -> void:
+	_assert_chapters_complete()
+	SideBet.ENABLED = false
+	ExpansionRig.ENABLED = false
+	_assert_chapters_complete()
+	assert_true(Lexikon.chapter_ids(Lexikon.CAT_EXPANSIONS).is_empty())
+	assert_false(Lexikon.chapter_ids(Lexikon.CAT_BEGRIFFE).has(Lexikon.PATCH))
+
+func test_groups_cover_every_concept_once() -> void:
+	var grouped: Array[String] = []
+	for group: Array in Lexikon.CONCEPT_GROUPS:
+		for id: String in group[1]:
+			assert_false(grouped.has(id), "doppelt: %s" % id)
+			grouped.append(id)
+	for id in Lexikon.CONCEPT_IDS:
+		assert_true(grouped.has(id), "ohne Gruppe: %s" % id)
+	assert_eq(grouped.size(), Lexikon.CONCEPT_IDS.size())
+
+func test_goods_are_ordered_by_rarity_then_title() -> void:
+	for category in [Lexikon.CAT_CHARMS, Lexikon.CAT_ESSENZEN, Lexikon.CAT_MODULE]:
+		var ids := Lexikon.chapter_ids(category)
+		for i in range(1, ids.size()):
+			var a := Lexikon.entry(ids[i - 1])
+			var b := Lexikon.entry(ids[i])
+			assert_true(a["rarity"] < b["rarity"] or (a["rarity"] == b["rarity"] and a["title"] <= b["title"]),
+				"%s vor %s" % [ids[i - 1], ids[i]])
+
+func test_entries_carry_meta_and_rarity() -> void:
+	var goods := [Lexikon.CAT_CHARMS, Lexikon.CAT_ESSENZEN, Lexikon.CAT_MODULE]
+	for id: String in Lexikon.entries():
+		var e := Lexikon.entry(id)
+		assert_ne(String(e["meta"]), "", id)
+		assert_between(int(e["rarity"]), 0 if e["category"] in goods else -1, Pack.RARITY_LEGENDARY, id)
+		if int(e["rarity"]) >= 0:
+			assert_string_starts_with(String(e["meta"]), Pack.rarity_name(e["rarity"]))
+		for word in ["Seltenheit:", "Schwarzmarktware", "Phase:", "Erhältlich:", "Zahl-Gravur,", "Boss-Regel."]:
+			assert_false(String(e["body"]).contains(word), "%s: %s" % [id, word])
+
+# --- Stempel, Pakete, Geld ------------------------------------------------------
+
+func test_the_stamps_stand_in_belt_order() -> void:
+	var want: Array[String] = ["stamp:normal", "stamp:breit", "stamp:hoch", "stamp:material"]
+	for key: String in Pack.SPECIAL_ROLL_WEIGHTS:
+		want.append("stamp:pointer" if key == Pack.SPECIAL_ENGRAVING else "stamp:%s" % key)
+	want.append("stamp:formen")
+	assert_eq(Lexikon.chapter_ids(Lexikon.CAT_STEMPEL), want)
+
+func test_every_stamp_has_a_deterministic_sample() -> void:
+	for id in Lexikon.chapter_ids(Lexikon.CAT_STEMPEL):
+		var a := Lexikon.stamp_pack(id)
+		if id == "stamp:formen":
+			assert_null(a)
+			continue
+		assert_not_null(a, id)
+		var b := Lexikon.stamp_pack(id)
+		assert_eq(Pack.info_body(a), Pack.info_body(b), id)
+		assert_eq(a.charges, b.charges, id)
+		if a.stamp != null:
+			assert_eq(a.stamp.shape_id, b.stamp.shape_id, id)
+			assert_eq(a.stamp.cells, b.stamp.cells, id)
+		else:
+			assert_true(a.is_catalyst(), id)
+		var rarity := int(Lexikon.entry(id)["rarity"])
+		if rarity >= 0:
+			assert_eq(a.rarity, rarity, id)
+	for id in ["", "engraving", "stamp:engraving", "stamp:quatsch", Pack.CATALYST_GROUND, "charm:anchor"]:
+		assert_null(Lexikon.stamp_pack(id), id)
+
+func test_stamp_texts_carry_no_open_placeholder() -> void:
+	for category in [Lexikon.CAT_STEMPEL, Lexikon.CAT_PAKETE]:
+		for id in Lexikon.chapter_ids(category):
+			var body := String(Lexikon.entry(id)["body"])
+			assert_false(body.contains("%"), "%s: %s" % [id, body])
+			assert_false(body.contains(".."), "%s: %s" % [id, body])
+
+func test_the_packs_stand_in_sort_order() -> void:
+	var want: Array[String] = []
+	for sort: String in CardPack.SORTS:
+		want.append("pack:%s" % sort)
+	want.append("pack:module")
+	assert_eq(Lexikon.chapter_ids(Lexikon.CAT_PAKETE), want)
+	assert_string_contains(String(Lexikon.entry("pack:special")["body"]), "von selten bis legendär")
+	assert_string_contains(String(Lexikon.entry("pack:module")["body"]), "von gewöhnlich bis episch")
+
+func test_ordinary_words_do_not_link() -> void:
+	for word in ["Normal", "Breit", "Hoch", "Formen", "Zahlen", "Zwilling", "Spiegel", "Raster"]:
+		assert_false(Lexikon.linkify("Das Wort %s steht hier." % word).contains("[url"), word)
+	assert_string_contains(Lexikon.linkify("Ein Stempel."), "[url=%s]" % Lexikon.KARTE)
+	assert_string_contains(Lexikon.linkify("Ein Paket."), "[url=%s]" % Lexikon.PAKET)
+	assert_string_contains(Lexikon.linkify("Ein Pointer."), "[url=%s]" % Lexikon.POINTER)
+	assert_string_contains(Lexikon.linkify("Ein Material."), "[url=%s]" % Lexikon.MATERIAL)
+	assert_string_contains(Lexikon.linkify("Der Verdoppler."), "[url=stamp:%s]" % StampNet.OP_DOUBLER)
+	assert_string_contains(Lexikon.linkify("Zwei Essenz-Pakete."), "[url=pack:%s]" % CardPack.SORT_SOUL)
+
+func test_money_is_a_concept() -> void:
+	assert_string_contains(Lexikon.linkify("Etappenende: Geld +20 %."), "[url=%s]" % Lexikon.GELD)
+	assert_string_contains(String(Lexikon.entry(Lexikon.GELD)["body"]), "$%d" % GameRun.START_MONEY)

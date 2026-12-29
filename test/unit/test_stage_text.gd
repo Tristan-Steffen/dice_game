@@ -120,8 +120,8 @@ func test_the_rarity_shows_now_and_next() -> void:
 	var run := _run()
 	var now := StageText.percent(Stage.rise_at(0))
 	var next := StageText.percent(Stage.rise_at(1))
-	assert_eq(StageText.side_text(run.stage_state(), 2), "%s Aufstieg je Stück" % now)
-	assert_eq(StageText.bar_foot(run.stage_state(), 2)[0], "Voll: %s Aufstieg je Stück" % next)
+	assert_eq(StageText.side_text(run.stage_state(), 2), "%s ab ungewöhnlich" % now)
+	assert_eq(StageText.bar_foot(run.stage_state(), 2)[0], "Voll: %s ab ungewöhnlich" % next)
 	assert_eq(StageText.bar_foot(run.stage_state(), 2, _preview(run, 2, 600.0))[0], "600 Punkte: voll, %s → %s" % [now, next])
 
 func test_a_center_hand_counts_levels_and_pieces() -> void:

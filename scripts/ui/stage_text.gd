@@ -124,7 +124,7 @@ static func amount_bonus(state: Dictionary) -> int:
 ## Der Stand eines Seitenbalkens in Worten.
 static func side_text(state: Dictionary, i: int) -> String:
 	if i == Stage.RARITY:
-		return "%s Aufstieg je Stück" % percent(float(state.get("rise_chance", 0.0)))
+		return "%s ab ungewöhnlich" % percent(float(state.get("rise_chance", 0.0)))
 	var bonus := amount_bonus(state)
 	return "+%d Stück je Abschnitt" % bonus if bonus > 0 else "Kein Extra-Stück"
 
@@ -137,7 +137,7 @@ static func filled_text(state: Dictionary, i: int) -> String:
 static func full_text(state: Dictionary, i: int) -> String:
 	if i == Stage.AMOUNT:
 		return "Voll: +1 Stück je offenem Abschnitt"
-	return "Voll: %s Aufstieg je Stück" % percent(Stage.rise_at(int(bar_of(state, i).get("runs", 0)) + 1))
+	return "Voll: %s ab ungewöhnlich" % percent(Stage.rise_at(int(bar_of(state, i).get("runs", 0)) + 1))
 
 # --- Regeln ------------------------------------------------------------------------
 
@@ -365,7 +365,7 @@ static func peek(state: Dictionary, i: int, part: int, held: Array = []) -> Dict
 					else "Jetzt +%d, bis die Mitte voll ist." % bonus}
 		Stage.RARITY:
 			return {"line": full_text(state, i) + ".", "tone": TONE_ASK,
-				"hint": "Jetzt steigt ein neues Stück mit %s eine Seltenheit auf, dann vielleicht noch eine." % percent(float(state["rise_chance"]))}
+				"hint": "Jetzt wird ein neues Stück mit %s ungewöhnlich oder besser." % percent(float(state["rise_chance"]))}
 	var kinds: Array = bar["kinds"]
 	return _peek_section(kinds[part], part, held) if part < kinds.size() and not (kinds[part] as Dictionary).is_empty() else {}
 

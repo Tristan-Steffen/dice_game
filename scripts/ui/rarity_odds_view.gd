@@ -1,11 +1,11 @@
 class_name RarityOddsView
 extends Control
 ## Die CHANCENTAFEL rechts der Grube: wie selten ein Stück der Mitte gerade wird, als Bestückungsdruck auf dem Deck. Je
-## Seltenheit ein Bogen mit ihrem Anteil und einem Leiterzug dieser Länge, unten die Chance auf einen Aufstieg.
+## Seltenheit ein Bogen mit ihrem Anteil und einem Leiterzug dieser Länge, unten die Chance auf ungewöhnlich oder besser.
 ## Nimmt keine Klicks; seat ist der EINE Schreiber.
 
 const RULE := "SELTENHEIT"
-const RISE_WORD := "AUFSTIEG JE STÜCK"
+const RISE_WORD := "AB UNGEWÖHNLICH"
 const FONT := preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
 ## Von oben nach unten.
 const TIERS: Array[int] = [Pack.RARITY_LEGENDARY, Pack.RARITY_EPIC, Pack.RARITY_RARE,

@@ -89,7 +89,7 @@ var score_target := Vector3(-4, 0, 0)
 var shop_target := Vector3(-24, 0, -12)
 var chips_target := Vector3(0, 1.5, 10)
 var chips_half := Vector2.ZERO
-## Die BANK des Hauses im linken Band: die Station rahmt ihre BIBLIOTHEK (Würfel, Schirm, Module).
+## Das LEXIKON im linken Band (LexikonPitView): die Station rahmt Grube und Leiste.
 var bank_target := Vector3(-7, 0, -60)
 var bank_half := Vector2.ZERO
 const BANK_MARGIN := 1.04

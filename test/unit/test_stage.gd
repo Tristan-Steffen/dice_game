@@ -222,9 +222,19 @@ func test_a_level_brought_along_is_safe_from_the_start() -> void:
 
 # --- Chancen ---
 
+func test_no_rarity_is_ever_likelier_than_the_one_below() -> void:
+	for runs: int in range(60) + [200, 1000, 5000]:
+		for from: int in [Pack.RARITY_COMMON, StageRewards.BIG_TIER]:
+			var odds := Stage.odds_at(runs, from)
+			for tier in Pack.RARITIES:
+				if tier < from:
+					assert_eq(float(odds[tier]), 0.0)
+				elif tier > from:
+					assert_lte(float(odds[tier]), float(odds[tier - 1]), "%d volle, ab %d" % [runs, from])
+
 func test_the_rise_follows_the_plan() -> void:
-	assert_almost_eq(float(Stage.odds_at(0)[Pack.RARITY_LEGENDARY]), 0.01, 0.00001)
-	assert_almost_eq(float(Stage.odds_at(8)[Pack.RARITY_LEGENDARY]), 0.12, 0.01)
+	assert_almost_eq(float(Stage.odds_at(0)[Pack.RARITY_COMMON]), 0.8, 0.001)
+	assert_almost_eq(float(Stage.odds_at(20)[Pack.RARITY_LEGENDARY]), 0.126, 0.001)
 	for runs in 30:
 		var sum := 0.0
 		for tier in Pack.RARITIES:

@@ -5,7 +5,7 @@ extends Node3D
 ## Layout folgt: ein Profil (Versatz nach außen, Höhe) wird am Innen-Umriß entlanggezogen.
 ## Ebene (x, z): x = Bild-oben, z = Bild-rechts.
 
-## Teppich, Deck und das Tablett der Bank.
+## Teppich, Deck und der Rahmen der Lexikon-Grube.
 const SHADER := preload("res://assets/shaders/table_body.gdshader")
 ## Die Wanne selbst: ihr Licht kommt aus Lippe und Fuge.
 const TUB_SHADER := preload("res://assets/shaders/table_tub.gdshader")
@@ -119,9 +119,9 @@ func _ready() -> void:
 	_build_wall(inner, c, half)
 	_build_back_rail(c, half)
 	_build_legs(c, half)
-	var bank := TableBankView.new()
-	bank.name = "Bank"
-	add_child(bank)
+	var lexikon := LexikonPitView.new()
+	lexikon.name = "Lexikon"
+	add_child(lexikon)
 	var jukebox := JukeboxView.new()
 	jukebox.name = "Jukebox"
 	jukebox.position = jukebox_corner()
@@ -176,18 +176,22 @@ func _build_deck(inner: PackedVector2Array) -> void:
 	# Leuchtet wie die Anzeige (Massefläche × Glas-Energie), bündig mit ihr: der Tisch ist EINE Fläche.
 	var deck := _light(PcbDeckView.POUR * TableScreen.EMISSION_ENERGY / 1.5)
 	var hole := _rect_poly(DISPLAY)
+	var pit_rect := LexikonPitView.pit_rect()
+	var pit := _rect_poly(pit_rect)
 	var outline := inner.duplicate()
 	if Geometry2D.is_polygon_clockwise(outline):
 		outline.reverse()
-	# In zwei Hälften geschnitten bleibt jedes Stück ein einfaches Polygon.
+	# In Streifen geschnitten bleibt jedes Stück ein einfaches Polygon, auch um die Lexikon-Grube.
 	var mid := DISPLAY.get_center().y
+	var pit_mid := (pit_rect.position.y + DISPLAY.position.y) * 0.5
 	var verts := PackedVector3Array()
-	for span: Vector2 in [Vector2(-900.0, mid), Vector2(mid, 900.0)]:
+	for span: Vector2 in [Vector2(-900.0, pit_mid), Vector2(pit_mid, mid), Vector2(mid, 900.0)]:
 		var cut := _rect_poly(Rect2(-900.0, span.x, 1800.0, span.y - span.x))
 		for part: PackedVector2Array in Geometry2D.intersect_polygons(outline, cut):
-			for piece: PackedVector2Array in Geometry2D.clip_polygons(part, hole):
-				for i in Geometry2D.triangulate_polygon(piece):
-					verts.append(Vector3(piece[i].x, 0.0, piece[i].y))
+			for rest: PackedVector2Array in Geometry2D.clip_polygons(part, hole):
+				for piece: PackedVector2Array in Geometry2D.clip_polygons(rest, pit):
+					for i in Geometry2D.triangulate_polygon(piece):
+						verts.append(Vector3(piece[i].x, 0.0, piece[i].y))
 	if not verts.is_empty():
 		_add("Deck", _tri_mesh(verts), deck)
 	_sweep("Layoutlinie", inner, [-1.5, 0.09, -2.0, 0.09], _gold())

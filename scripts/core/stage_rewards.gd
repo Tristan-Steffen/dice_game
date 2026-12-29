@@ -78,7 +78,7 @@ static func _has_room(kind: String, room: Dictionary) -> bool:
 	return true
 
 ## Was ein voller Abschnitt zahlt: [{item, extra (aus der Menge)}], erst die Grundstücke, dann die aus der Menge; jedes
-## würfelt für sich, mit der Aufstiegschance von stage. Ein leerer Platz zahlt nichts. room läuft über alle Abschnitte mit.
+## würfelt für sich, mit den Anteilen von stage. Ein leerer Platz zahlt nichts. room läuft über alle Abschnitte mit.
 static func roll_pieces(run: GameRun, stage: Stage, slot: Dictionary, rng: RandomNumberGenerator = null, room := {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if slot.is_empty():
@@ -86,21 +86,24 @@ static func roll_pieces(run: GameRun, stage: Stage, slot: Dictionary, rng: Rando
 	if room.is_empty():
 		room = PotPrize.room_of(run)
 	for n in Stage.pieces_of(slot):
-		out.append({"item": _earn(String(slot["kind"]), bool(slot["big"]), stage.rise_chance(), room, rng),
+		out.append({"item": _earn(String(slot["kind"]), bool(slot["big"]), stage.ratio(), room, rng),
 			"extra": n >= int(slot["count"])})
 	return out
 
-## Die Treppe der Seltenheit: jeder Wurf unter p steigt eine Stufe, bis legendär (Stage.odds_at nennt die Anteile).
-static func roll_tier(p: float, from: int, rng: RandomNumberGenerator = null) -> int:
-	var tier := from
-	while tier < Pack.RARITY_LEGENDARY and _hits(p, rng):
-		tier += 1
-	return tier
+## Eine Seltenheit ab from nach den Anteilen von Stage.shares; q = 0 bleibt bei from.
+static func roll_tier(q: float, from: int, rng: RandomNumberGenerator = null) -> int:
+	var odds := Stage.shares(q, from)
+	var pick := rng.randf() if rng != null else randf()
+	for tier in Pack.RARITIES:
+		pick -= float(odds[tier])
+		if pick < 0.0:
+			return tier
+	return from
 
 ## Ein Stück der angekündigten Art. Fehlt sie in der gewürfelten Seltenheit, gilt die nächstniedrigere, dann die höhere;
 ## ohne Platz fällt sie trotzdem und zahlt beim Nehmen ihren Ladenpreis.
-static func _earn(kind: String, big: bool, p: float, room: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	var rolled := roll_tier(p, BIG_TIER if big else Pack.RARITY_COMMON, rng)
+static func _earn(kind: String, big: bool, q: float, room: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var rolled := roll_tier(q, BIG_TIER if big else Pack.RARITY_COMMON, rng)
 	for tier in _tiers_from(rolled):
 		for fits: bool in [true, false]:
 			var item := _piece(kind, tier, BIG_PART_LEVEL if big else 1, room, fits, rng)
@@ -203,9 +206,6 @@ static func _tiers_from(tier: int) -> Array[int]:
 	for t in range(tier + 1, Pack.RARITY_LEGENDARY + 1):
 		out.append(t)
 	return out
-
-static func _hits(chance: float, rng: RandomNumberGenerator) -> bool:
-	return (rng.randf() if rng != null else randf()) < chance
 
 # --- Regeln ------------------------------------------------------------------------------
 

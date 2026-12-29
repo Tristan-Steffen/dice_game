@@ -37,8 +37,8 @@ wächst selbst mit jedem Mal. Gerundet auf 5.
 - **[E]** Die SEITEN laufen nicht über: der Überschuß verfällt, je Hand höchstens einmal voll.
 - **[E]** MENGE: jeder volle Balken gibt jedem noch NICHT verdienten Abschnitt der sichtbaren Mitte +1 Stück seiner Art. Er stapelt sich, bleibt über
   das Etappenende und endet, wenn dieser Durchgang voll ist. Läuft die Hand weiter über, zählen die nächsten Level normal.
-- **[E]** SELTENHEIT: die Aufstiegschance bleibt den ganzen Lauf. Legendär beginnt bei 1 % und liegt nach 8 vollen Balken bei etwa 15 %:
-  p(n) = 1 − (1 − p₀) · 12 / (n + 12), p₀ = ∛0,01 **[U]**.
+- **[E]** SELTENHEIT: der Aufstieg bleibt den ganzen Lauf. Jede Seltenheit ist die vorige mal q(n) = 1 − 0,8 · 0,93ⁿ, darum nie
+  häufiger als sie. Gewöhnlich beginnt bei 80 %, Legendär bei 0,1 % und liegt nach 20 vollen Balken bei 12,6 %, nie über 20 %.
 
 ### Charms
 - Galgenfrist **[E]**: eine Seltenheit höher (episch); senkt je Fumble die gerade sichtbaren Kosten aller drei Balken um 10 %, die nächsten Durchgänge kosten wieder normal.
@@ -109,6 +109,6 @@ Welle 2 gleichzeitig: **C** Fenster und Texte (`ui/` samt Tests) · **D** `scene
 Dann ein voller Testlauf, Boot, Sichtprüfung, Pflege der CLAUDE.md.
 
 ## 5. Offen
-- Alle Zahlen ungespielt. Knöpfe: `COST_START`, `COST_FACTOR`, `COST_STEP`, `RISE_HALF`, `LEVELS_PER_BOSS`.
+- Alle Zahlen ungespielt. Knöpfe: `COST_START`, `COST_FACTOR`, `COST_STEP`, `ODDS_GAP`, `ODDS_DECAY`, `LEVELS_PER_BOSS`.
 - Die Ladenstufe steigt weiter um 2 je Etappe und ist damit nach Etappe 5 am Deckel.
 - Endlos: jedes Level über 30 kostet rund 40 % mehr als das vorige, +10 je Boss ist entsprechend hart.

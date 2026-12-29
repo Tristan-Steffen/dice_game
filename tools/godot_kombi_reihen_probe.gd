@@ -1,7 +1,7 @@
 extends SceneTree
 ## Sichtprobe der KOMBINATIONS-REIHEN und ihrer Module (docs/plan_kombi_reihen.md) im echten Spiel, mit
 ## festen Kameras (die Maus neigt das Rig). Fünf Läufe: "reihen" (Tisch, Station, Nahsicht, Klickwege),
-## "orte" (Wett-Fassung, Grube samt Paket und Topf, Schwarzmarkt, Bibliothek; einzeln als "orte wetten|grube|haus") und "wege" (Einbau per Tipp und
+## "orte" (Wett-Fassung, Grube samt Paket und Topf, Schwarzmarkt; einzeln als "orte wetten|grube|haus") und "wege" (Einbau per Tipp und
 ## Zug, Umstecken, Verschmelzen, eine gespielte Hand, Rückblick, Neustart), "verschmelzen" (Zwillinge,
 ## Zeremonie, Sperre, Klick und Laufwechsel darin, Schwarzmarkt bei vollem Brett) und "wertung" (Ansage,
 ## Rampenlicht, eine Hand, Boss-Drossel). Aufruf:
@@ -372,18 +372,6 @@ func _house_places() -> void:
 	_over(screen.pixel_to_world(screen.secret_part_px("bay0").merge(screen.secret_part_px("bay1")).get_center()), 24.0)
 	await _wait(1.5)
 	await _shot("78_schwarzmarkt")
-	var bank := game.find_children("*", "TableBankView", true, false)[0] as TableBankView
-	var rect: Rect2 = TableBankView.section_rects(TableBankView.tray_rect(TableBodyView.free_band()))["MODULE"]
-	_over(Vector3(rect.get_center().x + 3.0, 0, rect.get_center().y), 34.0)
-	for id: String in [ComboPart.SERIES_RESISTOR, ComboPart.SERIES_TERMINAL, ComboPart.COUNTER, ComboPart.SHUNT, ComboPart.PARALLEL_CIRCUIT]:
-		for i in bank.item_count():
-			if bank.item_title(i) == ComboPart.make(id).display_name:
-				_point(cam.unproject_position(bank.item_ray(i)))
-				game.set_process(false)
-				bank.show_item(i)
-		await _wait(0.2)
-		await _shot("79_bibliothek_" + id)
-	game.set_process(true)
 
 # --- Lauf 3 --------------------------------------------------------------------------------------
 

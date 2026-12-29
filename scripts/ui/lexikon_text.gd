@@ -7,6 +7,9 @@ extends Control
 
 signal entry_requested(id: String)
 
+## So weit neben einem Wort trifft word_at noch.
+const WORD_REACH := 5.0
+
 ## Der unmarkierte Quelltext.
 var source := ""
 ## Lesbar wie ein Label (Tests und alte Aufrufer fragen .text).
@@ -64,6 +67,13 @@ func keyword_at(point: Vector2) -> String:
 		if label.has_meta("id") and label.get_global_rect().has_point(point):
 			return String(label.get_meta("id"))
 	return ""
+
+## Das Verweis-Wort an einem lokalen Punkt (null = keins) - für Flächen, die selbst nach dem Zeiger fragen.
+func word_at(local: Vector2) -> Label:
+	for label in _pieces:
+		if label.has_meta("id") and Rect2(label.position, label.size).grow(WORD_REACH).has_point(local):
+			return label
+	return null
 
 # --- Satz -------------------------------------------------------------------------
 

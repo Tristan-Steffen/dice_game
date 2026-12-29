@@ -29,9 +29,10 @@ const START_SECTIONS := 2
 const MAX_SECTIONS := 5
 const LEVELS_PER_SECTION := 3
 
-## Aufstiegschance: Anteil Legendärer ohne vollen Balken rechts, und nach wie vielen vollen der Abstand zur 1 halb ist. [U]
-const LEGENDARY_START := 0.01
-const RISE_HALF := 12.0
+## Jede Seltenheit ist so oft wie die vorige mal q = 1 − GAP · DECAY^n (n volle Balken rechts): GAP ist am Anfang der
+## Anteil der Gewöhnlichen, DECAY das Tempo. q bleibt unter 1, darum ist keine je häufiger als die vorige.
+const ODDS_GAP := 0.8
+const ODDS_DECAY := 0.93
 
 ## Grund einer Niederlage (lost_reason): keine Hand mehr und das Level des Bosses nicht erreicht.
 const LOST_NO_GOAL := "no_goal"
@@ -148,22 +149,32 @@ func can_take(i: int) -> bool:
 
 # --- Chancen und Stücke ------------------------------------------------------------
 
-## Aufstiegschance je Stück.
+## Chance eines Stücks auf ungewöhnlich oder besser.
 func rise_chance() -> float:
 	return rise_at(int(bars[RARITY]["runs"]))
 
-## p nach so vielen vollen Balken rechts.
 static func rise_at(runs: int) -> float:
-	return 1.0 - (1.0 - pow(LEGENDARY_START, 1.0 / Pack.RARITY_LEGENDARY)) * RISE_HALF / (runs + RISE_HALF)
+	return 1.0 - float(odds_at(runs)[Pack.RARITY_COMMON])
 
-## Anteil je Seltenheit für ein Stück, das gewöhnlich beginnt: dieselbe Treppe, die StageRewards.roll_tier würfelt.
-static func odds_at(runs: int) -> Dictionary:
-	var p := rise_at(runs)
+## Das q der Seltenheiten nach so vielen vollen Balken rechts.
+static func ratio_at(runs: int) -> float:
+	return 1.0 - ODDS_GAP * pow(ODDS_DECAY, runs)
+
+func ratio() -> float:
+	return ratio_at(int(bars[RARITY]["runs"]))
+
+## Anteil je Seltenheit für ein Stück, das bei from beginnt; StageRewards.roll_tier würfelt danach.
+static func odds_at(runs: int, from: int = Pack.RARITY_COMMON) -> Dictionary:
+	return shares(ratio_at(runs), from)
+
+static func shares(q: float, from: int) -> Dictionary:
 	var out := {}
-	var rest := 1.0
+	var sum := 0.0
 	for tier in Pack.RARITIES:
-		out[tier] = rest if tier == Pack.RARITY_LEGENDARY else rest * (1.0 - p)
-		rest *= p
+		out[tier] = pow(q, tier - from) if tier >= from else 0.0
+		sum += float(out[tier])
+	for tier: int in out:
+		out[tier] = float(out[tier]) / sum
 	return out
 
 func odds() -> Dictionary:

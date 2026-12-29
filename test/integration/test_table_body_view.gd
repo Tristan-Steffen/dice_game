@@ -57,7 +57,7 @@ func test_der_koerper_baut_seine_teile() -> void:
 	var body := TableBodyView.new()
 	add_child_autofree(body)
 	for part: String in ["Teppich", "Deck", "Layoutlinie", "Pyramidenwand", "Fuge", "FugenSchein", "Fussleiste", "Rippen", "Lichtlippe", "Reling",
-			"Zarge", "Stange", "Bein", "Bank"]:
+			"Zarge", "Stange", "Bein", "Lexikon"]:
 		assert_not_null(body.get_node_or_null(part), part)
 	# Über der Tischebene steht nichts im Inneren der Wanne außer Linie und Fenster.
 	var deck := body.get_node("Deck") as MeshInstance3D

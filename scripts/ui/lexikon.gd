@@ -1,28 +1,30 @@
 class_name Lexikon
 extends RefCounted
 ## Das Nachschlagewerk des Tisches: je Begriff ein Eintrag, dazu einer je Charm,
-## Essenz, Material, Gravur, Boss-Regel, Modul und Expansion (aus den data/-Katalogen erzeugt).
+## Essenz, Material, Stempel-Wirkung, Modul, Paket, Boss-Regel und Expansion (aus den data/-Katalogen erzeugt).
 ## Die Quelltexte in data/ bleiben unmarkiert - linkify() macht bekannte
 ## Wortformen erst beim Rendern zu BBCode-Verweisen. Wohnt in ui/, nicht data/:
 ## der Verweis trägt CasinoStyle.LEXIKON_LINK, und ui/ darf aus data/ lesen.
 
-## Kategorien in Index-Reihenfolge.
+## Kategorien in Reihenfolge des Bandes.
 const CAT_BEGRIFFE := "Begriffe"
 const CAT_CHARMS := "Charms"
 const CAT_ESSENZEN := "Essenzen"
 const CAT_MATERIALIEN := "Materialien"
-const CAT_GRAVUREN := "Gravuren"
+const CAT_STEMPEL := "Stempel"
 const CAT_REGELN := "Boss-Regeln"
 const CAT_MODULE := "Module"
+const CAT_PAKETE := "Pakete"
 const CAT_EXPANSIONS := "Expansions"
 const CATEGORIES: Array[String] = [CAT_BEGRIFFE, CAT_CHARMS, CAT_ESSENZEN,
-	CAT_MATERIALIEN, CAT_GRAVUREN, CAT_REGELN, CAT_MODULE, CAT_EXPANSIONS]
+	CAT_MATERIALIEN, CAT_STEMPEL, CAT_MODULE, CAT_PAKETE, CAT_REGELN, CAT_EXPANSIONS]
 
 # --- Konzept-ids (Konvention: Konzepte prefixlos, Items "typ:id") ---
 const KRIT := "krit"
 const MULT := "mult"
 const BASISPUNKTE := "basispunkte"
 const ENERGIE := "energie"
+const GELD := "geld"
 const AUSLOESUNG := "ausloesung"
 const GRAVUR := "gravur"
 const MATERIAL := "material"
@@ -69,7 +71,7 @@ const ANSAGE := "ansage"
 const ENTLADEN := "entladen"
 
 ## Alle Konzept-ids - test_lexikon hält Liste und _build_concepts() im Gleichschritt.
-const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG,
+const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, GELD, AUSLOESUNG,
 	GRAVUR, MATERIAL, STUFE, POINTER, ESSENZ, CHARM, KOMBINATION,
 	BALKEN, ABSCHNITT, MENGE, AUFSTIEG, REGEL, LEVEL, BOSS, BLOCK, ABLAGE, FUMBLE, BEENDEN, NEBENWETTE, LAGER,
 	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, REIHE, VERSCHMELZEN, RAMPENLICHT,
@@ -79,6 +81,36 @@ const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG
 ## Begriffe geparkter Mechaniken: ohne ihren Schalter fehlen sie samt ihren Verweisen.
 const BET_CONCEPTS: Array[String] = [NEBENWETTE]
 const EXPANSION_CONCEPTS: Array[String] = [EXPANSION, PATCH, FIRMWARE, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]
+
+## Die Begriffe nach Thema: [Titel, ids] in Reihenfolge des Bandes.
+const CONCEPT_GROUPS := [
+	["Wertung", [BASISPUNKTE, MULT, KRIT, AUSLOESUNG, KOMBINATION, REIHE, STECKPLATZ, VERSCHMELZEN, RAMPENLICHT]],
+	["Etappe", [ETAPPE, BLOCK, ABLAGE, BALKEN, ABSCHNITT, LEVEL, MENGE, AUFSTIEG, BEUTE, FUMBLE, BEENDEN, BOSS, REGEL]],
+	["Würfel", [MATERIAL, STUFE, ESSENZ, GRAVUR, KARTE, PRAEGENETZ, SERIE, POINTER, LAGER, PRESSE]],
+	["Laden", [GELD, ENERGIE, LADEN, PAKET, OPTION, SELTENHEIT, CHARM, SCHWARZMARKT, TRESOR]],
+	["Geparkt", [NEBENWETTE, EXPANSION, PATCH, FIRMWARE, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]],
+]
+
+## Einträge der Stempel: je WIRKUNG einer, dazu die Formen.
+const STAMP_PREFIX := "stamp:"
+const STAMP_MATERIAL := "stamp:material"
+const STAMP_POINTER := "stamp:pointer"
+const STAMP_FORMS := "stamp:formen"
+## Zahlen-Stempel: Eintrags-id -> [Phänotyp, Titel, erster Satz].
+const NUMBER_STAMPS := {
+	"stamp:normal": [BossStamp.PHENO_NORMAL, "Normal", "Erhöht jede Seite unter seinen Zellen dauerhaft um seine Augen."],
+	"stamp:breit": [BossStamp.PHENO_BIG, "Breit", "Mehr Zellen, weniger Augen: erhöht viele Seiten auf einmal."],
+	"stamp:hoch": [BossStamp.PHENO_TALL, "Hoch", "Wenige Zellen, viele Augen: erhöht einzelne Seiten stark."],
+}
+## Seltenheit der Muster-Stempel ohne feste eigene.
+const SAMPLE_RARITY := Pack.RARITY_RARE
+
+const PACK_PREFIX := "pack:"
+const PACK_MODULE := "pack:module"
+
+## Stempel verlinken nur mit diesen Titeln: „Hoch“ oder „Spiegel“ sind gewöhnliche Wörter.
+const LINKED_STAMPS: Array[String] = ["stamp:" + StampNet.OP_DOUBLER, "stamp:" + StampNet.OP_QUAD,
+	"stamp:" + StampNet.OP_PRISM, "stamp:" + Pack.CATALYST_GROUND]
 
 ## Oberflächenformen -> Eintrags-id, NUR für Formen abseits der Titel (Flexion,
 ## Verb, Kompositum) - Titel und display_names ergänzt _build() automatisch.
@@ -128,11 +160,12 @@ const SUMMARIES := {
 	MULT: "Der Multiplikator der Wertung: Punkte = Basispunkte × Mult.",
 	BASISPUNKTE: "Die linke Hälfte der Wertung: Punkte = Basispunkte × Mult.",
 	ENERGIE: "Die Zweitwährung ⚡ für Schwarzmarkt und Werkstatt.",
+	GELD: "Die Währung $ für das Regal des Ladens; das Chip-Tray zeigt, was du hast.",
 	AUSLOESUNG: "Ein Feuern eines gewerteten Würfels: Augen, Material und Charms zählen einmal.",
 	GRAVUR: "Eine Aufwertung für Würfel, getragen von einem Stempel.",
 	MATERIAL: "Die Belegung einer Würfelseite, etwa Rubin, Gold oder Glas.",
 	STUFE: "Wie stark ein Material wirkt: Stufe 1 bis 3.",
-	POINTER: "Eine Netz-Zelle, die den Stand ihrer Seite auf die Nachbarseite kopiert.",
+	POINTER: "Ein Pfeil auf einem Stempel: er hebt die Nachbarseite auf die Augen seiner Seite.",
 	ESSENZ: "Eine Karte für einen ganzen Würfel mit eigener Wirkung.",
 	CHARM: "Ein Glücksbringer als Diskette in einem Projektor, höchstens zehn zugleich.",
 	KOMBINATION: "Die gewertete Hand eines Wurfs, etwa Paar oder Straße.",
@@ -144,7 +177,7 @@ const SUMMARIES := {
 	LEVEL: "Wie oft der mittlere Balken schon voll war, über den ganzen Lauf.",
 	BOSS: "Jede dritte Etappe: die Mitte muß sein Level erreichen, sonst ist der Lauf verloren.",
 	MENGE: "Der linke Balken: voll legt er jedem offenen Abschnitt der sichtbaren Mitte ein Stück dazu.",
-	AUFSTIEG: "Der rechte Balken: voll hebt er die Chance, daß ein Stück der Mitte eine Seltenheit steigt.",
+	AUFSTIEG: "Der rechte Balken: voll macht er die Stücke der Mitte für den ganzen Lauf seltener.",
 	REGEL: "Die Bedingung eines Bosses: sie gilt nur in seiner Etappe und nur an der Mitte.",
 	BEENDEN: "Schließt eine Etappe vor der letzten Hand; jede ungespielte Hand gibt 1 ⚡.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung der Etappe.",
@@ -191,7 +224,7 @@ const PART_PHASE_NAMES := {
 	ComboPart.PHASE_ECONOMY: "Ertrag",
 }
 
-static var _entries := {}    # id -> {id, title, body, category}
+static var _entries := {}    # id -> {id, title, body, category, meta, rarity}
 static var _aliases := {}    # id -> kanonische id (Spiegel-Gravuren)
 static var _surfaces := {}   # Oberflächenform -> Eintrags-id
 static var _pattern: RegEx = null
@@ -236,6 +269,47 @@ static func ids_in_category(category: String) -> Array[String]:
 		# sort_custom ist nicht stabil - die id bricht den Titel-Gleichstand.
 		return ta < tb if ta != tb else a < b)
 	return ids
+
+## Eintrags-ids einer Kategorie in Reihenfolge des Bandes.
+static func chapter_ids(category: String) -> Array[String]:
+	_build()
+	var ids: Array[String] = []
+	match category:
+		CAT_BEGRIFFE:
+			for group: Array in CONCEPT_GROUPS:
+				for id: String in group[1]:
+					if _entries.has(id):
+						ids.append(id)
+		CAT_CHARMS, CAT_ESSENZEN, CAT_MODULE:
+			ids = ids_in_category(category)
+			ids.sort_custom(func(a: String, b: String) -> bool:
+				var ra: int = _entries[a]["rarity"]
+				var rb: int = _entries[b]["rarity"]
+				var ta: String = _entries[a]["title"]
+				var tb: String = _entries[b]["title"]
+				if ra != rb:
+					return ra < rb
+				return ta < tb if ta != tb else a < b)
+		_:
+			for id: String in _entries:
+				if _entries[id]["category"] == category:
+					ids.append(id)
+	return ids
+
+## Ein Muster-Stempel zum Eintrag, je id immer derselbe (null = Formen oder fremde id).
+static func stamp_pack(id: String) -> Pack:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id)
+	if NUMBER_STAMPS.has(id):
+		return Pack.number_pack(rng, SAMPLE_RARITY, String(NUMBER_STAMPS[id][0]))
+	if id == STAMP_MATERIAL:
+		return Pack.material_pack(rng, SAMPLE_RARITY)
+	if id == STAMP_POINTER:
+		return Pack.fixed_engraving_pack(Engraving.pointer_engraving(), Pack.ENGRAVING_PACK_COUNT, Pack.SPECIAL_PRICE, rng)
+	var key := id.trim_prefix(STAMP_PREFIX)
+	if not id.begins_with(STAMP_PREFIX) or key == Pack.SPECIAL_ENGRAVING or not Pack.SPECIAL_ROLL_WEIGHTS.has(key):
+		return null
+	return Pack.special_by_key(key, rng)
 
 # --- Verweis-Markierung ------------------------------------------------------
 
@@ -306,10 +380,10 @@ static func _build() -> void:
 	_build_surfaces()
 	_compile_pattern()
 
-static func _add(id: String, title: String, body: String, category: String) -> void:
+static func _add(id: String, title: String, body: String, category: String, meta := "Begriff", rarity := -1) -> void:
 	if parked(id):
 		return
-	_entries[id] = {"id": id, "title": title, "body": body, "category": category}
+	_entries[id] = {"id": id, "title": title, "body": body, "category": category, "meta": meta, "rarity": rarity}
 
 ## Handgeschriebene Begriffe - mit Absicht voller Querverweis-Wörter, denn die
 ## Verlinkung fällt aus dem Matcher, nie aus Markup im Text.
@@ -325,6 +399,10 @@ static func _build_concepts() -> void:
 		CAT_BEGRIFFE)
 	_add(ENERGIE, "Energie",
 		"Die Betriebswährung des Casinos, angezeigt als ⚡ und gelagert in der Akku-Bank. Energie kommt aus Kupfer-Seiten, der Beute und aus Charms. Ausgegeben wird sie im Schwarzmarkt und in der Werkstatt.",
+		CAT_BEGRIFFE)
+	_add(GELD, "Geld",
+		"Die Währung $; ein Lauf beginnt mit $%d. Geld bringen die Chips der Beute, gewertete Gold-Seiten, viele Charms und der Verkauf eines Charms. Beute, die keinen Platz findet, zahlt ihren Ladenpreis. Ausgegeben wird es im Regal des Ladens: für Charms, Pakete und Nachschub; der Schwarzmarkt nimmt nur ⚡. Das Chip-Tray zeigt dein Geld als Chips in %d Werten, von $%d bis $%s." % [
+			GameRun.START_MONEY, ChipTrayView.VALUES.size(), ChipTrayView.VALUES[0], BigNumber.grouped(ChipTrayView.VALUES[ChipTrayView.TOP])],
 		CAT_BEGRIFFE)
 	_add(AUSLOESUNG, "Auslösung",
 		"Ein volles Feuern eines gewerteten Würfels: Augen, Material und Charms zählen einmal. Essenzen wie Argon lassen den ganzen Würfel mehrfach auslösen, Quarz legt je Seite Auslösungen obendrauf - Würfel-Faktor und Seiten-Faktor multiplizieren sich.",
@@ -372,7 +450,7 @@ static func _build_concepts() -> void:
 		"Der linke Balken. Ist er ganz voll, bekommt jeder Abschnitt der sichtbaren Mitte, der noch nicht verdient ist, ein Stück seiner Art mehr; ein halb voller gibt nichts. Das stapelt sich und bleibt auch über das Ende der Etappe. Ist die Mitte voll, ist es verbraucht: das nächste Level zahlt wieder normal.",
 		CAT_BEGRIFFE)
 	_add(AUFSTIEG, "Aufstieg",
-		"Der rechte Balken. Jedes Stück der Mitte beginnt gewöhnlich, die des letzten Abschnitts selten, und kann aufsteigen: mit dieser Chance eine Seltenheit, dann noch einmal, bis legendär. Zu Beginn sind es %d %%, nach dem ersten vollen Balken %d %%, und jeder weitere hebt sie, für den ganzen Lauf. Die Chancentafel neben der Grube zeigt, wie selten ein Stück gerade wird. Was schon liegt, ändert sich nicht." % [
+		"Der rechte Balken. Er nennt die Chance, daß ein Stück der Mitte ungewöhnlich oder besser wird: zu Beginn %d %%, nach dem ersten vollen Balken %d %%, und jeder weitere hebt sie, für den ganzen Lauf. Auch die höheren Seltenheiten werden häufiger, aber nie häufiger als die Stufe darunter. Die Stücke des letzten Abschnitts sind mindestens selten. Die Chancentafel neben der Grube zeigt, wie selten ein Stück gerade wird. Was schon liegt, ändert sich nicht." % [
 			roundi(Stage.rise_at(0) * 100.0), roundi(Stage.rise_at(1) * 100.0)],
 		CAT_BEGRIFFE)
 	_add(REGEL, "Regel",
@@ -472,17 +550,16 @@ static func _build_items() -> void:
 	for charm in GameRun.unparked(Charm.all()):
 		var rarity: String = CHARM_RARITY_NAMES.get(charm.rarity, "?")
 		_add("charm:%s" % charm.id, charm.display_name,
-			"%s\nSeltenheit: %s" % [charm.description, rarity], CAT_CHARMS)
+			charm.description, CAT_CHARMS, rarity, Pack.RARITY_KEYS.find(charm.rarity))
 	for essence in Essence.all():
-		var body := "%s\nSeltenheit: %s" % [essence.description, Essence.rarity_name(essence.rarity)]
-		if essence.secret:
-			body += "\nSchwarzmarktware."
-		_add("essence:%s" % essence.id, essence.display_name, body, CAT_ESSENZEN)
+		var meta := Essence.rarity_name(essence.rarity) + (" · Schwarzmarkt" if essence.secret else "")
+		_add("essence:%s" % essence.id, essence.display_name, essence.description, CAT_ESSENZEN, meta, int(essence.rarity))
 	for material in DieMaterial.all():
 		var body := ""
 		for level in range(1, DieMaterial.MAX_LEVEL + 1):
 			body += "%sStufe %d: %s" % ["" if level == 1 else "\n", level, material.description_for(level)]
-		_add("material:%s" % material.id, material.display_name, body, CAT_MATERIALIEN)
+		_add("material:%s" % material.id, material.display_name, body, CAT_MATERIALIEN, "Material")
+	_build_stamps()
 	for engraving in Engraving.all():
 		var id := "engraving:%s" % engraving.id
 		if DieMaterial.is_valid_id(engraving.id):
@@ -490,23 +567,23 @@ static func _build_items() -> void:
 		elif engraving.id == Engraving.POINTER:
 			_aliases[id] = POINTER
 		else:
-			_add(id, engraving.display_name,
-				"%s\nZahl-Gravur, %s." % [engraving.description,
-					Engraving.rarity_name(engraving.rarity)], CAT_GRAVUREN)
+			_add(id, engraving.display_name, engraving.description, CAT_STEMPEL,
+				Engraving.rarity_name(engraving.rarity), int(engraving.rarity))
 	for rule in BarRule.all():
-		_add("rule:%s" % rule.id, rule.display_name, rule_body(rule), CAT_REGELN)
+		_add("rule:%s" % rule.id, rule.display_name, rule_body(rule), CAT_REGELN, "Boss-Regel")
 	for part in ComboPart.all():
-		_add("part:%s" % part.id, part.display_name, part_body(part), CAT_MODULE)
+		_add("part:%s" % part.id, part.display_name, part_body(part), CAT_MODULE,
+			part_meta(part), Pack.RARITY_KEYS.find(part.rarity))
+	_build_packs()
 	for expansion in Expansion.all() if ExpansionRig.ENABLED else []:
-		_add("expansion:%s" % expansion.id, expansion.display_name, expansion_body(expansion.id), CAT_EXPANSIONS)
+		_add("expansion:%s" % expansion.id, expansion.display_name, expansion_body(expansion.id), CAT_EXPANSIONS, "Expansion")
 
 ## Der Satz einer Regel und ihre schärferen Stufen.
 static func rule_body(rule: BarRule) -> String:
-	var body := "%s\nBoss-Regel." % rule.text()
 	var harder: Array[String] = []
 	for step in range(1, BarRule.step_count(rule.id)):
 		harder.append(BarRule.make(rule.id, step).mark())
-	return body + (" Schärfer: %s." % ", ".join(harder) if not harder.is_empty() else "")
+	return rule.text() + ("\nSchärfer: %s." % ", ".join(harder) if not harder.is_empty() else "")
 
 ## Regel einer Expansion, dazu ihre Patches und Firmware beim Namen.
 static func expansion_body(expansion_id: String) -> String:
@@ -520,14 +597,144 @@ static func expansion_body(expansion_id: String) -> String:
 	return "%s\nPatches: %s.\nFirmware: %s." % [Expansion.RULES.get(expansion_id, ""),
 		", ".join(patches), ", ".join(firmware)]
 
-## Wirkung je Stufe, Phase, Seltenheit und Bezugsquelle eines Moduls.
+## Wirkung eines Moduls je Stufe.
 static func part_body(part: ComboPart) -> String:
-	var effect := part.description
-	if part.has_levels():
-		effect += "\nStufe II: %s\nStufe III: %s" % [part.text_at(2), part.text_at(3)]
-	var where := "Schwarzmarkt (⚡)" if part.secret else "Laden"
-	return "%s\nPhase: %s · Seltenheit: %s\nErhältlich: %s." % [effect,
-		PART_PHASE_NAMES.get(part.phase, part.phase), part.rarity_name(), where]
+	if not part.has_levels():
+		return part.description
+	return "%s\nStufe II: %s\nStufe III: %s" % [part.description, part.text_at(2), part.text_at(3)]
+
+static func part_meta(part: ComboPart) -> String:
+	return "%s · %s%s" % [part.rarity_name(), PART_PHASE_NAMES.get(part.phase, part.phase),
+		" · Schwarzmarkt" if part.secret else ""]
+
+# --- Stempel und Pakete ------------------------------------------------------
+
+static func _build_stamps() -> void:
+	for id: String in NUMBER_STAMPS:
+		_add(id, String(NUMBER_STAMPS[id][1]), _number_stamp_body(id), CAT_STEMPEL, "Zahlen-Stempel")
+	_add(STAMP_MATERIAL, "Material", _material_stamp_body(), CAT_STEMPEL, "Material-Stempel")
+	for key: String in Pack.SPECIAL_ROLL_WEIGHTS:
+		var rarity := Pack.special_rarity(key)
+		var meta := "%s · Sonder-Stempel" % Pack.rarity_name(rarity)
+		if key == Pack.SPECIAL_ENGRAVING:
+			_add(STAMP_POINTER, Engraving.pointer_engraving().display_name, _pointer_body(), CAT_STEMPEL, meta, rarity)
+		elif Pack.CATALYSTS.has(key):
+			_add(STAMP_PREFIX + key, Pack.catalyst_name(key), _catalyst_body(key), CAT_STEMPEL, meta, rarity)
+		else:
+			_add(STAMP_PREFIX + key, StampNet.operator_name(key), _operator_body(key), CAT_STEMPEL, meta, rarity)
+	_add(STAMP_FORMS, "Formen", _forms_body(), CAT_STEMPEL, "Stempel")
+
+static func _number_stamp_body(id: String) -> String:
+	var body := String(NUMBER_STAMPS[id][2])
+	for rarity in Pack.RARITIES:
+		var recipe := BossStamp.number_recipe(String(NUMBER_STAMPS[id][0]), rarity)
+		var eyes: Vector2i = recipe["magnitude"]
+		body += "\n%s: +%s %s je Zelle, %s." % [_rarity_word(rarity), _span_text(eyes), "Auge" if eyes.y == 1 else "Augen", _cells_text(recipe["size"])]
+	return body + "\n%s, je seltener, desto eher mehr." % _charges_text(Pack.NUMBER_CHARGE_WEIGHTS)
+
+static func _material_stamp_body() -> String:
+	var names: Array[String] = []
+	for material in DieMaterial.all():
+		names.append(material.display_name)
+	var body := "Belegt jede Seite unter seinen Zellen mit seinem Material. Trägt sie es schon, steigt sie um eine Stufe, wenn der Stempel mindestens ihre Stufe hat; ein fremdes überschreibt er.\nMaterialien: %s." % ", ".join(names)
+	for rarity in Pack.RARITIES:
+		var spans := {}
+		for variant: Array in BossStamp.MATERIAL_RECIPES[rarity]:
+			spans[variant[1]] = _hull(spans.get(variant[1], variant[2]), variant[2])
+		var variants: Array[String] = []
+		for level: int in spans:
+			variants.append("Stufe %s auf %s" % ["I".repeat(level), _cells_text(spans[level])])
+		body += "\n%s: %s." % [_rarity_word(rarity), " oder ".join(variants)]
+	return body + "\n%s, je kleiner die Form, desto eher mehr." % _charges_text(Pack.CHARGE_WEIGHTS.values())
+
+static func _pointer_body() -> String:
+	return "Hebt die Nachbarseite in Pfeilrichtung auf die Augen der Seite, auf der er liegt, auch auf dem Würfel daneben.\nNur die Augen, nicht das Material. Hat die Nachbarseite schon gleich viele oder mehr, oder liegt dort keine Seite, verpufft er.\n%s" % _stamp_foot(STAMP_POINTER)
+
+static func _catalyst_body(key: String) -> String:
+	var body := "%s.\n%s" % [Pack.catalyst_effect(key), Pack.catalyst_scope(key)]
+	if key == Pack.CATALYST_GROUND:
+		body += "\nSie belegt einen Leser, aber kein Feld auf dem Brett. Mit ihr läßt sich auch ein schon geprägter Block prägen."
+	return body
+
+static func _operator_body(key: String) -> String:
+	var effect := StampNet.operator_effect(key)
+	var note := ""
+	match key:
+		StampNet.OP_MIRROR:
+			note = "Nur die Augen, nicht das Material."
+		StampNet.OP_RASTER:
+			effect = String(StampNet.OPERATORS[key]["effect"]).replace("jede Seite", "die Seite").replace("der Endziffer %d", "seiner Endziffer")
+			note = "Die Endziffer, %d bis %d, steht auf dem Stempel. Liegen zwei Zahlen gleich nah, gilt die höhere." % StampNet.RASTER_DIGITS
+		StampNet.OP_PRISM:
+			note = "Die Stufe geht mit; wer dasselbe Material höher trägt, behält seine. Auf einer Seite ohne Material verpufft es."
+	return "%s.\n%s%s" % [effect, note + "\n" if note != "" else "", _stamp_foot(STAMP_PREFIX + key)]
+
+## „1 Zelle, 1 Ladung.“
+static func _stamp_foot(id: String) -> String:
+	var pack := stamp_pack(id)
+	return "%s, %s." % [_cells_text(Vector2i.ONE * pack.stamp.size()), Pack.charge_text(pack)]
+
+static func _forms_body() -> String:
+	var body := "Die Form sagt, welche Seiten ein Stempel zugleich trifft; je seltener er ist, desto größer kann sie sein.\nIhre Zellen hängen immer über Kanten zusammen und passen in %d × %d Felder. Du drehst sie in Viertelschritten, gespiegelt wird nie. Sie darf über mehrere Würfel des Blocks reichen, aber nicht über den Rand des Bretts." % [
+		BossStamp.MAX_SPAN, BossStamp.MAX_SPAN]
+	for rarity in Pack.RARITIES:
+		var numbers := Vector2i(BossStamp.MAX_SPAN * BossStamp.MAX_SPAN, 0)
+		for phenotype: String in BossStamp.NUMBER_RECIPES:
+			numbers = _hull(numbers, BossStamp.number_recipe(phenotype, rarity)["size"])
+		var materials := Vector2i(BossStamp.MAX_SPAN * BossStamp.MAX_SPAN, 0)
+		for variant: Array in BossStamp.MATERIAL_RECIPES[rarity]:
+			materials = _hull(materials, variant[2])
+		body += "\n%s: Zahlen %s, Material %s." % [_rarity_word(rarity), _cells_text(numbers), _cells_text(materials)]
+	return body + "\nSonder-Stempel haben eine Zelle, der Zwilling zwei."
+
+static func _build_packs() -> void:
+	for sort: String in CardPack.SORTS:
+		_add(PACK_PREFIX + sort, CardPack.sort_name(sort), _card_pack_body(sort), CAT_PAKETE, "Paket")
+	_add(PACK_MODULE, ModulePack.make(ModulePack.GRADE_COMMON).display_name,
+		"Module für die Steckplätze deiner Reihen.\n%s Eines ist sicher so selten wie das Paket, keines seltener.\n%s\nÖffnet sofort beim Kauf über der Grube: du steckst das gewählte in eine Reihe, die übrigen verfallen." % [
+			_choice_text(), _rarity_span(ModulePack.GRADES)], CAT_PAKETE, "Paket")
+
+static func _card_pack_body(sort: String) -> String:
+	var promise := "Alle haben die Seltenheit des Pakets, manchmal ist einer eine Stufe seltener."
+	var target := "der gewählte Stempel fliegt"
+	if sort == CardPack.SORT_SPECIAL:
+		promise = "Einer ist sicher so selten wie das Paket."
+	elif sort == CardPack.SORT_SOUL:
+		promise = "Eine ist sicher so selten wie das Paket."
+		target = "die gewählte Essenz fliegt"
+	var body := "%s\n%s %s\n%s\nÖffnet sofort beim Kauf im Hub: %s ins Stempellager, die übrigen verfallen." % [
+		CardPack.CONTENT_LINES[sort], _choice_text(), promise, _rarity_span(CardPack.rarities_of(sort)), target]
+	if sort == CardPack.SORT_SOUL:
+		body += "\nDer Schwarzmarkt führt ein eigenes: nur Essenzen ab selten, auch geheime."
+	return body
+
+static func _choice_text() -> String:
+	return "%d Optionen, du nimmst %d." % [CardPack.OPTIONS, PackChoice.PICKS]
+
+## „Es gibt es von selten bis legendär.“
+static func _rarity_span(rarities: Array) -> String:
+	return "Es gibt es von %s bis %s." % [Pack.rarity_name(rarities[0]), Pack.rarity_name(rarities[-1])]
+
+static func _rarity_word(rarity: int) -> String:
+	return Pack.rarity_name(rarity).capitalize()
+
+static func _hull(a: Vector2i, b: Vector2i) -> Vector2i:
+	return Vector2i(mini(a.x, b.x), maxi(a.y, b.y))
+
+static func _span_text(span: Vector2i) -> String:
+	return str(span.x) if span.x == span.y else "%d bis %d" % [span.x, span.y]
+
+static func _cells_text(span: Vector2i) -> String:
+	return "%s %s" % [_span_text(span), "Zelle" if span.y == 1 else "Zellen"]
+
+## Von der kleinsten bis zur größten Ladungszahl mit Gewicht in diesen Zeilen.
+static func _charges_text(rows: Array) -> String:
+	var span := Vector2i(99, 0)
+	for row: Array in rows:
+		for i in row.size():
+			if int(row[i]) > 0:
+				span = _hull(span, Vector2i(i + 1, i + 1))
+	return "%s Ladungen" % _span_text(span)
 
 ## Titel + Zusatzformen -> ids. Bei Namenskollision (etwa eine Regel, die heißt wie ein Charm) gewinnt der zuerst Eingetragene - Konzepte vor Items, Items in
 ## Katalog-Reihenfolge; der Verlierer bleibt als Eintrag über den Index erreichbar.
@@ -538,11 +745,14 @@ static func _build_surfaces() -> void:
 	for category in CATEGORIES:
 		for id: String in _entries:
 			var e: Dictionary = _entries[id]
-			if e["category"] != category:
+			if e["category"] != category or (id.begins_with(STAMP_PREFIX) and not id in LINKED_STAMPS):
 				continue
 			var title: String = e["title"]
 			if not _surfaces.has(title):
 				_surfaces[title] = id
+			if category == CAT_PAKETE:
+				_surfaces[title + "e"] = id
+				_surfaces[title + "en"] = id
 
 ## EIN Muster für alle Formen: Alternation längste zuerst (der erste Treffer
 ## gewinnt, also gewinnt der längste), Wortgrenzen als Lookarounds über deutsche
