@@ -637,8 +637,8 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 			final_x *= float(step["x"])
 		var own := ceili(float(bd["base"]) * float(bd["mult"]) * final_x)
 		var expected := DiceScoring.score_category(key, dice, ids, false, mats, parts, ctx)
-		if own != expected:
-			mismatches.append("#%d %s %s: %d≠%d" % [case, key, str(game.rig.owned_ids()), own, expected])
+		if own != expected or float(bd["total"]) != float(expected):
+			mismatches.append("#%d %s %s: %d, %d≠%d" % [case, key, str(game.rig.owned_ids()), own, int(bd["total"]), expected])
 			continue
 		# Dieselbe Verschachtelung im Nehmen: Zündungs-Plan und Würfel enden wie die Schrittliste.
 		var shape := DiceScoring.hand_shape(key, dice, ids, ctx)

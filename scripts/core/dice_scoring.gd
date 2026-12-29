@@ -262,7 +262,7 @@ static func merge_points(base: float, mult: float, final_x: float = 1.0) -> floa
 static func rig_hand(key: String, order: Array[int], materials: Array[String], ctx: Dictionary, charm_ids: Array[String]) -> Dictionary:
 	var rig := rig_of(ctx)
 	if rig == null:
-		return {}
+		return _domino_hand(ctx)
 	var passing := quartz_passing(order, materials, ctx, rig, charm_ids)
 	var hits: Array = passing["hits"]
 	var scored_materials: Array[String] = []
@@ -292,6 +292,15 @@ static func rig_hand(key: String, order: Array[int], materials: Array[String], c
 		out["steps"] = rig.hand_steps(key, step_facts)
 		out["finals"] = rig.final_steps(key, step_facts)
 	return out
+
+## Ohne Rig trägt der Plan nur die Kette des Dominosteins ({} = keine).
+static func _domino_hand(ctx: Dictionary) -> Dictionary:
+	var extra: Dictionary = (ctx.get(CTX_RIG_PLAN, {}) as Dictionary).get("extra", {})
+	if extra.is_empty():
+		return {}
+	return {"passed": {}, "hits": [], "install": {}, "extra": extra, "growth": Vector2.ZERO, "growth_all": {},
+		"materials": [] as Array[String], "chain": {}, "threads": {},
+		"steps": [] as Array[Dictionary], "finals": [] as Array[Dictionary]}
 
 ## Vom Spieler in der Grube gelegte Zählreihenfolge (Array von Slot-Indizes).
 ## Eine ANSAGE, kein Messwert: die Reihe wird aus diesem Array gerendert, nie
@@ -502,6 +511,8 @@ static func score_category(key: String, dice: Array[int], charm_ids: Array[Strin
 	var raw := dice
 	dice = shown_values(dice, charm_ids, ctx)
 	if is_throttled(key, ctx) or not qualifies(key, dice, ctx, charm_ids):
+		return 0.0
+	if bool(ctx.get(CharmEffects.CTX_MUTED, false)):
 		return 0.0
 	var pair := _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)
 	# Die EINZIGE Rundung der ganzen Rechnung, hinter den Schluß-Faktoren der Expansions.
@@ -926,7 +937,8 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	for j in charm_ids.size():
 		base += CharmEffects.charm_base_bonus_at(j, key, dice, participating, charm_ids, ctx)
 		mult += float(CharmEffects.mult_bonus_at(j, key, charm_ids) \
-			+ CharmEffects.charm_mult_bonus_at(j, key, dice, materials, charm_ids, ctx, participating, scored))
+			+ CharmEffects.charm_mult_bonus_at(j, key, dice, materials, charm_ids, ctx, participating, scored)) \
+			+ CharmEffects.boot_mult_at(j, charm_ids, ctx)
 		var static_crit := CharmEffects.charm_crit_at(j, dice, charm_ids, ctx, participating, key, scored)
 		if not is_equal_approx(static_crit, 1.0):
 			crits += 1
@@ -1050,8 +1062,12 @@ static func lying_rank(dice: Array[int], charm_ids: Array[String] = [], ctx: Dic
 	var keys := qualifying_keys(shown_values(dice, charm_ids, ctx), ctx, charm_ids, true)
 	return hand_rank(keys[0]) if not keys.is_empty() else HAND_PRIORITY.size()
 
-## Der ctx für Fumble-Vergleich und Neuwurf-Chance: ohne Expansion-Schritte, Schluß-Faktoren und Rekursion.
+## Der ctx für Fumble-Vergleich und Neuwurf-Chance: ohne Expansion-Schritte, Schluß-Faktoren, Rekursion und Drehtür
+## (sie wüchse mit jedem Neuwurf und machte ihn sicher).
 static func safe_ctx(ctx: Dictionary) -> Dictionary:
+	if int(ctx.get(CharmEffects.CTX_REROLLED_EYES, 0)) != 0:
+		ctx = ctx.duplicate()
+		ctx.erase(CharmEffects.CTX_REROLLED_EYES)
 	if not ctx.has(CTX_RIG) or bool(ctx.get(CTX_RIG_SAFE, false)):
 		return ctx
 	var out := ctx.duplicate()

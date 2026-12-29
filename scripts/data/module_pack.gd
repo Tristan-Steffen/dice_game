@@ -10,12 +10,7 @@ const GRADE_RARE := Pack.RARITY_RARE
 const GRADE_EPIC := Pack.RARITY_EPIC
 const GRADES := [GRADE_COMMON, GRADE_UNCOMMON, GRADE_RARE, GRADE_EPIC]
 ## Preis je Stufe. Ungemessen.
-const PRICES := [10, 12, 14, 19]
-
-## Laden: Gewichte der Stufen und ihre Verschiebung je Laden-Stufe, gerechnet nach dem besten
-## Modul der alten Pakete.
-const SHOP_GRADE_WEIGHTS := [12, 30, 39, 19]
-const SHOP_GRADE_SHIFT := [-1, -1, 0, 2]
+const PRICES := [12, 22, 45, 85]
 
 @export var grade: int = GRADE_COMMON
 
@@ -27,9 +22,12 @@ static func make(pack_grade: int) -> ModulePack:
 static func price_of(pack_grade: int) -> int:
 	return int(PRICES[clampi(pack_grade, 0, PRICES.size() - 1)])
 
+## Der Preis dieses Exemplars in der Auslage (ShopStock.tag_price); 0 = der Tabellenpreis.
+@export var asked := 0
+
 var price: int:
 	get:
-		return price_of(grade)
+		return asked if asked > 0 else price_of(grade)
 
 static func grade_name(pack_grade: int) -> String:
 	return Pack.rarity_name(pack_grade)
@@ -57,17 +55,9 @@ static func info_body(module_pack: ModulePack) -> String:
 
 # --- Die Auslage ------------------------------------------------------------------
 
-static func shop_grade_weights(tier: int) -> Array:
-	var steps := maxi(tier - 1, 0)
-	var out: Array = []
-	for i in SHOP_GRADE_WEIGHTS.size():
-		out.append(maxi(int(SHOP_GRADE_WEIGHTS[i]) + int(SHOP_GRADE_SHIFT[i]) * steps, 0))
-	return out
-
-## grade_weights leer = die Gewichte der Stufe 1.
-static func roll_shop(rng: RandomNumberGenerator = null, grade_weights: Array = []) -> ModulePack:
-	var weights := grade_weights if not grade_weights.is_empty() else SHOP_GRADE_WEIGHTS
-	return make(CardPack._pick_index(weights, rng))
+## Die Stufe folgt odds (GameRun.shop_odds).
+static func roll_shop(odds: Dictionary, rng: RandomNumberGenerator = null) -> ModulePack:
+	return make(Pack.pick_rarity(odds, GRADES, rng))
 
 # --- Der Inhalt -------------------------------------------------------------------
 

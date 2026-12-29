@@ -11,11 +11,6 @@ func _after(stages: int) -> GameRun:
 	run.stages_won = stages
 	return run
 
-func test_rarity_tiers_scale_with_the_tier() -> void:
-	var expected := [0, 1, 1, 2, 2, 3]
-	for stages in expected.size():
-		assert_eq(_after(stages).shop_rarity_tier(), expected[stages], "nach Etappe %d" % stages)
-
 func test_the_shop_tier_follows_the_stages() -> void:
 	var expected := [1, 3, 5, 7, 9, 10, 10]
 	for stages in expected.size():
@@ -27,7 +22,7 @@ func test_cheap_restock_after_the_fourth_stage() -> void:
 	assert_eq(_after(4).shop_flip_fee_factor(), 0.5)
 
 func test_shop_slots_are_fixed_on_every_tier() -> void:
-	# Vier Charms (einer auf dem Platz des Patch-Felds) und vier Paket-Plätze - die Stufe hebt nur die Qualität.
+	# Vier Charms (einer auf dem Platz des Patch-Felds) und vier Paket-Plätze - auf jeder Stufe.
 	for stages in 6:
 		var run := _after(stages)
 		assert_eq(run.shop_charm_slots(), 4, "Etappe %d: vier Charms" % stages)

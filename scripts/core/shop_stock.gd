@@ -32,22 +32,15 @@ static func roll(run: GameRun, keep: Spread = null) -> Spread:
 	# nur, wenn ihre Essenz im Pool steckt.
 	var owned := run.owned_charm_ids()
 	var available := without_owned(run.offerable_charms(), owned)
-	var rarity_factors := {}
+	var odds := run.shop_odds()
 	var charm_slots := run.shop_charm_slots()
 	var held := held_charms(run, keep)
 	var fresh := available.filter(func(charm: Charm) -> bool:
 		return not held.values().any(func(kept: Charm) -> bool: return kept.id == charm.id))
 	available.assign(fresh)
-	var rarity_tier := run.shop_rarity_tier()
-	# Raritäts-Schub: der erste Platz zieht einen Charm ab der Mindest-Rarität der Stufe.
-	if rarity_tier >= 1 and charm_slots > 0:
-		var premium := charms_at_least(available, rarity_tier)
-		if not premium.is_empty():
-			var top := Charm.pick_weighted(premium, owned, rarity_factors)
-			spread.charm_options.append(top)
-			available.erase(top)
 	while spread.charm_options.size() < charm_slots and not available.is_empty():
-		var pick := Charm.pick_weighted(available, owned, rarity_factors)
+		var pick := pick_charm(available, odds)
+		tag_price(pick)
 		spread.charm_options.append(pick)
 		available.erase(pick)
 	spread.charm_bought.resize(spread.charm_options.size())
@@ -71,7 +64,8 @@ static func roll(run: GameRun, keep: Spread = null) -> Spread:
 	# Der einzelne Sonderposten ERSETZT das Paket der zweiten Bahn.
 	var extra := GameRun.SHOP_PACK_LANES.find(GameRun.LANE_EXTRA)
 	if extra < spread.packs.size() and randf() < run.shop_special_chance():
-		spread.packs[extra] = Pack.roll_special_pack()
+		spread.packs[extra] = Pack.roll_special_pack(odds)
+		tag_price(spread.packs[extra])
 	spread.pack_held.resize(spread.packs.size())
 	spread.pack_held.fill(false)
 	if keep != null:
@@ -134,16 +128,46 @@ static func buy_patch(run: GameRun, spread: Spread, index: int, slot := -1) -> b
 	spread.patch_held = false
 	return true
 
-## Ein Paket der gewürfelten Art (GameRun.LANE_*).
+## Ein Paket der gewürfelten Art (GameRun.LANE_*), Seltenheit nach der Chancentafel, mit eigenem Preis.
 static func roll_pack(run: GameRun, lane: int) -> Resource:
+	var odds := run.shop_odds()
+	var pack: Resource
 	match lane:
 		GameRun.LANE_SOULS:
-			return CardPack.roll_shop(CardPack.SORT_SOUL, run.shop_tier())
+			pack = CardPack.roll_shop(CardPack.SORT_SOUL, odds)
 		GameRun.LANE_MODULES:
-			return ModulePack.roll_shop(null, run.shop_module_pack_grade_weights())
+			pack = ModulePack.roll_shop(odds)
 		GameRun.LANE_EXTRA:
-			return CardPack.roll_extra(run.shop_tier())
-	return CardPack.roll_shop(CardPack.SORT_NUMBER, run.shop_tier())
+			pack = CardPack.roll_extra(odds)
+		_:
+			pack = CardPack.roll_shop(CardPack.SORT_NUMBER, odds)
+	tag_price(pack)
+	return pack
+
+## Erst die Seltenheit nach odds (nur solche, die pool noch hat), dann jeder ihrer Charms gleich oft.
+static func pick_charm(pool: Array[Charm], odds: Dictionary) -> Charm:
+	var by_tier := {}
+	for charm in pool:
+		(by_tier.get_or_add(int(StageRewards.CHARM_TIERS.get(charm.rarity, 0)), []) as Array).append(charm)
+	return (by_tier[Pack.pick_rarity(odds, by_tier.keys())] as Array).pick_random()
+
+## So weit schwankt jeder Preis um seinen Tabellenwert.
+const PRICE_SPREAD := 0.2
+
+## Ein ganzer Preis im Rahmen, jeder gleich wahrscheinlich.
+static func vary_price(base: int) -> int:
+	if base <= 0:
+		return base
+	return randi_range(ceili(base * (1.0 - PRICE_SPREAD) - 0.0001), floori(base * (1.0 + PRICE_SPREAD) + 0.0001))
+
+## Gibt dieser Ware ihren Preis; er bleibt an ihr, auch gesperrt. Ein Charm verkauft sich zur Hälfte davon.
+static func tag_price(ware: Resource) -> void:
+	if ware is CardPack or ware is ModulePack:
+		ware.set("asked", vary_price(int(ware.get("price"))))
+		return
+	ware.set("price", vary_price(int(ware.get("price"))))
+	if ware is Charm:
+		(ware as Charm).sell_value = maxi(1, (ware as Charm).price / 2)
 
 ## Ohne besessene Archetypen; ein leeres Ergebnis fällt auf den vollen Topf zurück.
 static func without_owned(pool: Array[Charm], owned: Array[String]) -> Array[Charm]:
@@ -152,26 +176,6 @@ static func without_owned(pool: Array[Charm], owned: Array[String]) -> Array[Cha
 		if not owned.has(charm.id):
 			out.append(charm)
 	return out if not out.is_empty() else pool
-
-## Ab der Rarität der Stufe; leer fällt es schrittweise zurück, nie unter "ungewöhnlich".
-static func charms_at_least(pool: Array[Charm], tier: int) -> Array[Charm]:
-	var min_rank := clampi(tier, 1, 3)
-	while min_rank >= 1:
-		var out: Array[Charm] = []
-		for charm in pool:
-			if charm_rank(charm) >= min_rank:
-				out.append(charm)
-		if not out.is_empty():
-			return out
-		min_rank -= 1
-	return []
-
-static func charm_rank(charm: Charm) -> int:
-	match charm.rarity:
-		Charm.RARITY_LEGENDARY: return 3
-		Charm.RARITY_RARE, Charm.RARITY_EPIC: return 2
-		Charm.RARITY_UNCOMMON: return 1
-		_: return 0
 
 ## Der Preis eines Pakets je Art - dieselbe Quelle für Schild und Kauf.
 static func pack_price(run: GameRun, pack: Resource) -> int:

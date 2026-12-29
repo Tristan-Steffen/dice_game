@@ -28,26 +28,12 @@ const SORT_TYPES := {
 ## Preis je Sorte und Seltenheit (Pack.RARITY_*), NONE = gibt es nicht. Ungemessen.
 const NONE := -1
 const PRICES := {
-	SORT_NUMBER: [6, 9, 12, 20, 34],
-	SORT_MATERIAL: [8, 11, 15, 24, 38],
-	SORT_SPECIAL: [NONE, NONE, 18, 25, 34],
-	SORT_SOUL: [20, 26, 32, 50, 76],
+	SORT_NUMBER: [8, 15, 30, 60, 120],
+	SORT_MATERIAL: [10, 18, 35, 70, 140],
+	SORT_SPECIAL: [NONE, NONE, 40, 75, 140],
+	SORT_SOUL: [25, 50, 95, 175, 300],
 }
 
-## Auslage-Gewichte der Seltenheiten auf Stufe 1 und ihre Verschiebung je Laden-Stufe. Geeicht
-## (gerechnet) an der besten Option der alten Pakete; Sonder am alten Durchschnittspreis.
-const SHOP_WEIGHTS := {
-	SORT_NUMBER: [16.0, 24.0, 33.0, 25.0, 2.0],
-	SORT_MATERIAL: [16.0, 24.0, 33.0, 25.0, 2.0],
-	SORT_SPECIAL: [0.0, 0.0, 35.0, 40.0, 25.0],
-	SORT_SOUL: [16.0, 20.0, 26.0, 28.0, 10.0],
-}
-const SHOP_SHIFT := {
-	SORT_NUMBER: [-1.2, -1.2, -0.5, 2.3, 0.6],
-	SORT_MATERIAL: [-1.2, -1.2, -0.5, 2.3, 0.6],
-	SORT_SPECIAL: [0.0, 0.0, 0.0, 0.0, 0.0],
-	SORT_SOUL: [-1.1, -0.8, -0.2, 1.5, 0.6],
-}
 ## Die zweite Bahn führt Material oder, seltener, Sonder.
 const EXTRA_WEIGHTS := {SORT_MATERIAL: 3, SORT_SPECIAL: 1}
 
@@ -85,13 +71,16 @@ static func price_of(pack_sort: String, pack_rarity: int = Pack.RARITY_COMMON) -
 	var row: Array = PRICES.get(pack_sort, PRICES[SORT_NUMBER])
 	return int(row[nearest_rarity(pack_sort, pack_rarity)])
 
+## Der Preis dieses Exemplars in der Auslage (ShopStock.tag_price); 0 = der Tabellenpreis.
+@export var asked := 0
+
 var price: int:
 	get:
-		return price_of(sort, rarity)
+		return asked if asked > 0 else price_of(sort, rarity)
 
 ## Das Essenz-Paket des Hinterzimmers: alle drei ab selten.
-static func secret_soul_pack() -> CardPack:
-	var card_pack := make(SORT_SOUL, Pack.RARITY_RARE)
+static func secret_soul_pack(pack_rarity: int = Pack.RARITY_RARE) -> CardPack:
+	var card_pack := make(SORT_SOUL, maxi(pack_rarity, Pack.RARITY_RARE))
 	card_pack.secret = true
 	return card_pack
 
@@ -105,7 +94,7 @@ static func sort_name(pack_sort: String) -> String:
 var display_name: String:
 	get:
 		if secret:
-			return "%s · %s" % [sort_name(sort), SECRET_NAME]
+			return named(SECRET_NAME, rarity)
 		return named(sort_name(sort), rarity)
 
 static func named(base: String, pack_rarity: int) -> String:
@@ -128,13 +117,13 @@ static func info_body(card_pack: CardPack) -> String:
 	if card_pack == null:
 		return ""
 	if card_pack.secret:
-		return "Essenzen ab selten, auch vom Schwarzmarkt.\n" + SOUL_CHOICE_LINE
+		return "Essenzen ab selten, auch vom Schwarzmarkt. %s\n%s" % [_promise(card_pack), SOUL_CHOICE_LINE]
 	return "%s %s\n%s" % [String(CONTENT_LINES[card_pack.sort]), _promise(card_pack),
 		SOUL_CHOICE_LINE if card_pack.is_soul() else CHOICE_LINE]
 
 static func _promise(card_pack: CardPack) -> String:
 	var word := Pack.rarity_name(card_pack.rarity)
-	if card_pack.rarity == Pack.RARITY_COMMON and card_pack.is_soul():
+	if card_pack.is_soul() and card_pack.rarity == (Pack.RARITY_RARE if card_pack.secret else Pack.RARITY_COMMON):
 		return "Alle %s." % word
 	if not SORT_TYPES.has(card_pack.sort):
 		return "%s ist sicher %s." % ["Eine" if card_pack.is_soul() else "Einer", word]
@@ -144,21 +133,13 @@ static func _promise(card_pack: CardPack) -> String:
 
 # --- Die Auslage ------------------------------------------------------------------
 
-static func shop_weights(pack_sort: String, tier: int) -> Array:
-	var base: Array = SHOP_WEIGHTS[pack_sort]
-	var shift: Array = SHOP_SHIFT[pack_sort]
-	var out: Array = []
-	for i in base.size():
-		out.append(maxf(float(base[i]) + float(shift[i]) * maxi(tier - 1, 0), 0.0))
-	return out
-
-## Ein Paket dieser Sorte, wie es auf dieser Laden-Stufe ausliegt.
-static func roll_shop(pack_sort: String, tier := 1, rng: RandomNumberGenerator = null) -> CardPack:
-	return make(pack_sort, _pick_index(shop_weights(pack_sort, tier), rng))
+## Ein Paket dieser Sorte; seine Seltenheit folgt odds (GameRun.shop_odds).
+static func roll_shop(pack_sort: String, odds: Dictionary, rng: RandomNumberGenerator = null) -> CardPack:
+	return make(pack_sort, Pack.pick_rarity(odds, rarities_of(pack_sort), rng))
 
 ## Das Paket der zweiten Bahn: Material oder Sonder.
-static func roll_extra(tier := 1, rng: RandomNumberGenerator = null) -> CardPack:
-	return roll_shop(String(_pick_key(EXTRA_WEIGHTS, rng)), tier, rng)
+static func roll_extra(odds: Dictionary, rng: RandomNumberGenerator = null) -> CardPack:
+	return roll_shop(String(_pick_key(EXTRA_WEIGHTS, rng)), odds, rng)
 
 # --- Der Inhalt -------------------------------------------------------------------
 

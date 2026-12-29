@@ -33,6 +33,8 @@ const BITE_MAX := 0.75
 static func roll_kinds(run: GameRun, stage: Stage, rng: RandomNumberGenerator = null, room := {}) -> Array[Dictionary]:
 	if room.is_empty():
 		room = PotPrize.room_of(run)
+	if run.charm_ids().has(Charm.COIN_SIEVE):
+		(room.get_or_add("closed", {}) as Dictionary)[PotPrize.ITEM_MONEY] = true
 	var sections := int(stage.bars[Stage.CENTER]["sections"])
 	var out: Array[Dictionary] = []
 	for k in sections:

@@ -121,7 +121,7 @@ func test_every_table_knows_all_five_rarities() -> void:
 			PackGoodsBody.HALO_GAINS, PackGoodsBody.SLIT_SCALES, EssenceVial.SPEEDS, EssenceVial.UNREST,
 			PotLootBody.BEAT_TIMES, PotLootBody.BEAT_HOPS, PotLootBody.BEAT_GLOWS]:
 		assert_eq(table.size(), Pack.RARITIES.size())
-	for rows: Array in BossStamp.NUMBER_RECIPES.values() + CardPack.PRICES.values() + CardPack.SHOP_WEIGHTS.values() + CardPack.SHOP_SHIFT.values():
+	for rows: Array in BossStamp.NUMBER_RECIPES.values() + CardPack.PRICES.values():
 		assert_eq(rows.size(), Pack.RARITIES.size())
 	for rarity in Pack.RARITIES:
 		assert_eq(Pack.rarity_color(rarity), Charm.RARITY_COLORS[Pack.RARITY_KEYS[rarity]])
@@ -193,7 +193,7 @@ func test_every_catalyst_is_a_named_sonderbestand_card() -> void:
 			"und dass sie beim Prägen verbraucht wird")
 
 func test_the_catalyst_prices_are_the_authored_ones() -> void:
-	assert_eq(Pack.catalyst_price(Pack.CATALYST_GROUND), 8)
+	assert_eq(Pack.catalyst_price(Pack.CATALYST_GROUND), 25)
 
 func test_an_unknown_catalyst_builds_nothing() -> void:
 	assert_null(Pack.catalyst("gibtsnicht"), "lieber keine Karte als eine namenlose")

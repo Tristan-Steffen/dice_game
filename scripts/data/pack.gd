@@ -355,7 +355,7 @@ static func material_stamp_pack(material_id: String, level: int,
 
 ## Fester Goldpreis eines Sonderposten-Einzelstücks im normalen Regal - er hängt
 ## weder an der Sorte noch an der Fortschrittsstufe. Bündel gibt es nur im Hinterzimmer.
-const SPECIAL_PRICE := 18
+const SPECIAL_PRICE := 35
 
 ## Fixinhalt-Paket: sein Stempel trägt cells Zellen dieses Inhalts - in der Regel
 ## eine, die STARKE Karte des Hinterzimmers mehr. amount > 1 ist nur noch ein
@@ -424,7 +424,7 @@ const CATALYST_GROUND := "ground"
 ## steht (und die Reihenfolge, in der sie ausgewürfelt werden). "secret" = nur im
 ## Schwarzmarkt.
 const CATALYSTS := {
-	CATALYST_GROUND: {"name": "Erdungsklemme", "price": 8, "rarity": RARITY_RARE,
+	CATALYST_GROUND: {"name": "Erdungsklemme", "price": 25, "rarity": RARITY_RARE,
 		"effect": "Dieses Prägen verbraucht keine deiner Prägungen"},
 }
 
@@ -483,8 +483,21 @@ const SPECIAL_ROLL_WEIGHTS := {
 
 ## Sonderposten fürs normale Regal: welche der DREI Familien, entscheidet der
 ## Wurf - dass überhaupt einer ausliegt, entscheidet GameRun.shop_special_chance.
-static func roll_special_pack() -> Pack:
-	return special_by_key(_roll_special_key())
+## odds (Seltenheit -> Anteil) wählt die Seltenheit, leer = nur die Gewichte.
+static func roll_special_pack(odds := {}) -> Pack:
+	return special_by_key(_roll_special_key(odds))
+
+## Eine Seltenheit aus tiers im Verhältnis von odds; was dort fehlt, verteilt sich auf die übrigen.
+static func pick_rarity(odds: Dictionary, tiers: Array, rng: RandomNumberGenerator = null) -> int:
+	var total := 0.0
+	for tier: int in tiers:
+		total += float(odds.get(tier, 0.0))
+	var pick := (rng.randf() if rng != null else randf()) * total
+	for tier: int in tiers:
+		pick -= float(odds.get(tier, 0.0))
+		if pick < 0.0:
+			return tier
+	return int(tiers[0])
 
 ## Das Sonderstück zu einem Schlüssel aus SPECIAL_ROLL_WEIGHTS.
 static func special_by_key(key: String, rng: RandomNumberGenerator = null) -> Pack:
@@ -511,12 +524,20 @@ static func roll_special_engraving_pack() -> Pack:
 		return roll_engraving_pack()
 	return fixed_engraving_pack(special, ENGRAVING_PACK_COUNT, SPECIAL_PRICE)
 
-static func _roll_special_key() -> String:
+static func _roll_special_key(odds := {}) -> String:
+	var keys: Array = SPECIAL_ROLL_WEIGHTS.keys()
+	if not odds.is_empty():
+		var tiers: Array[int] = []
+		for key: String in keys:
+			if not tiers.has(special_rarity(key)):
+				tiers.append(special_rarity(key))
+		var rolled := pick_rarity(odds, tiers)
+		keys = keys.filter(func(key: String) -> bool: return special_rarity(key) == rolled)
 	var total := 0
-	for weight: int in SPECIAL_ROLL_WEIGHTS.values():
-		total += weight
+	for key: String in keys:
+		total += int(SPECIAL_ROLL_WEIGHTS[key])
 	var pick := randi() % maxi(total, 1)
-	for key: String in SPECIAL_ROLL_WEIGHTS:
+	for key: String in keys:
 		pick -= int(SPECIAL_ROLL_WEIGHTS[key])
 		if pick < 0:
 			return key

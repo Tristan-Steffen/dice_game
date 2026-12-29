@@ -131,7 +131,7 @@ func _note_assignment(receipt: Dictionary) -> void:
 
 func _note_booking(booking: Dictionary) -> void:
 	_note_assignment(booking["assignment"])
-	for receipt: Dictionary in booking["eased"]:
+	for receipt: Dictionary in booking["flows"] + booking["eased"]:
 		_note_assignment(receipt)
 
 func _start_new_hand() -> void:
@@ -612,6 +612,7 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 	pendulum_acc = maxi(0, pendulum_acc - SLOT_COUNT)
 	full_reroll_stacks = 0
 	_discard_pit()
+	facts["mult"] = breakdown["mult"]
 	var booking := run.book_hand(float(breakdown["total"]), key, bar, facts)
 	_note_booking(booking)
 	_start_new_hand()
@@ -922,7 +923,7 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_ASH_FUMBLES: run.ash_fumbles,
 		DiceScoring.CTX_DISCARD_VALUES: _discard_values(),
 		DiceScoring.CTX_DIE_MATERIALS: material_face_counts(slot_defs, SLOT_COUNT),
-	}.merged(run.rig_score_ctx())
+	}.merged(run.charm_score_ctx()).merged(run.rig_score_ctx())
 
 ## Slot -> Zahl der Seiten mit Material (Inventur).
 static func material_face_counts(defs: Array[DieDefinition], count: int) -> Dictionary:

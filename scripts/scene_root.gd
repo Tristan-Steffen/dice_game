@@ -1717,6 +1717,17 @@ func _update_charm_badges() -> void:
 			Charm.BROKEN_MIRROR:
 				if run.farkle_count > 0:
 					texts[slot] = "+%d" % run.farkle_count
+			Charm.CRYSTAL_BALL:
+				texts[slot] = String(CharmEffects.CALL_MARKS.get(run.called_combo, ""))
+			Charm.BOOTSTRAP:
+				if run.boot_mult > 0.0:
+					texts[slot] = "+" + ScoreBreakdown.format_add(run.boot_mult)
+			Charm.REVOLVING_DOOR:
+				if run.rerolled_eyes > 0:
+					texts[slot] = "+%d" % run.rerolled_eyes
+			Charm.ALTIMETER:
+				if run.stage != null and run.stage.level() > 0:
+					texts[slot] = "+%d" % (run.stage.level() * CharmEffects.ALTIMETER_MULT)
 	charm_row.set_badges(texts)
 	_show_pendulum_swing(ids, pendulum)
 
@@ -2114,8 +2125,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if camera_rig.workshop_close:
 			camera_rig.zoom_workshop_wide()
 			return
-		if _shop_holds_camera():
-			return  # aus dem Laden führt nur FERTIG
 		camera_rig.zoom_out()
 		return
 
@@ -2333,7 +2342,7 @@ func _sync_data_cells() -> void:
 	_place_store_body(workshop)
 
 ## Rechtsklick an der Bank (nur an der Werkstatt-Station): über einem Leser fährt sein Riegel
-## heraus und heim, über dem Brett dreht der geführte Stempel.
+## heraus und heim, über dem Brett dreht der geführte Stempel. false = der Klick führt hinaus.
 func _bench_right_click(screen_pos: Vector2) -> bool:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or not bench.visible or bench.ceremony_running():
@@ -2343,14 +2352,11 @@ func _bench_right_click(screen_pos: Vector2) -> bool:
 	var pixel := _screen_pixel(screen_pos)
 	if bench.reader_at(pixel) >= 0:
 		return bench.right_click(pixel)  # der Riegel unter dem Zeiger fährt heraus und heim
-	if not bench.held().is_empty():
-		var turning := bench.can_rotate() and bench.rotate_rect().has_point(pixel)
-		bench.right_click(pixel)
-		_sfx(&"pack_pick", 0.0, 1.2 if turning else 0.8)
-		return true
-	if int(bench.laid_at(pixel)["index"]) >= 0:
-		return bench.right_click(pixel)
-	return false
+	if not bench.can_rotate() or not bench.rotate_rect().has_point(pixel):
+		return false
+	bench.right_click(pixel)
+	_sfx(&"pack_pick", 0.0, 1.2)
+	return true
 
 ## Die halbe Welt-Ausdehnung eines Display-Rechtecks (x quer, y längs).
 func _pit_half(rect: Rect2) -> Vector2:
@@ -5862,7 +5868,7 @@ func _handle_tray_drag_input(event: InputEvent) -> void:
 ## Block der nächsten Hand; sonst kommt der Block von AUSSERHALB der Pool- und Werkstatt-Station auf
 ## die Bank, und die Kamera fährt an die Werkstatt (true = verbraucht).
 func _try_remote_block_click(screen_pos: Vector2) -> bool:
-	if not _table_operable() or tray_drag_index != -1 or _shop_holds_camera():
+	if not _table_operable() or tray_drag_index != -1:
 		return false
 	if run != null and run.stage_running():
 		return _try_choose_block(_hand_block_at(screen_pos))
@@ -5912,14 +5918,10 @@ func _choose_bench_block(block: int) -> bool:
 		_sfx(&"pool_latch")
 	return true
 
-## FERTIG an der Werkstatt: im Laden zurück an die Theke, danach beginnt die Etappe in der Grube.
+## FERTIG an der Werkstatt fährt nur an die Grube; die Etappe beginnt dort mit BEGINNEN.
 func _on_workshop_done() -> void:
-	if phase == Phase.IDLE and run != null and run.shop_open():
-		_start_stage()
-		return
-	var target := CameraRig.Mode.SHOP if phase == Phase.SHOP else CameraRig.Mode.PIT
-	if camera_rig.mode != target or camera_rig.free_camera:
-		camera_rig.zoom_to(target)
+	if camera_rig.mode != CameraRig.Mode.PIT:
+		camera_rig.zoom_to(CameraRig.Mode.PIT)
 
 ## Fährt an die Werkstatt, falls die Kamera nicht schon dort steht.
 func _go_to_workshop() -> void:
@@ -7048,19 +7050,10 @@ func _zoom_to_mode(target: int, again := false) -> void:
 	if target == CameraRig.Mode.BANK and not again:
 		open_lexikon()
 		return
-	if target == -1 or _shop_holds_camera():
+	if target == -1:
 		return
 	camera_rig.zoom_to(target as CameraRig.Mode, CameraRig.ZOOM_DURATION,
 		Tween.EASE_IN_OUT, again)
-
-## Im Laden steht die Kamera an der Theke fest: hinaus führt nur FERTIG (Fahrten des Systems
-## gehen an zoom_to direkt und kehren zurück).
-func _shop_holds_camera() -> bool:
-	if phase != Phase.SHOP or camera_rig == null:
-		return false
-	# Wer von der Theke aus nachschlägt, gehört noch in den Laden.
-	return camera_rig.mode == CameraRig.Mode.SHOP \
-		or (camera_rig.mode == CameraRig.Mode.BANK and lexikon_prev_mode == CameraRig.Mode.SHOP)
 
 ## Ein Rad-Schritt. Taub während einer Kamerafahrt (das ist zugleich die Sperre
 ## gegen nachlaufende Flicks). Gezoomt wird NUR aus der Übersicht: dort schaltet das Rad
@@ -7117,13 +7110,13 @@ func _wheel_station(screen_pos: Vector2, up: bool) -> void:
 ## Ob WASD gerade greifen darf. Taub sind: jede laufende Zieh-Geste, der
 ## Rückblick (dort gehören die Tasten dem Cursor), das Titel-HUD, die Werkbank-
 ## Nahsicht und die Würfel-Inspektion - deren Rahmen ist randvoll, ein Fahren zöge
-## nur die Trays herein. Sonst sperrt nur der Laden (_shop_holds_camera).
+## nur die Trays herein.
 func _free_camera_allowed() -> bool:
 	if camera_rig == null or log_open:
 		return false
 	# Der TITEL ist modal und die INSPEKTION auch; die Werkstatt-NAHSICHT nicht (die
 	# Werkstatt-Kamera bewegt sich wie die Übersicht).
-	if camera_rig.mode == CameraRig.Mode.TITLE or _shop_holds_camera():
+	if camera_rig.mode == CameraRig.Mode.TITLE:
 		return false
 	if _part_install_forced() or _install_seating or _pack_choice_modal():
 		return false  # der Einbau hält die Kamera an den Reihen, die Öffnung am Hub
@@ -7839,7 +7832,7 @@ func _score_ctx() -> Dictionary:
 		DiceScoring.CTX_ASH_FUMBLES: run.ash_fumbles,
 		DiceScoring.CTX_DISCARD_VALUES: _discard_values(),
 		DiceScoring.CTX_DIE_MATERIALS: RoundEngine.material_face_counts(dice.slot_defs, dice.count()),  # Inventur
-	}.merged(run.rig_score_ctx())
+	}.merged(run.charm_score_ctx()).merged(run.rig_score_ctx())
 
 ## Die oben liegenden Augen der Ablage - LIVE aus den Defs, damit ein späterer
 ## Wertwandel (Knochen, Glas) auch in der Ablage durchschlägt. Die Seite selbst
@@ -8438,6 +8431,7 @@ func _note_rig_throw() -> void:
 		"anchored": not first and CharmEffects.anchor_saves(run.charm_ids(), run.hand_rerolls + 1),
 		"order": _throw_order_before})
 	_reread_pit_values()
+	_update_charm_badges()  # Drehtür
 	_play_rig_throw(result)
 
 func _reread_pit_values() -> void:
@@ -8752,6 +8746,7 @@ func _take_hand(bar: int) -> void:
 	_update_charm_badges()
 	_refresh_side_bet_panel()  # Live-Fortschritt der Nebenwetten (alle Stats final)
 	_discard_pit()
+	facts["mult"] = breakdown["mult"]
 	_book_hand(total, String(hand["key"]), bar, facts)
 
 ## Die Hand wertet an diesem Balken nicht: sie ist verbraucht und bringt ihm 0.
@@ -8779,12 +8774,14 @@ func _book_hand(total: float, key: String, bar: int, facts := {}) -> void:
 		phase = Phase.IDLE
 		return
 	_log_finish_entry()
-	if bool(booking["refunded"]):
-		_flash_charm_and_pad(ids.find(Charm.RECYCLING))
-		hand_note = "Bumerang: Der Block behält seinen Einsatz."
+	var refunded_by := String(booking["refunded_by"])
+	if refunded_by != "":
+		_flash_charm_and_pad(ids.find(refunded_by))
+		hand_note = "%s: Der Block behält seinen Einsatz." % ("Bumerang" if refunded_by == Charm.RECYCLING else "Perpetuum mobile")
 	_stage_held = before
 	_start_new_hand()
 	var receipts: Array[Dictionary] = [booking["assignment"]]
+	receipts.append_array(booking["flows"])
 	receipts.append_array(booking["eased"])
 	_play_assignments(receipts, booking["win"] if booking["won"] else {},
 		String(booking["lost"]), total > 0.0)
@@ -9019,6 +9016,8 @@ func _play_die_step(step: Dictionary, slot: int, die_px: Vector2, gain_px: Vecto
 		# Weitere Auslösungen der Expansions (Rekursion, Threading) tragen ein Kettenzeichen.
 		if bool(group.get("recursion", false)):
 			chain += 1
+			for j in CharmEffects.charm_indices_of(Charm.DOMINO, run.charm_ids()):
+				_flash_charm_and_pad(j)
 			table_screen.spawn_gain_number(die_px + Vector2(0.0, -60.0), "↻%d" % chain, RECURSION_COLOR, 1.2, true)
 		for pulse: Dictionary in group["firings"]:
 			if not await _play_die_pulse(pulse, slot, die_px, gain_px, glow_by_slot,
@@ -10616,10 +10615,19 @@ func _on_camera_mode_changed(new_mode: CameraRig.Mode) -> void:
 	if _choice_leaving or pack_choice_view == null \
 			or pack_choice_view.mode() == PackChoiceView.MODE_NONE:
 		_choice_home = {}
+	_sync_shop_phase()
 	_sync_screen_reflection()
 	if lexikon_pit != null and new_mode != CameraRig.Mode.BANK:
 		lexikon_pit.release_hard()
 	_update_gameplay_ui_visibility()
+
+## Zwischen den Etappen folgt die Phase der Kamera: SHOP an der Theke, sonst IDLE (dort lebt BEGINNEN).
+func _sync_shop_phase() -> void:
+	if run == null or not run.shop_open() or not (phase in [Phase.SHOP, Phase.IDLE]):
+		return
+	var at_counter := camera_rig.mode == CameraRig.Mode.SHOP
+	phase = Phase.SHOP if at_counter else Phase.IDLE
+	_set_gameplay_ui_visible(not at_counter)
 
 ## Der Hand-Hinweistext ist nur in der fokussierten Grubensicht sichtbar;
 ## die Display-Buttons steuern sich selbst (_sync_screen_action_buttons).
@@ -10648,18 +10656,13 @@ func _on_pool_changed() -> void:
 	if table_screen != null and table_screen.press_bench != null:
 		table_screen.press_bench.check_pins()  # das Brett folgt einem Tausch im selben Bild
 
-## FERTIG an der Theke: liegt ein Stempel und ist ein Block noch ungeprägt, führt es an die Werkstatt (deren FERTIG
-## beginnt die Etappe), sonst beginnt die Etappe gleich. Bis dahin verkaufen Theke und Schwarzmarkt weiter.
+## FERTIG an der Theke fährt nur weiter: an die Werkstatt, solange dort etwas zu prägen ist, sonst an die Grube.
+## Der Laden bleibt offen, bis BEGINNEN die Etappe startet.
 func _on_shop_closed() -> void:
 	if run == null or not run.shop_open() or not (phase in [Phase.SHOP, Phase.IDLE]):
 		return
-	if not run.press_allowed() or run.owned_packs.is_empty():
-		_start_stage()
-		return
-	phase = Phase.IDLE
-	_set_gameplay_ui_visible(true)
-	if camera_rig.mode != CameraRig.Mode.WORKSHOP or camera_rig.free_camera:
-		camera_rig.zoom_to(CameraRig.Mode.WORKSHOP)
+	var to_press := run.press_allowed() and not run.owned_packs.is_empty()
+	camera_rig.zoom_to(CameraRig.Mode.WORKSHOP if to_press else CameraRig.Mode.PIT)
 
 ## Fährt ans Lexikon und springt dort zu entry_id ("" = der Stand bleibt). Der EINE Eingang, auch aus dem
 ## Laden: der bleibt offen, und der Rechtsklick führt an die Theke zurück.
@@ -10939,13 +10942,15 @@ func _refresh_bar_values() -> void:
 		var legal := DiceScoring.legal_indices(shown, run.bar_score_ctx(i))
 		var hidden: Array = visible_slots.filter(func(slot: int) -> bool: return not legal.has(slot))
 		facts["combo"] = ruled["key"]
+		if run.boot_mutes():
+			facts["boot_mult"] = float(ruled.get("mult", 0.0))
 		var preview := run.preview_assign(i, float(ruled["total"]), facts)
 		if not preview.is_empty():
 			preview.merge({"free": free["total"], "broken": broken, "hidden": hidden.size(), "facts": facts, "key": ruled["key"]})
 		_bar_values.append(preview)
-		_bar_dimmed.append(hidden if float(ruled["total"]) > 0.0 else visible_slots)
+		_bar_dimmed.append(hidden if ruled["key"] != "" else visible_slots)
 
-## {key ("" = nichts), total} einer Auswahl an Balken bar, mit oder ohne seine Regeln.
+## {key ("" = nichts), total, mult} einer Auswahl an Balken bar, mit oder ohne seine Regeln.
 func _score_at(slots: Array[int], bar: int, rules: bool) -> Dictionary:
 	var materials := _rolled_materials()
 	var values: Array[int] = []
@@ -10960,7 +10965,8 @@ func _score_at(slots: Array[int], bar: int, rules: bool) -> Dictionary:
 	var key := String(DiceScoring.best_hand(values, ids, first, chosen, run.scoring_parts(), ctx)["key"])
 	if key == DiceScoring.NO_HAND:
 		return {"key": "", "total": 0.0}
-	return {"key": key, "total": float(ScoreBreakdown.build(key, values, ids, first, chosen, run.scoring_parts(), ctx)["total"])}
+	var breakdown := ScoreBreakdown.build(key, values, ids, first, chosen, run.scoring_parts(), ctx)
+	return {"key": key, "total": float(breakdown["total"]), "mult": float(breakdown["mult"])}
 
 ## Füllt diese Hand an Balken bar etwas? Dann verschmilzt sie überheiß.
 func _hand_clears(total: float, bar: int) -> bool:
@@ -10993,6 +10999,12 @@ func _play_assignments(receipts: Array[Dictionary], win: Dictionary, lost: Strin
 	_withhold_booked(receipts)
 	if from_pit:
 		var travel := table_screen.assign_comet(int(receipts[0]["bar"]))
+		# Was Charms weiterleiten, fährt zugleich in seinen Balken.
+		for receipt in receipts:
+			for id: String in receipt.get("by", []):
+				_flash_charm_and_pad(run.charm_ids().find(id))
+			if receipt.has("by"):
+				travel = maxf(travel, table_screen.assign_comet(int(receipt["bar"])))
 		if not await _assign_wait(travel, launched):
 			return
 	else:

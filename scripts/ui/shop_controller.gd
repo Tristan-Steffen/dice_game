@@ -8,7 +8,7 @@ extends Control
 ## unsichtbare Knöpfe tragen den Klick. Gekauft wird nur, solange die Tore offen sind
 ## (selling, gestellt von scene_root). Zustands-Mutation ausschließlich über GameRun.
 
-## FERTIG: der Besuch ist vorbei, scene_root beginnt die nächste Etappe.
+## FERTIG: scene_root fährt weiter, der Laden bleibt offen.
 signal closed
 ## Ein Paket-Platz ist gekauft (VOR dem Neuaufbau): scene_root fliegt die Hülle zur Öffnung.
 signal shop_pack_purchased(seat: int)
@@ -53,11 +53,8 @@ const HELD_HINT := "Gesperrt: bleibt bis zum Kauf liegen. Rechtsklick gibt sie f
 const SWAP_HINT := "Alle Projektoren belegt: du wählst, welcher Charm weicht, sein Verkaufswert geht vom Preis ab."
 ## Was eine Ladenstufe freischaltet (erster Besuch danach).
 const TIER_NEWS := {
-	GameRun.TIER_RARITY_UNCOMMON: "immer ein ungewöhnlicher Charm oder besser",
 	GameRun.SHOP_SPECIAL_TIER: "Sonder-Stempel auch einzeln im Regal",
-	GameRun.TIER_RARITY_RARE: "immer ein seltener Charm oder besser",
 	GameRun.TIER_CHEAP_FLIP: "Nachschub zum halben Preis",
-	GameRun.TIER_RARITY_LEGENDARY: "immer ein legendärer Charm",
 }
 const VAULT_NEWS := "der Tresor im Schwarzmarkt ist offen"
 const NO_EXPANSION_TEXT := "KEINE EXPANSION"
@@ -140,7 +137,7 @@ func open() -> void:
 	_vitrine_grade = GRADE_RISE
 	_show()
 
-## FERTIG: der einzige Ausgang aus dem Laden. Die Tore stellt scene_root.
+## FERTIG: nur eine Fahrt weiter. Die Tore stellt scene_root.
 func close() -> void:
 	closed.emit()
 
@@ -708,7 +705,7 @@ func key_info(key: String) -> Dictionary:
 			return {"title": "SPERRE",
 				"body": "Gesperrte Ware übersteht Nachschub und Besuche, bis du sie kaufst. Die Taste sperrt alles oder gibt alles frei, ein Rechtsklick eine einzelne Ware."}
 		"key_done":
-			return {"title": "FERTIG", "body": "Du verläßt den Laden; weiter geht es in der Werkstatt, dann beginnt die Etappe."}
+			return {"title": "FERTIG", "body": "Weiter zur Werkstatt oder zur Grube. Der Laden bleibt offen, bis du dort die Etappe beginnst."}
 	return {}
 
 ## Die Ruhe-Auskunft: Laden offen (Neues und Wett-Ergebnis, darunter der Stand) oder Etappe läuft.

@@ -51,6 +51,8 @@ var phase: int = Phase.RUNNING
 var bars: Array[Dictionary] = []
 ## Je Schritt der letzten Buchung der Balken, wie er an dessen Ende aussah.
 var trail: Array[Dictionary] = []
+## So oft füllt ein Guß einen Seitenbalken höchstens; GameRun stellt es vor jeder Hand (Reservekanister).
+var side_passes := 1
 var _lost := ""
 var _start_total := 0
 
@@ -85,6 +87,7 @@ func copy() -> Stage:
 	out.target = target
 	out.start_level = start_level
 	out.phase = phase
+	out.side_passes = side_passes
 	out._lost = _lost
 	out._start_total = _start_total
 	for i in BAR_COUNT:
@@ -227,6 +230,10 @@ func assign(i: int, points: float, facts := {}, lay := Callable()) -> Dictionary
 		bar["blocks"].append(block)
 	return _pour(i, minf(points, MAX_POINTS), lay)
 
+## Punkte, die ein Charm weiterleitet: wie assign, aber keine Hand an diesem Balken.
+func pour(i: int, points: float, lay := Callable()) -> Dictionary:
+	return _pour(i, minf(points, MAX_POINTS), lay) if can_take(i) else {}
+
 ## Senkt die Kosten des sichtbaren Durchgangs von Balken i um den Faktor. Wird dadurch etwas voll, kommt ein Beleg wie
 ## von assign, ohne Hand; sonst {}.
 func ease_goal(i: int, factor: float, lay := Callable()) -> Dictionary:
@@ -236,7 +243,8 @@ func ease_goal(i: int, factor: float, lay := Callable()) -> Dictionary:
 	var receipt := _pour(i, 0.0, lay)
 	return receipt if int(receipt["sections"]) > 0 else {}
 
-## Die Mitte läuft über, bis die Punkte verbraucht sind; an den Seiten verfällt, was über den vollen Balken geht.
+## Die Mitte läuft über, bis die Punkte verbraucht sind; an den Seiten verfällt, was über side_passes volle geht.
+## raised: Abschnitte, die JEDER volle Durchgang der Menge hob.
 func _pour(i: int, points: float, lay: Callable) -> Dictionary:
 	var bar := bars[i]
 	var level_before := int(bar["runs"])
@@ -279,7 +287,7 @@ func _pour(i: int, points: float, lay: Callable) -> Dictionary:
 			raised = _raise_open()
 		if i == CENTER and lay.is_valid():
 			set_kinds(lay.call())
-		if i != CENTER or rest <= 0.0:
+		if rest <= 0.0 or (i != CENTER and int(bar["runs"]) - level_before >= side_passes):
 			break
 	var wasted := rest if i != CENTER else 0.0
 	return {"bar": i, "points": points, "added": maxf(0.0, points - wasted), "wasted": wasted,

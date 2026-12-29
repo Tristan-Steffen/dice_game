@@ -30,7 +30,7 @@ So kurz wie möglich, Form „Auslöser: Wirkung.“ (ohne Doppelpunkt = jede ge
 
 ## Pakete
 Jedes zeigt 3 Optionen für 1 Wahl (`CardPack.OPTIONS`, `PackChoice.PICKS` in core/). Preise sind feste Tabellen, Tests halten jede Zahl.
-- **`CardPack`**: Sorte (`SORT_NUMBER/MATERIAL/SPECIAL/SOUL`) und Seltenheit (`rarities_of`: Sonder ab selten; `make` klemmt). Auslage je Sorte `SHOP_WEIGHTS` + `SHOP_SHIFT` je Laden-Stufe (gerechnet, ungespielt). `roll_contents` würfelt alle drei Optionen, auch nach Neu mischen: Zahlen/Material über `Pack.by_type(…, kind)` mit festem Phänotyp bzw. Material, Sonder aus `Pack.SPECIAL_ROLL_WEIGHTS` nach `Pack.special_rarity`; reicht der Katalog nicht, die nächsthöhere Seltenheit. Essenzen würfelt `DiceOffer`.
+- **`CardPack`**: Sorte (`SORT_NUMBER/MATERIAL/SPECIAL/SOUL`) und Seltenheit (`rarities_of`: Sonder ab selten; `make` klemmt). Ihre Seltenheit in der Auslage folgt der Chancentafel (`roll_shop(sort, odds)`), `asked` ist der Preis des Exemplars. `roll_contents` würfelt alle drei Optionen, auch nach Neu mischen: Zahlen/Material über `Pack.by_type(…, kind)` mit festem Phänotyp bzw. Material, Sonder aus `Pack.SPECIAL_ROLL_WEIGHTS` nach `Pack.special_rarity`; reicht der Katalog nicht, die nächsthöhere Seltenheit. Essenzen würfelt `DiceOffer`.
 - **`ModulePack`**: Seltenheits-Stufe `grade` bis episch (Farbe über `grade_tint`); ein Modul trägt sie sicher, die übrigen höchstens, ohne Dubletten aus `ComboPart.pool(false)`.
 
 ## Module, Charms, Balken-Regeln

@@ -32,17 +32,17 @@ const FACTOR_OPERATORS := {OP_DOUBLER: [1, 2], OP_QUAD: [1, 4], OP_TWIN: [2, 2]}
 const RASTER_DIGITS := [1, 6]
 
 const OPERATORS := {
-	OP_DOUBLER: {"name": "Verdoppler", "glyph": "×2", "price": 12, "rarity": Pack.RARITY_EPIC,
+	OP_DOUBLER: {"name": "Verdoppler", "glyph": "×2", "price": 60, "rarity": Pack.RARITY_EPIC,
 		"effect": "Verdoppelt diese Seite - Augen des Würfels samt bisherigen Boni"},
-	OP_QUAD: {"name": "Vervierfacher", "glyph": "×4", "price": 18, "rarity": Pack.RARITY_LEGENDARY,
+	OP_QUAD: {"name": "Vervierfacher", "glyph": "×4", "price": 110, "rarity": Pack.RARITY_LEGENDARY,
 		"effect": "Vervierfacht diese Seite - Augen des Würfels samt bisherigen Boni"},
-	OP_TWIN: {"name": "Zwilling", "glyph": "×2", "price": 16, "rarity": Pack.RARITY_LEGENDARY,
+	OP_TWIN: {"name": "Zwilling", "glyph": "×2", "price": 100, "rarity": Pack.RARITY_LEGENDARY,
 		"effect": "Verdoppelt zwei benachbarte Seiten - Augen des Würfels samt bisherigen Boni"},
-	OP_MIRROR: {"name": "Spiegel", "glyph": "⇄", "price": 11, "rarity": Pack.RARITY_EPIC,
+	OP_MIRROR: {"name": "Spiegel", "glyph": "⇄", "price": 55, "rarity": Pack.RARITY_EPIC,
 		"effect": "Kopiert die Summe dieser Seite auf die Gegenseite"},
-	OP_RASTER: {"name": "Raster", "glyph": "≈", "price": 12, "rarity": Pack.RARITY_EPIC,
+	OP_RASTER: {"name": "Raster", "glyph": "≈", "price": 60, "rarity": Pack.RARITY_EPIC,
 		"effect": "Rundet jede Seite auf die nächste Zahl mit der Endziffer %d"},
-	OP_PRISM: {"name": "Prisma", "glyph": "❖", "price": 15, "rarity": Pack.RARITY_LEGENDARY,
+	OP_PRISM: {"name": "Prisma", "glyph": "❖", "price": 95, "rarity": Pack.RARITY_LEGENDARY,
 		"effect": "Breitet das Material dieser Seite auf alle vier Nachbarseiten aus"},
 }
 

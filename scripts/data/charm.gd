@@ -118,6 +118,20 @@ const INVENTORY := "inventory"
 # Fumbles als Laufzähler
 const GALLOWS_REPRIEVE := "gallows_reprieve"
 const BLACK_CAT := "black_cat"
+# Balken, Hand & Beute
+const BOOTSTRAP := "bootstrap"
+const CRYSTAL_BALL := "crystal_ball"
+const REVOLVING_DOOR := "revolving_door"
+const DOMINO := "domino"
+const BACKUP_COPY := "backup_copy"
+const FLASHBULB := "flashbulb"
+const ALTIMETER := "altimeter"
+const BAR_TAP := "bar_tap"
+const RELIEF_VALVE := "relief_valve"
+const PERPETUAL_MOTION := "perpetual_motion"
+const CARBON_PAPER := "carbon_paper"
+const COIN_SIEVE := "coin_sieve"
+const SPARE_CANISTER := "spare_canister"
 # Essenz-Charms: je einer für jede Essenz ab "selten" - siehe ESSENCE_REQUIREMENT.
 const AMALGAM := "amalgam"
 const LEAD_APRON := "lead_apron"
@@ -355,6 +369,19 @@ const RARITIES := {
 	# Legendäre Essenzen tragen legendäre Charms (wie Polarfilter/Alkahest).
 	MAGNETAR: RARITY_LEGENDARY,
 	RADIO_TELESCOPE: RARITY_LEGENDARY,
+	BOOTSTRAP: RARITY_EPIC,
+	CRYSTAL_BALL: RARITY_RARE,
+	REVOLVING_DOOR: RARITY_UNCOMMON,
+	DOMINO: RARITY_EPIC,
+	BACKUP_COPY: RARITY_UNCOMMON,
+	FLASHBULB: RARITY_EPIC,
+	ALTIMETER: RARITY_RARE,
+	BAR_TAP: RARITY_UNCOMMON,
+	RELIEF_VALVE: RARITY_EPIC,
+	PERPETUAL_MOTION: RARITY_EPIC,
+	CARBON_PAPER: RARITY_LEGENDARY,
+	COIN_SIEVE: RARITY_RARE,
+	SPARE_CANISTER: RARITY_RARE,
 }
 
 const RARITY_WEIGHTS := {
@@ -399,13 +426,13 @@ static func _make(charm_id: String, name: String, desc: String) -> Charm:
 		charm.model_path = candidate
 	return charm
 
-## Ladenpreis je Seltenheit (Seite 41, 2026-11-09).
+## Ladenpreis je Seltenheit. [U]
 const RARITY_PRICES := {
-	RARITY_COMMON: 6,
-	RARITY_UNCOMMON: 8,
-	RARITY_RARE: 12,
-	RARITY_EPIC: 16,  # [U]
-	RARITY_LEGENDARY: 20,
+	RARITY_COMMON: 8,
+	RARITY_UNCOMMON: 18,
+	RARITY_RARE: 40,
+	RARITY_EPIC: 80,
+	RARITY_LEGENDARY: 150,
 }
 
 ## Besitz dämpft das Ziehgewicht: ein schon gehaltener Archetyp bleibt kaufbar,
@@ -860,6 +887,60 @@ static func gallows_reprieve() -> Charm:
 static func black_cat() -> Charm:
 	return _make(BLACK_CAT, "Schwarze Katze", "Ladenpreise −2 % je Fumble im Lauf (max. −30 %).")
 
+# --- Balken, Hand & Beute ------------------------------------------------------
+
+static func bootstrap() -> Charm:
+	return _make(BOOTSTRAP, "Urlader", bootstrap_description(""))
+
+## stored: der gespeicherte Mult dieser Etappe als Text ("" = noch keiner).
+static func bootstrap_description(stored: String) -> String:
+	var base := "Erste Hand der Etappe bringt keine Punkte; ihr Mult kommt zu jeder weiteren Hand der Etappe."
+	return base if stored == "" else "%s\nDiese Etappe: +%s Mult." % [base, stored]
+
+static func crystal_ball() -> Charm:
+	return _make(CRYSTAL_BALL, "Kristallkugel", crystal_ball_description(""))
+
+## called: Name der angesagten Kombination ("" = noch keine).
+static func crystal_ball_description(called: String) -> String:
+	var base := "Sagt vor jeder Hand eine Kombination an. Getroffen: Krit ×6."
+	return base if called == "" else "%s\nAnsage: %s." % [base, called]
+
+static func revolving_door() -> Charm:
+	return _make(REVOLVING_DOOR, "Drehtür", "Jeder neugeworfene Würfel zählt zu den Basispunkten.")
+
+static func domino() -> Charm:
+	return _make(DOMINO, "Dominostein", "Löst ein Würfel erneut aus: 30 % Chance auf eine weitere Auslösung.")
+
+static func backup_copy() -> Charm:
+	return _make(BACKUP_COPY, "Sicherungskopie", "Fumble zerstört 1 Stück Beute weniger.")
+
+static func flashbulb() -> Charm:
+	return _make(FLASHBULB, "Blitzlichtbirne", "Die letzte Ladung eines Stempels prägt doppelt.")
+
+static func altimeter() -> Charm:
+	return _make(ALTIMETER, "Höhenmesser", "+1 Mult je Level der Mitte.")
+
+static func bar_tap() -> Charm:
+	return _make(BAR_TAP, "Zapfhahn", "Hand an die Mitte: 10 % ihrer Punkte fließen zusätzlich in beide Seiten.")
+
+static func relief_valve() -> Charm:
+	return _make(RELIEF_VALVE, "Überlaufventil",
+		"Was über einen vollen Seitenbalken hinausgeht, fließt zur Hälfte in die Mitte. Nicht beim Boss.")
+
+static func perpetual_motion() -> Charm:
+	return _make(PERPETUAL_MOTION, "Perpetuum mobile", "Hand, die einen Seitenbalken füllt, verbraucht keinen Einsatz.")
+
+static func carbon_paper() -> Charm:
+	return _make(CARBON_PAPER, "Durchschlagpapier",
+		"Erste Hand der Etappe zählt voll in allen drei Balken. Beim Boss nie zusätzlich in der Mitte.")
+
+static func coin_sieve() -> Charm:
+	return _make(COIN_SIEVE, "Münzsieb", "Neue Rohlinge unter der Mitte sind nie Chips.")
+
+static func spare_canister() -> Charm:
+	return _make(SPARE_CANISTER, "Reservekanister",
+		"Je Hand läuft jeder volle Seitenbalken einmal über: der Rest füllt ihn von vorn.")
+
 ## Kanonische Registrierung aller Charm-Archetypen - ein neuer Charm wird
 ## hier eingehängt.
 static func all() -> Array[Charm]:
@@ -906,4 +987,7 @@ static func all() -> Array[Charm]:
 		zahnluecke(), inventory(),
 		# Fumbles
 		gallows_reprieve(), black_cat(),
+		# Balken, Hand & Beute
+		bootstrap(), crystal_ball(), revolving_door(), domino(), backup_copy(), flashbulb(), altimeter(),
+		bar_tap(), relief_valve(), perpetual_motion(), carbon_paper(), coin_sieve(), spare_canister(),
 	]

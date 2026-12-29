@@ -240,9 +240,16 @@ static func loses(preview: Dictionary) -> bool:
 static func hand_points(preview: Dictionary) -> float:
 	return float((preview.get("receipt", {}) as Dictionary).get("points", 0.0))
 
+## Urlader: der Mult, den er aus dieser Hand speichert (0 = er tut es nicht).
+static func boot_mult(preview: Dictionary) -> float:
+	return float((preview.get("facts", {}) as Dictionary).get("boot_mult", 0.0))
+
+static func boot_text(preview: Dictionary) -> String:
+	return "der Urlader speichert +%s Mult" % ScoreBreakdown.format_add(boot_mult(preview))
+
 ## Rot malt, was nichts bringt oder den Lauf kostet.
 static func bad(preview: Dictionary) -> bool:
-	return not preview.is_empty() and (loses(preview) or hand_points(preview) <= 0.0)
+	return not preview.is_empty() and (loses(preview) or (hand_points(preview) <= 0.0 and boot_mult(preview) <= 0.0))
 
 ## „270 Punkte“, unter einer Regel „105 statt 270“.
 static func value_text(preview: Dictionary) -> String:
@@ -257,15 +264,30 @@ static func gain_text(state: Dictionary, i: int, preview: Dictionary) -> String:
 	match i:
 		Stage.AMOUNT:
 			var raised := int(receipt.get("raised", 0))
-			return "" if not completed else "voll, +1 Stück an %s" % ("1 Abschnitt" if raised == 1 else "%d Abschnitten" % raised)
+			return "" if not completed else "%s, +%s an %s" % [_full_word(receipt), pieces(passes(receipt)),
+				"1 Abschnitt" if raised == 1 else "%d Abschnitten" % raised]
 		Stage.RARITY:
-			return "voll, %s → %s" % [percent(float(state["rise_chance"])), percent(float(receipt["rise_chance"]))] if completed else ""
+			return "%s, %s → %s" % [_full_word(receipt), percent(float(state["rise_chance"])), percent(float(receipt["rise_chance"]))] if completed else ""
 	var loot := int(receipt.get("loot_count", 0))
 	if bool(receipt.get("secures", false)):
 		return "Boss geschafft, " + pieces(loot)
 	if completed:
 		return "+%d Level, %s" % [int(receipt["level_after"]) - int(receipt["level_before"]), pieces(loot)]
 	return pieces(loot) if loot > 0 else ""
+
+## Volle Durchgänge dieses Belegs.
+static func passes(receipt: Dictionary) -> int:
+	return int(receipt["level_after"]) - int(receipt["level_before"])
+
+static func _full_word(receipt: Dictionary) -> String:
+	return "voll" if passes(receipt) <= 1 else "%d× voll" % passes(receipt)
+
+## Was Charms an andere Balken weiterleiten, als Satz ("" = nichts).
+static func flow_text(preview: Dictionary) -> String:
+	var said: Array[String] = []
+	for receipt: Dictionary in preview.get("flows", []):
+		said.append("%s an %s" % [points(float(receipt["points"])), BAR_NAMES[int(receipt["bar"])]])
+	return "Dazu %s." % ", ".join(said) if not said.is_empty() else ""
 
 ## Was dem gezeigten Balken nach der Hand noch fehlt.
 static func left_text(state: Dictionary, i: int, preview: Dictionary) -> String:
@@ -293,6 +315,8 @@ static func bar_foot(state: Dictionary, i: int, preview := {}) -> Array:
 	var bar := bar_of(state, i)
 	if not preview.is_empty():
 		var why := rule_text(bar, preview)
+		if boot_mult(preview) > 0.0 and not loses(preview):
+			return ["%s: %s" % [value_text(preview), boot_text(preview)], TONE_ASK]
 		if hand_points(preview) <= 0.0:
 			return ["%s: %s" % [value_text(preview), why if why != "" else WORTHLESS.to_lower()], TONE_DANGER]
 		if loses(preview):
@@ -314,6 +338,8 @@ static func pit_number(value: float) -> String:
 ## Die Gruben-Karte der Balken-Wahl; mit Vorschau steht der Wert am Balken unter dem Zeiger.
 static func pit_card(state: Dictionary, i := -1, preview := {}) -> Dictionary:
 	if preview.is_empty():
+		return {"question": ASK_BAR, "tone": TONE_ASK}
+	if boot_mult(preview) > 0.0:
 		return {"question": ASK_BAR, "tone": TONE_ASK}
 	if hand_points(preview) <= 0.0:
 		return {"question": capital(rule_text(bar_of(state, i), preview)), "tone": TONE_DANGER}
@@ -446,8 +472,8 @@ static func hub_lines(state: Dictionary, preview := {}, hovered := -1) -> Dictio
 
 static func _next_stage(state: Dictionary, number: int) -> String:
 	if not Stage.is_boss(number):
-		return "FERTIG beginnt Etappe %d. Sie ist nicht zu verlieren." % number
-	return "FERTIG beginnt Etappe %d: der Boss verlangt Level %d." % [number, Stage.target_of(number)]
+		return "BEGINNEN an der Grube startet Etappe %d. Sie ist nicht zu verlieren." % number
+	return "BEGINNEN an der Grube startet Etappe %d: der Boss verlangt Level %d." % [number, Stage.target_of(number)]
 
 static func _won_lines(state: Dictionary) -> Dictionary:
 	var number := int(state.get("number", 1))
@@ -483,6 +509,8 @@ static func _hand_lines(state: Dictionary, preview: Dictionary, i: int) -> Dicti
 		out["hint"] = "Damit ist der Lauf verloren. " + lost_text(String(preview["lost_reason"]), preview.get("state", state))
 	elif not broken.is_empty():
 		out["hint"] = String(broken["text"])
+	elif boot_mult(preview) > 0.0:
+		out["hint"] = "Keine Punkte: %s für jede weitere Hand der Etappe." % boot_text(preview)
 	elif hand_points(preview) <= 0.0:
 		out["hint"] = "Unter der Regel des Bosses bleibt keine Kombination."
 	elif bool(receipt.get("completed", false)):
@@ -494,6 +522,9 @@ static func _hand_lines(state: Dictionary, preview: Dictionary, i: int) -> Dicti
 			why += ", es bleibt %s" % DiceScoring.label_for(key)
 		out["hint"] = (capital(why) + "." if why != "" else "Er steht dann bei %s von %s." % [
 			points(float(receipt.get("after", 0.0))), points(float(bar["goal"]))])
+	var flows := flow_text(preview)
+	if flows != "" and not loses(preview):
+		out["hint"] += " " + flows
 	return out
 
 ## Was ein voller Balken i auslöst, als ganzer Satz.
@@ -504,8 +535,10 @@ static func _full_hint(state: Dictionary, i: int, receipt: Dictionary) -> String
 			text += " Der Boss ist geschafft%s." % (", die Etappe gewonnen" if bool(receipt.get("won", false)) else "")
 		return text
 	var raised := int(receipt.get("raised", 0))
-	var said := "Voll: 1 Stück mehr an %s." % ("1 offenen Abschnitt" if raised == 1 else "%d offenen Abschnitten" % raised) if i == Stage.AMOUNT \
-		else "Voll: Aufstieg %s → %s." % [percent(float(state["rise_chance"])), percent(float(receipt["rise_chance"]))]
+	var full := capital(_full_word(receipt))
+	var said := "%s: %s mehr an %s." % [full, pieces(passes(receipt)),
+		"1 offenen Abschnitt" if raised == 1 else "%d offenen Abschnitten" % raised] if i == Stage.AMOUNT \
+		else "%s: Aufstieg %s → %s." % [full, percent(float(state["rise_chance"])), percent(float(receipt["rise_chance"]))]
 	var wasted := float(receipt.get("wasted", 0.0))
 	return said + (" %s verfallen." % points_words(wasted) if wasted >= 1.0 else "")
 

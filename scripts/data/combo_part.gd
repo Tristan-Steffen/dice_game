@@ -243,7 +243,7 @@ static func series_resistor() -> ComboPart:
 	return _make(SERIES_RESISTOR, "Vorwiderstand", "", PHASE_DIE, 6)
 
 static func amplifier_tube() -> ComboPart:
-	return _make(AMPLIFIER_TUBE, "Verstärkerröhre", "×1,5 Mult.", PHASE_CRIT, 30, true)
+	return _make(AMPLIFIER_TUBE, "Verstärkerröhre", "×1,5 Mult.", PHASE_CRIT, 60, true)
 
 static func counter_part() -> ComboPart:
 	return _make(COUNTER, "Zählwerk", "", PHASE_COMBO, 14)
@@ -252,10 +252,10 @@ static func coin_validator() -> ComboPart:
 	return _make(COIN_VALIDATOR, "Münzprüfer", "", PHASE_ECONOMY, 5)
 
 static func high_voltage_tube() -> ComboPart:
-	return _make(HIGH_VOLTAGE_TUBE, "Hochspannungsröhre", "×3 Mult.", PHASE_CRIT, 50, true)
+	return _make(HIGH_VOLTAGE_TUBE, "Hochspannungsröhre", "×3 Mult.", PHASE_CRIT, 120, true)
 
 static func coupling() -> ComboPart:
-	return _make(COUPLING, "Kopplung", "Jedes andere Modul dieser Reihe zählt einmal mehr. Je Reihe wirkt höchstens eine.", PHASE_COMBO, 50, true)
+	return _make(COUPLING, "Kopplung", "Jedes andere Modul dieser Reihe zählt einmal mehr. Je Reihe wirkt höchstens eine.", PHASE_COMBO, 120, true)
 
 static func series_terminal() -> ComboPart:
 	return _make(SERIES_TERMINAL, "Reihenklemme", "", PHASE_COMBO, 10)
@@ -270,13 +270,13 @@ static func shunt() -> ComboPart:
 	return _make(SHUNT, "Nebenschluss", "", PHASE_DIE, 14)
 
 static func parallel_circuit() -> ComboPart:
-	return _make(PARALLEL_CIRCUIT, "Parallelschaltung", "Kostet 1 ⚡: jeder Kombinationswürfel löst 1× zusätzlich aus. Ohne Energie wirkungslos.", PHASE_DIE, 60, true)
+	return _make(PARALLEL_CIRCUIT, "Parallelschaltung", "Kostet 1 ⚡: jeder Kombinationswürfel löst 1× zusätzlich aus. Ohne Energie wirkungslos.", PHASE_DIE, 140, true)
 
 static func resonator() -> ComboPart:
-	return _make(RESONATOR, "Schwingkreis", "×1,1 Mult, wächst dauerhaft um ×0,1 bei jeder Wertung dieser Reihe.", PHASE_CRIT, 40, true)
+	return _make(RESONATOR, "Schwingkreis", "×1,1 Mult, wächst dauerhaft um ×0,1 bei jeder Wertung dieser Reihe.", PHASE_CRIT, 80, true)
 
 static func afterburner() -> ComboPart:
-	return _make(AFTERBURNER, "Nachbrenner", "×2 Mult in der ersten Hand dieser Reihe nach einem Fumble.", PHASE_CRIT, 40, true)
+	return _make(AFTERBURNER, "Nachbrenner", "×2 Mult in der ersten Hand dieser Reihe nach einem Fumble.", PHASE_CRIT, 80, true)
 
 static func all() -> Array[ComboPart]:
 	return [

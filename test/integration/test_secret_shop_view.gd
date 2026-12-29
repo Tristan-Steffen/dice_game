@@ -132,7 +132,7 @@ func test_a_purchase_reports_its_goods() -> void:
 
 func test_a_soul_pack_offer_reports_its_opening() -> void:
 	run.secret_stock[1] = run._secret_offer(GameRun.KIND_SOUL_PACK, CardPack.secret_soul_pack(),
-		GameRun.SECRET_SOUL_PACK_ENERGY)
+		10)
 	view.refresh()
 	var info := view.bay_info(1)
 	assert_null(info["net"], "ein Paket hat kein Netz")

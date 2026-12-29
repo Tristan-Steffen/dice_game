@@ -20,6 +20,18 @@ func test_the_longest_text_fits_its_field() -> void:
 			WIDTH, size)
 		assert_lte(block.y, HEIGHT + 0.5, "%s paßt ins Feld" % charm.id)
 
+func test_a_live_line_refits_the_text() -> void:
+	var texts: Array[String] = [Charm.bootstrap_description("1.23e45")]
+	for key: String in CharmEffects.CALL_WEIGHTS:
+		texts.append(Charm.crystal_ball_description(DiceScoring.label_for(key)))
+	var charm := Charm.crystal_ball()
+	var disk := _disk(charm)
+	for text in texts:
+		charm.description = text
+		disk.refresh_text()
+		assert_lte(CharmDiskView.disk_font().get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, WIDTH,
+			disk.desc_label.font_size).y, HEIGHT + 0.5, text)
+
 func test_short_texts_grow_and_the_cap_holds() -> void:
 	var short := CharmDiskView.fit_size("Jede 3 zählt als 4.", WIDTH, HEIGHT, BIGGEST)
 	var long := CharmDiskView.fit_size(Charm.phoenix_feather().description, WIDTH, HEIGHT, BIGGEST)

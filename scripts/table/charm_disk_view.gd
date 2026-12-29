@@ -199,12 +199,8 @@ func _build() -> void:
 	glass.shader = DISC_GLASS_SHADER
 	_quad(WINDOW, glass, WINDOW_GLASS_LIFT).name = "Fensterglas"
 	# Draußen: die Wirkung in Cyan, so groß wie das Feld erlaubt.
-	var width := TEXT_WIDTH * BLENDER_SCALE / PIXEL
-	var field_h := (DESC_TOP - DESC_BOTTOM) * BLENDER_SCALE / PIXEL
-	var desc_size := fit_size(charm.description, width, field_h,
-		int(DESC_BIGGEST * BLENDER_SCALE / PIXEL), int(DESC_SMALLEST * BLENDER_SCALE / PIXEL))
-	desc_label = _label(charm.description, TEXT_LEFT, DESC_TOP, desc_size,
-		energized(SCREEN_COLOR, SCREEN_ENERGY), VERTICAL_ALIGNMENT_TOP, width)
+	desc_label = _label(charm.description, TEXT_LEFT, DESC_TOP, desc_size(charm.description),
+		energized(SCREEN_COLOR, SCREEN_ENERGY), VERTICAL_ALIGNMENT_TOP, TEXT_WIDTH * BLENDER_SCALE / PIXEL)
 	_label(String(RARITY_WORDS.get(charm.rarity, "")), TEXT_LEFT, FOOT_Y,
 		int(0.03 * BLENDER_SCALE / PIXEL), energized(SCREEN_COLOR, DIM_SHARE), VERTICAL_ALIGNMENT_CENTER)
 	# Eine LED je Stufe, so viele leuchten wie die Stufe.
@@ -224,10 +220,16 @@ func _build() -> void:
 		_body.add_child(lamp)
 		leds.append(lamp)
 
-## Die Wirkung im Glas folgt dem Exemplar (Glückszahl, Ladungen).
+## Schriftgröße, in der dieser Text ins Feld der Wirkung paßt.
+static func desc_size(text: String) -> int:
+	return fit_size(text, TEXT_WIDTH * BLENDER_SCALE / PIXEL, (DESC_TOP - DESC_BOTTOM) * BLENDER_SCALE / PIXEL,
+		int(DESC_BIGGEST * BLENDER_SCALE / PIXEL), int(DESC_SMALLEST * BLENDER_SCALE / PIXEL))
+
+## Die Wirkung im Glas folgt dem Exemplar (Glückszahl, Ladungen, Ansage).
 func refresh_text() -> void:
 	if desc_label != null and charm != null and desc_label.text != charm.description:
 		desc_label.text = charm.description
+		desc_label.font_size = desc_size(charm.description)
 
 func _mount_shell() -> void:
 	if _model == null and ResourceLoader.exists(MODEL_PATH):

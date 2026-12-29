@@ -20,6 +20,10 @@ func _charm_run() -> GameRun:
 	GameRun.secret_charm_chance = 0.0
 	return run
 
+## Bis zu einem Fünftel um den Grundpreis.
+func _assert_near(price: int, base: int) -> void:
+	assert_between(float(price), base * 0.8 - 0.001, base * 1.2 + 0.001)
+
 func _charm_price(run: GameRun) -> int:
 	return int(run.secret_stock[0][GameRun.OFFER_PRICE])
 
@@ -41,7 +45,7 @@ func test_a_projector_takes_one_bay_never_both() -> void:
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS)
 	assert_eq(run.secret_stock[0][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
 	assert_ne(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR, "nie zwei zugleich")
-	assert_eq(int(run.secret_stock[0][GameRun.OFFER_PRICE]), GameRun.PROJECTOR_PRICE_STEP)
+	_assert_near(int(run.secret_stock[0][GameRun.OFFER_PRICE]), GameRun.PROJECTOR_PRICE_STEP)
 
 func test_a_reroll_can_bring_the_projector_into_either_bay() -> void:
 	var run := _run()
@@ -58,7 +62,7 @@ func test_a_reroll_can_bring_the_projector_into_either_bay() -> void:
 func test_buying_the_projector_adds_a_charm_place() -> void:
 	var run := _projector_run()
 	watch_signals(run)
-	run.energy = GameRun.PROJECTOR_PRICE_STEP
+	run.energy = int(run.secret_stock[0][GameRun.OFFER_PRICE])
 	assert_true(run.buy_secret_offer(0))
 	assert_eq(run.energy, 0, "der Preis ist abgebucht")
 	assert_eq(run.charm_capacity(), GameRun.START_PROJECTORS + 1)
@@ -68,7 +72,7 @@ func test_buying_the_projector_adds_a_charm_place() -> void:
 
 func test_the_projector_needs_its_energy() -> void:
 	var run := _projector_run()
-	run.energy = GameRun.PROJECTOR_PRICE_STEP - 1
+	run.energy = int(run.secret_stock[0][GameRun.OFFER_PRICE]) - 1
 	assert_false(run.buy_secret_offer(0))
 	assert_eq(run.projectors, GameRun.START_PROJECTORS)
 
@@ -114,7 +118,7 @@ func test_the_first_boss_opens_the_vault_with_a_projector() -> void:
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS_MAX)
 	var offer: Dictionary = run.secret_stock.back()
 	assert_eq(offer[GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
-	assert_eq(int(offer[GameRun.OFFER_PRICE]), run.projector_price())
+	_assert_near(int(offer[GameRun.OFFER_PRICE]), run.projector_price())
 	_win_act(run)
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS_MAX, "nur einmal")
 
@@ -154,12 +158,12 @@ func test_the_powerbank_takes_one_bay_never_both() -> void:
 	var run := _powerbank_run()
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS)
 	assert_eq(run.secret_stock[0][GameRun.OFFER_KIND], GameRun.KIND_POWERBANK)
-	assert_eq(int(run.secret_stock[0][GameRun.OFFER_PRICE]), GameRun.POWERBANK_PRICE_BASE)
+	_assert_near(int(run.secret_stock[0][GameRun.OFFER_PRICE]), GameRun.POWERBANK_PRICE_BASE)
 	assert_ne(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_POWERBANK, "nie zwei zugleich")
 
 func test_buying_the_powerbank_lifts_the_cap_by_one_row() -> void:
 	var run := _powerbank_run()
-	run.energy = GameRun.POWERBANK_PRICE_BASE
+	run.energy = int(run.secret_stock[0][GameRun.OFFER_PRICE])
 	assert_true(run.buy_secret_offer(0))
 	assert_eq(run.energy, 0, "der Preis ist abgebucht")
 	assert_eq(run.energy_cap(), GameRun.ENERGY_ROW * (GameRun.START_ENERGY_ROWS + 1))
@@ -174,7 +178,7 @@ func test_a_sold_powerbank_does_not_block_the_other_bay() -> void:
 	assert_true(run.reroll_secret_offer(1))
 	GameRun.secret_powerbank_chance = 0.0
 	assert_eq(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_POWERBANK)
-	assert_eq(int(run.secret_stock[1][GameRun.OFFER_PRICE]), GameRun.POWERBANK_PRICE_BASE + 1)
+	_assert_near(int(run.secret_stock[1][GameRun.OFFER_PRICE]), GameRun.POWERBANK_PRICE_BASE + 1)
 
 func test_the_powerbank_price_always_fits_the_wallet() -> void:
 	var run := _run()
@@ -248,7 +252,7 @@ func test_a_charm_bay_lists_a_rare_or_legendary_at_its_price() -> void:
 	assert_eq(run.secret_stock[0][GameRun.OFFER_KIND], GameRun.KIND_CHARM)
 	var charm: Charm = run.secret_stock[0][GameRun.OFFER_ITEM]
 	assert_true(GameRun.SECRET_CHARM_PRICES.has(charm.rarity), "selten oder legendär")
-	assert_eq(_charm_price(run), GameRun.secret_charm_price(charm))
+	_assert_near(_charm_price(run), GameRun.secret_charm_price(charm))
 	assert_ne(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_CHARM, "nie zwei zugleich")
 
 func test_every_high_rarity_turns_up_and_legendaries_are_rarer() -> void:
@@ -296,9 +300,7 @@ func test_the_special_slot_also_lists_catalysts() -> void:
 				continue
 			var pack: Pack = offer[GameRun.OFFER_ITEM]
 			assert_true(pack.is_catalyst())
-			assert_eq(int(offer[GameRun.OFFER_PRICE]),
-				GameRun.secret_energy_price(Pack.catalyst_price(pack.catalyst_id)),
-				"der ⚡-Preis kommt aus dem Kurs, nicht aus einer zweiten Tabelle")
+			_assert_near(int(offer[GameRun.OFFER_PRICE]), GameRun.secret_energy_price(Pack.catalyst_price(pack.catalyst_id)))
 			seen[pack.catalyst_id] = true
 	assert_gt(seen.size(), 0, "das Hinterzimmer führt sie")
 
@@ -478,7 +480,7 @@ func _grade_cells(card: Pack) -> int:
 
 func _is_grade_price(price: int, cells: int) -> bool:
 	for grade: Dictionary in GameRun.SECRET_SPECIAL_GRADES + GameRun.SECRET_POINTER_GRADES:
-		if int(grade["cells"]) == cells and int(grade["price"]) == price:
+		if int(grade["cells"]) == cells and absf(price - int(grade["price"])) <= int(grade["price"]) * 0.2 + 0.001:
 			return true
 	return false
 
@@ -582,7 +584,7 @@ func test_a_bay_can_offer_a_back_room_soul_pack() -> void:
 			var card_pack: CardPack = offer[GameRun.OFFER_ITEM]
 			assert_true(card_pack.is_soul())
 			assert_true(card_pack.secret, "das Hinterzimmer-Paket")
-			assert_eq(int(offer[GameRun.OFFER_PRICE]), GameRun.SECRET_SOUL_PACK_ENERGY)
+			_assert_near(int(offer[GameRun.OFFER_PRICE]), int(GameRun.SECRET_SOUL_PACK_PRICES[card_pack.rarity]))
 		assert_lte(packs, 1, "nie zwei zugleich")
 	assert_true(seen, "die Fächer zeigen auch das Essenz-Paket")
 
@@ -592,7 +594,7 @@ func _run_with_soul_pack() -> GameRun:
 	run._roll_secret_stock()
 	run.secret_stock[1] = {
 		GameRun.OFFER_KIND: GameRun.KIND_SOUL_PACK, GameRun.OFFER_ITEM: CardPack.secret_soul_pack(),
-		GameRun.OFFER_PRICE: GameRun.SECRET_SOUL_PACK_ENERGY, GameRun.OFFER_SOLD: false,
+		GameRun.OFFER_PRICE: 10, GameRun.OFFER_SOLD: false,
 	}
 	return run
 
@@ -600,7 +602,7 @@ func test_buying_the_soul_pack_opens_it_at_once() -> void:
 	var run := _run_with_soul_pack()
 	var before := run.energy
 	assert_true(run.buy_secret_offer(1))
-	assert_eq(run.energy, before - GameRun.SECRET_SOUL_PACK_ENERGY, "der Preis ist abgebucht")
+	assert_eq(run.energy, before - 10, "der Preis ist abgebucht")
 	assert_true(bool(run.secret_stock[1][GameRun.OFFER_SOLD]), "der Platz bleibt leer")
 	var choice := run.current_pack_choice()
 	assert_not_null(choice, "es öffnet sofort")

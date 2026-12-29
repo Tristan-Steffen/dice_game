@@ -55,6 +55,8 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	# Derselbe Vorspann wie in DiceScoring._base_and_mult - eine Quelle, sonst
 	# zeigt die Animation einen Würfel, den die Wertung übersprungen hat.
 	var shape := DiceScoring.hand_shape(key, raw, charm_ids, ctx)
+	# Das Sicherheitsnetz am Ende braucht den ungezählten ctx: counted_ctx gilt nur einmal je Hand.
+	var given_ctx := ctx
 	ctx = DiceScoring.counted_ctx(ctx, shape["order"], charm_ids)
 	var participating: Array[int] = shape["participating"]
 	var scored: Array[int] = shape["scored"]
@@ -489,8 +491,9 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var charm_steps: Array[Dictionary] = []
 	for j in charm_ids.size():
 		var base_add := CharmEffects.charm_base_bonus_at(j, key, dice, participating, charm_ids, ctx)
-		var mult_add := CharmEffects.mult_bonus_at(j, key, charm_ids) \
-			+ CharmEffects.charm_mult_bonus_at(j, key, dice, materials, charm_ids, ctx, participating, scored)
+		var mult_add := float(CharmEffects.mult_bonus_at(j, key, charm_ids) \
+			+ CharmEffects.charm_mult_bonus_at(j, key, dice, materials, charm_ids, ctx, participating, scored)) \
+			+ CharmEffects.boot_mult_at(j, charm_ids, ctx)
 		# Krit: eigener Hook, wirkt im Schritt als Mult-Faktor; crit_x bleibt
 		# separat sichtbar, damit die UI Krits inszenieren kann.
 		var crit_x := CharmEffects.charm_crit_at(j, dice, charm_ids, ctx, participating, key, scored)
@@ -571,12 +574,16 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	if not final_steps.is_empty():
 		final_steps[final_steps.size() - 1]["total_after"] = total
 
-	# 5. Nach-Schritte auf die fertige Punktzahl: derzeit keiner - die Bühne für den nächsten.
+	# 5. Nach-Schritte auf die fertige Punktzahl: der Urlader schluckt die erste Hand.
 	var post_steps: Array[Dictionary] = []
+	if bool(ctx.get(CharmEffects.CTX_MUTED, false)):
+		total = 0.0
+		post_steps.append({"charm_indices": CharmEffects.charm_indices_of(Charm.BOOTSTRAP, charm_ids),
+			"total_add": 0.0, "total_x": 0.0, "total_after": 0.0})
 
 	# Sicherheitsnetz: die echte Wertung gewinnt, falls die Schrittliste je
 	# hinter einer DiceScoring-Änderung zurückbleibt.
-	var expected := DiceScoring.score_category(key, raw, charm_ids, is_first_hand, materials, combo_parts, ctx)
+	var expected := DiceScoring.score_category(key, raw, charm_ids, is_first_hand, materials, combo_parts, given_ctx)
 	if total != expected and not (is_inf(total) and is_inf(expected)):
 		push_warning("ScoreBreakdown weicht von DiceScoring ab (%s statt %s) - Schrittliste veraltet?" % [format_points(total), format_points(expected)])
 		total = expected

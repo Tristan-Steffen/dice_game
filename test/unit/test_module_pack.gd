@@ -25,7 +25,7 @@ func test_three_options_one_install() -> void:
 
 ## Die Preise Zahl für Zahl: Gewöhnlich, Ungewöhnlich, Selten, Episch.
 func test_prices_are_the_table() -> void:
-	var expected := [10, 12, 14, 19]
+	var expected := [12, 22, 45, 85]
 	for grade in ModulePack.GRADES:
 		assert_eq(ModulePack.price_of(grade), int(expected[grade]), "Stufe %d" % grade)
 		assert_eq(ModulePack.make(grade).price, int(expected[grade]))
@@ -52,13 +52,6 @@ func test_contents_are_shop_modules_without_duplicates_and_own_instances() -> vo
 	var b := ModulePack.roll_contents(ModulePack.make(0), 1, _rng(1))
 	assert_eq(a[0].id, b[0].id)
 	assert_ne(a[0], b[0], "je Wurf eigene Instanzen")
-
-func test_the_shop_grade_weights_climb_with_the_tier() -> void:
-	var low := ModulePack.shop_grade_weights(1)
-	var high := ModulePack.shop_grade_weights(10)
-	assert_eq(low, ModulePack.SHOP_GRADE_WEIGHTS)
-	assert_lt(int(high[0]), int(low[0]))
-	assert_gt(int(high[ModulePack.GRADE_EPIC]), int(low[ModulePack.GRADE_EPIC]))
 
 func test_name_and_info_say_the_grade_never_the_modules() -> void:
 	var bag := ModulePack.make(ModulePack.GRADE_EPIC)

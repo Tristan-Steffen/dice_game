@@ -101,8 +101,8 @@ func filter_patches(sim, spread) -> void:
 
 # --- Laden -------------------------------------------------------------------------
 
-## Gesperrter Charm: der Platz zieht gewichtet aus dem übrigen Topf nach (ohne den
-## Raritäts-Schub der Auslage), leerer Topf = der Platz fällt weg. Gesperrtes Paket:
+## Gesperrter Charm: der Platz zieht nach der Chancentafel aus dem übrigen Topf nach,
+## leerer Topf = der Platz fällt weg. Gesperrtes Paket:
 ## dieselbe Art neu würfeln, sonst bleibt der Platz leer (wie verkauft).
 func filter_spread(sim, spread) -> void:
 	if keys.is_empty():
@@ -119,7 +119,7 @@ func filter_spread(sim, spread) -> void:
 			spread.charm_options.remove_at(i)
 			spread.charm_bought.remove_at(i)
 		else:
-			spread.charm_options[i] = Charm.pick_weighted(pool, run.owned_charm_ids(), {})
+			spread.charm_options[i] = ShopStock.pick_charm(pool, run.shop_odds())
 	for i in spread.packs.size():
 		var pack: Resource = spread.packs[i]
 		if spread.pack_bought[i] or pack == null or not is_banned(sim._pack_kind(pack), sim._pack_id(pack)):

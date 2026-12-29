@@ -84,10 +84,10 @@ func test_the_special_rarity_table_matches_the_cards() -> void:
 
 func test_prices_are_the_table() -> void:
 	var expected := {
-		CardPack.SORT_NUMBER: [6, 9, 12, 20, 34],
-		CardPack.SORT_MATERIAL: [8, 11, 15, 24, 38],
-		CardPack.SORT_SPECIAL: [18, 18, 18, 25, 34],
-		CardPack.SORT_SOUL: [20, 26, 32, 50, 76],
+		CardPack.SORT_NUMBER: [8, 15, 30, 60, 120],
+		CardPack.SORT_MATERIAL: [10, 18, 35, 70, 140],
+		CardPack.SORT_SPECIAL: [40, 40, 40, 75, 140],
+		CardPack.SORT_SOUL: [25, 50, 95, 175, 300],
 	}
 	for pack_sort: String in expected:
 		for rarity in Pack.RARITIES:
@@ -110,23 +110,17 @@ func test_names_and_info_never_tell_the_contents() -> void:
 			assert_string_contains(info, Pack.rarity_name(rarity))
 			assert_false(info.contains("Multiplikator"), "Faktoren liegen nur im Sonderbestand")
 
-func test_the_shelf_gets_rarer_with_the_tier() -> void:
+func test_a_shelf_pack_only_takes_rarities_of_its_sort() -> void:
 	for pack_sort: String in CardPack.SORTS:
-		var low := CardPack.shop_weights(pack_sort, 1)
-		var high := CardPack.shop_weights(pack_sort, GameRun.TIER_MAX)
-		assert_eq(low, CardPack.SHOP_WEIGHTS[pack_sort])
-		for i in low.size():
-			assert_gte(float(high[i]), 0.0)
-		assert_gte(float(high[Pack.RARITY_LEGENDARY]), float(low[Pack.RARITY_LEGENDARY]), pack_sort)
 		for seed_value in 40:
-			var pack := CardPack.roll_shop(pack_sort, 1, _rng(seed_value))
+			var pack := CardPack.roll_shop(pack_sort, Stage.odds_at(0), _rng(seed_value))
 			assert_eq(pack.sort, pack_sort)
 			assert_true(CardPack.rarities_of(pack_sort).has(pack.rarity))
 
 func test_the_second_lane_holds_material_and_sometimes_special() -> void:
 	var seen := {CardPack.SORT_MATERIAL: 0, CardPack.SORT_SPECIAL: 0}
 	for i in 400:
-		seen[CardPack.roll_extra(1, _rng(i)).sort] += 1
+		seen[CardPack.roll_extra(Stage.odds_at(0), _rng(i)).sort] += 1
 	assert_between(int(seen[CardPack.SORT_SPECIAL]), 60, 140, "rund ein Viertel")
 
 func test_bargain_hunter_works_on_packs() -> void:
@@ -134,10 +128,10 @@ func test_bargain_hunter_works_on_packs() -> void:
 	assert_eq(CharmEffects.pack_price(20, "", ids), 14, "30 % weniger")
 
 ## Die Debug-Lieferung würfelt auf hoher Stufe deutlich mehr seltene Karten als auf Stufe 1.
-func test_debug_cards_roll_at_the_given_tier() -> void:
+func test_debug_cards_get_rarer_with_the_rarity_bar() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var cards := GameRun.debug_cards(60, GameRun.TIER_MAX, rng)
+	var cards := GameRun.debug_cards(60, 10, rng)
 	assert_eq(cards.size(), 120, "je Sorte 60: Zahlen und Material")
 	var big := 0
 	for card in cards:
@@ -145,7 +139,7 @@ func test_debug_cards_roll_at_the_given_tier() -> void:
 			big += 1
 	rng.seed = 7
 	var low := 0
-	for card in GameRun.debug_cards(60, 1, rng):
+	for card in GameRun.debug_cards(60, 0, rng):
 		if card.rarity > Pack.RARITY_COMMON:
 			low += 1
 	assert_gt(big, low)

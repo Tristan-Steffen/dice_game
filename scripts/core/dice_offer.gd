@@ -119,16 +119,14 @@ static func _essence_weight(essence: Essence, boost: float) -> float:
 # --- ESSENZ-PAKETE ---------------------------------------------------------------------
 
 ## Die Seltenheiten der Optionen eines Essenz-Pakets: eine in der Seltenheit des Pakets, zwei
-## höchstens so selten; das Hinterzimmer würfelt alle drei ab selten.
+## höchstens so selten; im Hinterzimmer keine unter selten.
 static func soul_pack_rarities(card_pack: CardPack, rng: RandomNumberGenerator = null) -> Array[int]:
 	var out: Array[int] = []
 	for i in CardPack.OPTIONS:
-		if card_pack.secret:
-			out.append(_roll_rarity(int(Essence.Rarity.RARE), int(Essence.Rarity.LEGENDARY), rng))
-		elif i == 0:
+		if i == 0:
 			out.append(card_pack.rarity)
 		else:
-			out.append(_roll_rarity(int(Essence.Rarity.COMMON), card_pack.rarity, rng))
+			out.append(_roll_rarity(int(Essence.Rarity.RARE if card_pack.secret else Essence.Rarity.COMMON), card_pack.rarity, rng))
 	return out
 
 ## Die drei Essenz-Karten eines Essenz-Pakets: ohne Dublette, kein Unikat aus owned und

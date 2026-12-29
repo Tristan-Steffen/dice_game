@@ -390,7 +390,7 @@ func test_the_shop_sells_nothing_during_a_stage() -> void:
 	Drive.begin(run)
 	assert_false(run.purchase_charm(Charm.rabbits_foot(), 5))
 	assert_false(run.purchase_pack(Pack.number_pack(), 5))
-	assert_null(run.purchase_card_pack(CardPack.roll_shop(CardPack.SORT_NUMBER, 1), 5))
+	assert_null(run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER), 5))
 	assert_false(run.buy_secret_offer(0))
 	assert_eq(run.money, 500)
 	Drive.win(run)

@@ -110,6 +110,52 @@ const CTX_AFTER_FARKLE := "after_farkle"
 const CTX_FARKLE_STACKS := "farkle_stacks"
 const CTX_LATE_SLOTS := "late_slots"
 const CTX_SPOTLIGHT := "spotlight_combo"
+## Kristallkugel: angesagte Kombination; Urlader: gespeicherter Mult (float); Drehtür: Augen, die Würfel dieser Hand
+## beim Neuwurf abgaben; Höhenmesser: Level der Mitte.
+const CTX_CALLED := "called_combo"
+const CTX_BOOT_MULT := "boot_mult"
+const CTX_REROLLED_EYES := "rerolled_eyes"
+const CTX_LEVEL := "center_level"
+## Urlader: diese Hand bringt keine Punkte. Setzt nur GameRun.bar_score_ctx, nie der Fumble-Vergleich.
+const CTX_MUTED := "muted_hand"
+
+const ALTIMETER_MULT := 1  # [U]
+const CRYSTAL_BALL_CRIT := 6.0  # [U]
+## Was die Kristallkugel ansagt: Gewicht und Kurzzeichen fürs Laufwerk. [U]
+const CALL_WEIGHTS := {
+	DiceScoring.SMALL_STRAIGHT: 6.0, DiceScoring.FULL_HOUSE: 5.0, DiceScoring.FOUR_KIND: 4.0,
+	DiceScoring.THREE_PAIRS: 3.0, DiceScoring.DOUBLE_THREE_KIND: 3.0, DiceScoring.FOUR_KIND_AND_PAIR: 2.0,
+	DiceScoring.LARGE_STRAIGHT: 2.0, DiceScoring.FIVE_KIND: 1.0, DiceScoring.SIX_KIND: 0.5,
+}
+const CALL_MARKS := {
+	DiceScoring.SMALL_STRAIGHT: "1–5", DiceScoring.FULL_HOUSE: "3+2", DiceScoring.FOUR_KIND: "4×",
+	DiceScoring.THREE_PAIRS: "2+2+2", DiceScoring.DOUBLE_THREE_KIND: "3+3", DiceScoring.FOUR_KIND_AND_PAIR: "4+2",
+	DiceScoring.LARGE_STRAIGHT: "1–6", DiceScoring.FIVE_KIND: "5×", DiceScoring.SIX_KIND: "6×",
+}
+## Dominostein: Chance je erneuter Auslösung; so viele weitere bringt eine Hand höchstens.
+const DOMINO_CHANCE := 0.3
+const DOMINO_FUSE := 100
+## Zapfhahn: Anteil der Punkte je Seite. Überlaufventil: Anteil des Überlaufs für die Mitte. [U]
+const BAR_TAP_SHARE := 0.1
+const RELIEF_VALVE_SHARE := 0.5
+
+## Dominostein: jede erneute Auslösung (retriggers {slot: n}) kann eine weitere bringen, und die wieder. {slot: n}.
+static func roll_domino(retriggers: Dictionary, order: Array, charm_ids: Array[String], rng: RandomNumberGenerator) -> Dictionary:
+	var out := {}
+	var chance := 1.0 - pow(1.0 - DOMINO_CHANCE, charm_ids.count(Charm.DOMINO))
+	var budget := DOMINO_FUSE
+	if chance <= 0.0:
+		return out
+	for slot: int in order:
+		for n in int(retriggers.get(slot, 0)):
+			while budget > 0 and rng.randf() < chance:
+				out[slot] = int(out.get(slot, 0)) + 1
+				budget -= 1
+	return out
+
+## Urlader der Position j: der Mult der ersten Hand, als float, denn er kennt keine Grenze.
+static func boot_mult_at(j: int, charm_ids: Array[String], ctx: Dictionary) -> float:
+	return float(ctx.get(CTX_BOOT_MULT, 0.0)) if charm_ids[j] == Charm.BOOTSTRAP else 0.0
 
 # --- Zwei getrennte Mechaniken am einzelnen Würfel ---------------------------
 # 1. transform_value:  der Würfel ZEIGT einen anderen Wert - wirkt auf
@@ -323,6 +369,8 @@ static func charm_base_bonus_at(j: int, _key: String, values: Array[int], _parti
 			for v in pit_values(values, ctx):
 				total += v
 			return total
+		Charm.REVOLVING_DOOR:
+			return int(ctx.get(CTX_REROLLED_EYES, 0))
 	return 0
 
 static func charm_base_bonus(key: String, values: Array[int], participating: Array[int], charm_ids: Array[String], ctx: Dictionary = {}) -> int:
@@ -387,6 +435,8 @@ static func charm_mult_bonus_at(j: int, _key: String, values: Array[int], materi
 			return MOMENTUM_MULT * int(ctx.get(CTX_STREAK, 0))
 		Charm.BROKEN_MIRROR:
 			return int(ctx.get(CTX_FARKLE_STACKS, 0))
+		Charm.ALTIMETER:
+			return ALTIMETER_MULT * int(ctx.get(CTX_LEVEL, 0))
 		Charm.EVEN_COMPANY:
 			if not values.is_empty() and values.all(func(v: int) -> bool: return v % 2 == 0):
 				return 8
@@ -526,6 +576,9 @@ static func charm_crit_at(j: int, values: Array[int], charm_ids: Array[String], 
 			return 1.0 + float(pairs) if pairs > 0 else 1.0
 		Charm.SNAKE_EYES:
 			return maxf(1.0, float(ones_only(values, participating)))
+		Charm.CRYSTAL_BALL:
+			if key != "" and key == String(ctx.get(CTX_CALLED, "")):
+				return CRYSTAL_BALL_CRIT
 	return 1.0
 
 # --- Geld: Effektkatalog -------------------------------------------------------
