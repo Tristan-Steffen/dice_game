@@ -79,7 +79,6 @@ const HUB_WIDTH_WORLD := 28.5
 ## So weit steht die Theke links vor der Kante der Kombinationen: Luft zum Hub.
 const SHOP_LEFT_WORLD := 0.8
 const HUB_BASE_HEIGHT_WORLD := 30.0  # ohne das Wachstum bis zur Grube (_hub_grow)
-const REROLL_ODDS_BUDGET_USEC := 5000
 
 
 ## Luft zwischen der Werkstatt und der rechten Anzeigekante: der Tisch ist endlich,
@@ -4247,14 +4246,14 @@ func _sync_secret_info(market: SecretShopView, hovered: int) -> void:
 	secret_info.show_info(data, face)
 
 ## Was der Spieler schon hat: spricht das INFO-DISPLAY über einen Charm oder Projektor, zeigt der Hub daneben
-## die eigenen Charms, bei Patch und Patch-Feld die eigenen Expansions.
+## die eigenen Charms, bei Patch und Patch-Feld die eigenen Expansions. In der Etappe ist die Theke zu, der Hub bleibt frei.
 func _sync_hub_loadout() -> void:
 	var hub := table_screen.hub if table_screen != null else null
 	if hub == null or run == null:
 		return
 	var data := {}
 	var index := int(_secret_info_src.get("index", -1))
-	match String(_secret_info_src.get("kind", "")):
+	match String(_secret_info_src.get("kind", "")) if run.shop_open() else "":
 		"charm":
 			if not charm_shop.charm_info(index).is_empty():
 				data = LoadoutView.charms(run)
@@ -7206,7 +7205,7 @@ func _process(delta: float) -> void:
 	_sync_pool_feeder()  # und der Ladestreifen zeigt, was jeder Sitz gerade ist
 	if _combo_options_live and (phase != Phase.IDLE or not has_rolled_current_hand):
 		_sync_combo_options()  # die Ansage der Zeilen schweigt, sobald keine Hand mehr zur Wahl liegt
-	_sync_reroll_panel()  # und das Hand-Band nennt die Chance des Neuwurfs
+	_sync_reroll_panel()  # und der Hub kennt die Ziffern des Neuwurfs
 	_sync_music()  # und die Musik-Schichten folgen der Phase
 	_sync_pit_beckon(delta)  # und die Grube ruft, solange die Etappe auf ihren ersten Wurf wartet
 
@@ -7484,7 +7483,7 @@ func _sync_screen_action_buttons() -> void:
 	# verstellen könnte.
 	table_screen.log_action_button.visible = _log_can_open()
 
-## Nehmen ist der ruhige Knopf; der Neuwurf trägt die Farbe seines Fumble-Risikos.
+## Nehmen ist der ruhige Knopf.
 const PIT_TAKE_ACCENT := Color("dfe6ee")
 const PIT_TAKE_DARK := Color("8d99a8")
 const PIT_RULE_COLOR := Color("f6efdd")
@@ -7503,7 +7502,7 @@ func _take_text() -> String:
 		return "Nehmen"
 	return "Nehmen · %s" % BigNumber.short(value)
 
-## Die Aufschriften der Entscheidung: was die Kombination bringt, was ein Neuwurf riskiert.
+## Die Aufschriften der Entscheidung: was die Kombination bringt, wie viele Würfel ein Neuwurf wirft.
 func _sync_pit_decision(can_take: bool) -> void:
 	var take_text := _take_text() if can_take and _take_preview_score > 0 else "Nehmen"
 	if _can_finish():
@@ -7515,9 +7514,6 @@ func _sync_pit_decision(can_take: bool) -> void:
 		roll_text = "Neuwurf (%d)" % _reroll_slots().size()
 		roll_accent = CasinoStyle.BLUE
 		roll_dark = CasinoStyle.BLUE_DARK
-		if _reroll_odds != null and _reroll_odds.level() >= 0:
-			roll_accent = RerollPanelView.STEP_COLORS[_reroll_odds.level()]
-			roll_dark = roll_accent.darkened(0.35)
 	table_screen.set_pit_decision(take_text, PIT_TAKE_ACCENT, PIT_TAKE_DARK,
 		roll_text, roll_accent, roll_dark)
 
@@ -7583,7 +7579,7 @@ func _update_selection_glows() -> void:
 			_select_glows.erase(i)
 	_sync_reroll_marks(want and not log_open, glow_side)
 
-## Fährt der Zeiger über „Neuwurf“, leuchten die Würfel, die er werfen würde, in seiner Risikofarbe.
+## Fährt der Zeiger über „Neuwurf“, leuchten die Würfel, die er werfen würde.
 const REROLL_MARK_PULSE := 3.0
 const REROLL_MARK_ALPHA := 0.42
 const REROLL_MARK_BREATH := 0.12
@@ -7599,8 +7595,6 @@ func _sync_reroll_marks(want: bool, glow_side: float) -> void:
 	if hovering:
 		slots = _reroll_slots()
 	var color := CasinoStyle.BLUE
-	if _reroll_odds != null and _reroll_odds.level() >= 0:
-		color = RerollPanelView.STEP_COLORS[_reroll_odds.level()]
 	var pulse := REROLL_MARK_ALPHA + REROLL_MARK_BREATH * sin(Time.get_ticks_msec() * 0.001 * REROLL_MARK_PULSE)
 	for i: int in _reroll_marks.keys():
 		if not slots.has(i):
@@ -9422,7 +9416,7 @@ func _play_part_crit_step(step: Dictionary) -> bool:
 ## Schwingkreis erst nach seinem Schlag), Münzprüfer und Stromabnehmer zahlen aus ihrem Platz.
 func _play_part_scored_beat(row: int) -> void:
 	var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
-	var factor := ComboRows.factor_of(row)
+	var tier := ComboRows.tier_of(row)
 	for slot in sockets.size():
 		var part: ComboPart = sockets[slot]
 		if part == null:
@@ -9430,16 +9424,16 @@ func _play_part_scored_beat(row: int) -> void:
 		var weight := ComboPartEffects.weight(sockets, part)
 		if part.id == ComboPart.COUNTER:
 			_flash_part_socket(row, slot)
-			_show_part_gain(row, slot, "+%d" % (ComboPartEffects.growth_of(part, factor) * weight), TableScreen.TRAIL_MULT_COLOR, 1)
+			_show_part_gain(row, slot, "+%d" % (ComboPartEffects.growth_of(part, tier) * weight), TableScreen.TRAIL_MULT_COLOR, 1)
 			_row_view(row).slot_body(slot).release_state()
 		elif part.id == ComboPart.COIN_VALIDATOR and _part_money_shown > 0:
 			_flash_part_socket(row, slot)
-			var amount := int(ComboPartEffects.at_level(ComboPart.COIN_VALIDATOR_MONEY, part)) * weight * factor
+			var amount := ComboPartEffects.whole(part, tier) * weight
 			_show_part_gain(row, slot, "+$%d" % amount, TableScreen.SIDE_MONEY_COLOR)
 			_play_part_money(_part_socket_px(row, slot), amount, false)
 		elif part.id == ComboPart.POWER_PICKUP and _part_energy_shown > 0:
 			_flash_part_socket(row, slot)
-			var energy := mini(int(ComboPartEffects.at_level(ComboPart.POWER_PICKUP_ENERGY, part)) * weight * factor, _part_energy_shown)
+			var energy := mini(ComboPartEffects.whole(part, tier) * weight, _part_energy_shown)
 			_part_energy_shown -= energy
 			_show_part_gain(row, slot, "+%d⚡" % energy, CasinoStyle.ENERGY)
 			_play_pit_energy_volley(energy, _part_socket_px(row, slot))
@@ -9453,7 +9447,7 @@ func _play_firing_parts(row: int, slots: Array) -> Vector2:
 	var sum := Vector2.ZERO
 	var shares := {}
 	for slot: int in slots:
-		var fired := [run.parts_of(row)[slot]]
+		var fired := ComboPartEffects.merged_chip([run.parts_of(row)[slot]], ComboRows.tier_of(row))
 		var share := Vector2(ComboPartEffects.firing_base(fired, true), ComboPartEffects.firing_mult(fired, true))
 		shares[slot] = shares.get(slot, Vector2.ZERO) + share
 		sum += share
@@ -9474,10 +9468,11 @@ func _flash_retrigger_parts(breakdown: Dictionary, step_index: int) -> void:
 	var row := int(breakdown.get("row", -1))
 	var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
 	for slot in sockets.size():
-		var extra := ComboPartEffects.die_retriggers([sockets[slot]], die, ends.x, ends.y, combination.has(die))
+		var fired := ComboPartEffects.merged_chip([sockets[slot]], ComboRows.tier_of(row))
+		var extra := ComboPartEffects.die_retriggers(fired, die, ends.x, ends.y, combination.has(die))
 		if extra > 0:
 			_flash_part_socket(row, slot)
-			_show_part_gain(row, slot, "+%d×" % (extra * ComboPartEffects.weight(sockets, sockets[slot]) * ComboRows.factor_of(row)), ComboPart.RETRIGGER_TINT)
+			_show_part_gain(row, slot, "+%d×" % (extra * ComboPartEffects.weight(sockets, sockets[slot])), ComboPart.RETRIGGER_TINT)
 
 ## Nach den Krit-Schlägen: der Schwingkreis wächst sichtbar, der Nachbrenner ist verbraucht.
 func _release_crit_parts(row: int) -> void:
@@ -9490,7 +9485,7 @@ func _release_crit_parts(row: int) -> void:
 		body.release_state()
 		if body.part.id == ComboPart.RESONATOR:
 			_flash_part_socket(row, slot)
-			var tenths := ComboPartEffects.growth_of(body.part, ComboRows.factor_of(row)) * ComboPartEffects.weight(sockets, body.part)
+			var tenths := ComboPartEffects.growth_of(body.part, ComboRows.tier_of(row)) * ComboPartEffects.weight(sockets, body.part)
 			_show_part_gain(row, slot, "×+" + ComboPart.number(tenths * 0.1), TableScreen.CRIT_COLOR, 1)
 
 func _show_part_gain(row: int, slot: int, text: String, color: Color, lane := 0) -> void:
@@ -9781,44 +9776,20 @@ func _sync_combo_options() -> void:
 	if live:
 		var top: Dictionary = _pit_option_cache[0] if not _pit_option_cache.is_empty() else {}
 		_pit_rule_text = RerollPanelView.reroll_line(String(top.get("label", "")),
-			DiceScoring.top_score(_pit_option_cache), RerollPanelView.fumble_line(run.next_fumble_cost(), run.fumble_shield()))
+			DiceScoring.top_score(_pit_option_cache), _fumble_price(run.next_fumble_cost()))
 
-var _reroll_odds: RerollOdds
-var _reroll_odds_key := 0
-## Schon gerechnete Lagen dieses Wurfs (Schlüssel -> RerollOdds): ein Hin- und Zurückwählen rechnet nicht neu.
-var _reroll_odds_cache: Dictionary = {}
-const REROLL_ODDS_CACHE := 12
-## Das erste Bild einer neuen Lage rechnet länger: die Stufe steht dann meist schon.
-const REROLL_ODDS_FIRST_USEC := 14000
+## Der Preis des nächsten Fumbles in Worten; vor dem ersten Neuwurf der Hand fängt ihn der Anker ab.
+func _fumble_price(cost: Dictionary) -> String:
+	var anchored := has_rolled_current_hand and run.charm_ids().has(Charm.ANCHOR) and run.hand_rerolls == 0
+	return RerollPanelView.fumble_line(cost, Charm.ANCHOR if anchored else run.fumble_shield())
 
-## Die NEUWURF-AUSKUNFT im Hand-Band des Hubs: Ziffern der ungehaltenen Würfel und die Stufe des
-## Fumble-Risikos (vorläufig ab dem ersten Bild, fertig, sobald sie feststeht).
+## Die NEUWURF-AUSKUNFT des Hubs: die Ziffern der ungehaltenen Würfel.
 func _sync_reroll_panel() -> void:
 	var hub := table_screen.hub
 	var slots := _reroll_slots() if has_rolled_current_hand and phase == Phase.IDLE and not log_open else ([] as Array[int])
 	if slots.is_empty():
-		_reroll_odds = null
-		_reroll_odds_key = 0
-		_reroll_odds_cache.clear()
 		hub.set_reroll({})
 		return
-	var key := hash([dice.values, dice.face_indices, dice.selected, slots, run.hand_rerolls, run.charm_ids()])
-	if _reroll_odds == null or key != _reroll_odds_key:
-		_reroll_odds_key = key
-		_reroll_odds = _reroll_odds_cache.get(key)
-		if _reroll_odds == null:
-			var reroll := {}
-			for slot in slots:
-				var def: DieDefinition = dice.slot_defs[slot]
-				reroll[slot] = {"values": def.faces, "materials": def.materials}
-			_reroll_odds = RerollOdds.new(dice.values, _rolled_materials(), reroll, run.charm_ids(),
-				run.scoring_parts(), _score_ctx(), run.first_hand(), key)
-			if _reroll_odds_cache.size() >= REROLL_ODDS_CACHE:
-				_reroll_odds_cache.clear()
-			_reroll_odds_cache[key] = _reroll_odds
-			_reroll_odds.step_for(REROLL_ODDS_FIRST_USEC)
-	if not _reroll_odds.done():
-		_reroll_odds.step_for(REROLL_ODDS_BUDGET_USEC)
 	var rows: Array = []
 	for slot in slots:
 		rows.append({"label": "W%d" % (slot + 1), "digits": RerollPanelView.digit_counts(dice.slot_defs[slot])})
@@ -9826,9 +9797,7 @@ func _sync_reroll_panel() -> void:
 	for i in dice.count():
 		if dice.roots[i].visible and dice.selected[i] and not held.has(FaceValue.digit(dice.values[i])):
 			held.append(FaceValue.digit(dice.values[i]))
-	var anchored := run.charm_ids().has(Charm.ANCHOR) and run.hand_rerolls == 0
-	hub.set_reroll({"dice": rows, "held": held, "risk": _reroll_odds.risk(),
-		"note": "Anker schützt" if anchored else ""})
+	hub.set_reroll({"dice": rows, "held": held})
 
 ## Die Neuwurf-Regel des liegenden Wurfs, gezeigt in der Grube unter den Knöpfen.
 var _pit_rule_text := ""
@@ -11578,7 +11547,9 @@ func _sync_pot() -> void:
 	pit_rail.seat(_rail_state())
 	pit_rail.visible = not _pit_screen_covered()
 	table_screen.set_counters_shown(pit_rail.visible and not log_open)
-	table_screen.hub.set_fumble(RerollPanelView.fumble_line(_pot_shown.get("next_fumble", {}), run.fumble_shield()))
+	# Der Hub nennt nur, was in der Grube schon enthüllt liegt.
+	table_screen.hub.set_loot((_pot_shown.get("loot", []) as Array).filter(func(item: Dictionary) -> bool: return item not in _loot_secret),
+		_fumble_price(_pot_shown.get("next_fumble", {})))
 	if pot_loot != null:
 		pot_loot.seat(_pot_loot_state())
 		pot_loot.visible = not covered and not _part_install_forced()  # ihre hellen Ziffern stächen sonst durch die Karten
@@ -13200,6 +13171,7 @@ func _sync_part_install() -> void:
 		view.set_socket_beckon(forced and not _install_seating,
 			forced and editable and not _install_seating)
 	_sync_module_bag(forced)
+	_sync_row_bonus(forced)
 	if forced:
 		_show_pit_module_info(_install_active_part(), editable)
 		if _part_install_framed and not camera_rig.is_animating \
@@ -13230,8 +13202,18 @@ func _sync_part_install() -> void:
 		if camera_rig.mode != CameraRig.Mode.TITLE and not _part_hold:
 			camera_rig.restore_pose(home)
 
-## Was der Tipp unter dem Zeiger täte ({} = nichts): Einbau, Verschmelzen, Tausch, Verlust oder Sperre.
-func _install_text_under_pointer(editable: bool) -> Dictionary:
+## Jede Reihe nennt den Zuschlag des Moduls, um das es gerade geht: gezogen, überfahren oder gewählt.
+func _sync_row_bonus(forced: bool) -> void:
+	var part: ComboPart = null
+	if part_dragging and _row_view(part_drag_row) != null:
+		part = _row_view(part_drag_row).socket_part(part_drag_slot)
+	elif forced:
+		part = _pit_part_hovered() if _pit_part_hovered() != null else _install_active_part()
+	for view in combo_rows:
+		view.show_bonus(part)
+
+## Was der Tipp unter dem Zeiger täte, als Karte ({} = nichts): Einbau, Verschmelzen, Tausch, Verlust oder Sperre.
+func _install_card_under_pointer(editable: bool) -> Dictionary:
 	var index := _install_active_index()
 	if index < 0 or camera_rig.is_animating:
 		return {}
@@ -13242,7 +13224,7 @@ func _install_text_under_pointer(editable: bool) -> Dictionary:
 	var slot := int(pick["slot"])
 	if slot < 0:
 		slot = run.install_target(row, slot, editable)
-	return PitModuleInfoView.install_text(run, index, row, slot, editable)
+	return PitModuleInfoView.install_card(run, index, row, slot, editable)
 
 ## Wo der Zeiger des Einbaus steht: beim Zug aus der Grube die letzte Geste, sonst die Maus.
 func _install_pointer() -> Vector2:
@@ -13276,22 +13258,16 @@ func _pit_chosen() -> ComboPart:
 			return part
 	return null
 
-## Wie das Modul gesteckt wird, in Worten.
-func _install_how(part: ComboPart, editable: bool) -> String:
-	var how := PitModuleInfoView.twin_note(run, part, editable)
-	if how == "":
-		how = "Tipp auf einen freien Steckplatz."
-		if editable:
-			how = "Tipp auf einen Steckplatz: ein belegter tauscht."
-			if (part.from_pack or part.from_secret_full) and run.free_socket_count() <= 0:
-				how = "Alle Steckplätze voll: tipp auf das Modul, das verloren geht."
-	if part.from_pot:
-		var left := _pit_parts().size() - 1
-		if left > 0:
-			how = "%s Danach folgt das nächste, noch %d." % [how, left]
-	elif part.from_pack:
-		how += " Zurück in den Beutel = verwerfen."
-	return how
+## Die Karte des Moduls in der Hand, solange es über keinem Platz steht. Nur was sich nicht von selbst zeigt, wird Notiz.
+func _install_rest_card(part: ComboPart, editable: bool) -> Dictionary:
+	if _pit_dragging and part.from_pack and _pointer_over_bag(_pit_pointer):
+		return ModuleCardView.data_of(part, 0, "Loslassen verwirft es", CasinoStyle.RED)
+	if editable and (part.from_pack or part.from_secret_full) and run.free_socket_count() <= 0 and run.merge_targets(part).is_empty():
+		return ModuleCardView.data_of(part, 0, "Alles voll: eines geht verloren", CasinoStyle.RED)
+	var note := PitModuleInfoView.twin_note(run, part, editable)
+	if note == "" and part.from_pot and part.note() == "" and _pit_parts().size() > 1:
+		note = "danach noch %d" % (_pit_parts().size() - 1)
+	return ModuleCardView.data_of(part, 0, note)
 
 var pit_module_info: PitModuleInfoView
 ## Die Auskunft der Grube steht links der Reihe über der Taste (Anteile des Grubenschirms).
@@ -13305,25 +13281,19 @@ var _pit_info_board := false
 func _show_pit_module_info(part: ComboPart, editable: bool) -> void:
 	var lying := _pit_part_hovered()
 	if lying != null and lying != part:
-		var note := PitModuleInfoView.twin_note(run, lying, editable)
-		_show_pit_info(lying.display_name, lying.description + ("\n\n" + note if note != "" else ""), lying.tint())
+		_show_pit_card(ModuleCardView.data_of(lying, 0, PitModuleInfoView.twin_note(run, lying, editable)))
 		return
 	if part == null:
 		var plugged := _socket_info()
 		if not plugged.is_empty():
-			_show_pit_info(plugged["title"], plugged["body"], plugged["accent"])
+			_show_pit_data(plugged)
 			return
 		var keeps := maxi(_pit_keeps_shown(), 1)
 		_show_pit_info("Wähle ein Modul" if keeps == 1 else "Wähle %d Module" % keeps,
-			"Tipp auf ein Modul in der Grube, dann auf einen Steckplatz. Die übrigen verfallen.",
-			CasinoStyle.CREAM)
+			"Tipp auf ein Modul, dann auf einen Steckplatz.", CasinoStyle.CREAM)
 		return
-	var spot := _install_text_under_pointer(editable)
-	if not spot.is_empty():
-		_show_pit_info(spot["title"], spot["body"], spot["accent"])
-		return
-	_show_pit_info("Wohin mit %s?" % part.with_dative(),
-		"%s\n\n%s" % [part.description, _install_how(part, editable)], part.tint())
+	var spot := _install_card_under_pointer(editable)
+	_show_pit_card(spot if not spot.is_empty() else _install_rest_card(part, editable))
 
 ## Das liegende Modul der Grube unter dem Zeiger, solange keines gezogen wird.
 func _pit_part_hovered() -> ComboPart:
@@ -13348,7 +13318,7 @@ func _sync_pot_loot_info() -> void:
 	if card.is_empty():
 		_hide_pit_module_info()
 		return
-	_show_pit_info(card["title"], card["body"], card["accent"], card["board"], true)
+	_show_pit_data(card, card["board"], true)
 	_pit_card = card
 	_pit_card_next = card
 	_pit_card_until = now + PIT_CARD_LINGER
@@ -13388,51 +13358,71 @@ func _pit_card_under_pointer() -> Dictionary:
 		var waiting := _pit_part_hovered() if camera_rig != null and not log_open else null
 		var plugged := _socket_info()
 		if not plugged.is_empty():
-			return {"title": plugged["title"], "body": plugged["body"], "accent": plugged["accent"], "board": false}
+			plugged["board"] = false
+			return plugged
 		if waiting != null:
-			return {"title": waiting.display_name, "body": "%s\n\n%s" % [waiting.description, _waiting_note(waiting)],
-				"accent": waiting.tint(), "board": false}
+			return {"card": ModuleCardView.data_of(waiting, 0, _waiting_note(waiting)), "board": false}
 		return {}
+	if item.get("part") is ComboPart:
+		return {"card": ModuleCardView.data_of(item["part"]), "board": true}
 	return {"title": PotPrize.item_name(item), "body": StageText.item_body(item),
 		"accent": Pack.rarity_color(int(item.get("tier", 0))), "board": true}
 
-## Was der gesäumte Platz trägt, beim Umstecken, was dort geschähe ({} = kein Platz unter dem Zeiger).
+## Was der gesäumte Platz trägt, beim Umstecken, was dort geschähe: {card} oder {title, body, accent}
+## ({} = kein Platz unter dem Zeiger).
 func _socket_info() -> Dictionary:
 	var view := _row_view(_part_hover_row)
 	if view == null or _part_hover_slot < 0:
 		return {}
 	if part_dragging:
-		return PitModuleInfoView.move_text(run, Vector2i(part_drag_row, part_drag_slot),
+		var moved := PitModuleInfoView.move_card(run, Vector2i(part_drag_row, part_drag_slot),
 			Vector2i(_part_hover_row, _part_hover_slot), not _part_editing_locked())
+		return {} if moved.is_empty() else {"card": moved}
 	var part := view.socket_part(_part_hover_slot)
 	if part == null:
 		return {"title": PART_EMPTY_TITLE, "body": PART_EMPTY_BODY, "accent": PART_EMPTY_ACCENT}
-	return {"title": part.display_name, "body": part.text_at(part.level, ComboRows.factor_of(_part_hover_row)), "accent": part.tint()}
+	return {"card": ModuleCardView.data_of(part, ComboRows.tier_of(_part_hover_row))}
 
 func _waiting_note(part: ComboPart) -> String:
 	var note := PitModuleInfoView.twin_note(run, part, not _part_editing_locked())
-	return note if note != "" else "Alle Steckplätze voll. " + PitModuleInfoView.LOCK_NOTE
+	return note if note != "" else PitModuleInfoView.FULL_NOTE
 
 ## Die Auskunft der Grube an ihrem Platz links der Reihe oder auf der Chancentafel, die ihr solange weicht.
 ## links: ihre Lexikon-Wörter sind Verweise (nie im modalen Einbau, er hielte die Kamera fest).
 func _show_pit_info(title: String, body: String, accent: Color, on_board := false, links := false) -> void:
+	if _seat_pit_info(_pit_info_rect(), on_board, links):
+		pit_module_info.show_info(title, body, accent)
+
+## Ein Modul zeigt sich dort als Karte.
+func _show_pit_card(data: Dictionary, on_board := false, links := false) -> void:
+	if _seat_pit_info(_pit_module_card_rect(), on_board, links):
+		pit_module_info.show_card(data)
+
+## info = {card} oder {title, body, accent}.
+func _show_pit_data(info: Dictionary, on_board := false, links := false) -> void:
+	if info.has("card"):
+		_show_pit_card(info["card"], on_board, links)
+	else:
+		_show_pit_info(info["title"], info["body"], info["accent"], on_board, links)
+
+func _seat_pit_info(home: Rect2, on_board: bool, links: bool) -> bool:
 	_pit_card = {}
 	if table_screen == null:
-		return
+		return false
 	if pit_module_info == null:
 		pit_module_info = PitModuleInfoView.new()
 		pit_module_info.name = "PitModuleInfo"
 		table_screen.add_child(pit_module_info)
 	var board := table_screen.odds_window
 	on_board = on_board and board != null
-	var rect := Rect2(board.position, board.size) if on_board else _pit_info_rect()
+	var rect := Rect2(board.position, board.size) if on_board else home
 	pit_module_info.position = rect.position
 	pit_module_info.size = rect.size
 	_pit_info_board = on_board
 	if board != null:
 		board.visible = not on_board
 	pit_module_info.set_links(links)
-	pit_module_info.show_info(title, body, accent)
+	return true
 
 func _pit_info_home() -> Rect2:
 	var pit := _pit_screen_rect()
@@ -13446,6 +13436,15 @@ func _pit_info_rect() -> Rect2:
 	var pit := _pit_screen_rect()
 	var top := _pit_row_low_px(pit_row.raised)
 	return Rect2(home.position.x, top, pit.size.x * PIT_INFO_WIDE, home.end.y - top)
+
+## Die Modul-Karte steht tiefer und flacher, damit BASIS darüber frei bleibt.
+const PIT_CARD_DROP := 0.07
+func _pit_module_card_rect() -> Rect2:
+	if _pit_dice_lie():
+		return _pit_info_rect()
+	var home := _pit_info_home()
+	var high := home.size.x * ModuleCardView.TALL.y / ModuleCardView.TALL.x
+	return Rect2(home.position.x, home.end.y + home.size.x * PIT_CARD_DROP - high, home.size.x, high)
 
 func _pit_info_on_glass() -> bool:
 	return pit_module_info != null and pit_module_info.visible and not _pit_info_board
@@ -13504,7 +13503,7 @@ func _sync_install_ghost() -> void:
 	var side := ComboPartBody.SIDE
 	var target := Vector3.INF
 	var pick := _part_pick_at(mouse) if not camera_rig.is_animating else {}
-	install_ghost.show_factor(ComboRows.factor_of(int(pick.get("row", -1))))
+	install_ghost.show_tier(ComboRows.tier_of(int(pick.get("row", -1))))
 	if not pick.is_empty():
 		var row := int(pick["row"])
 		var slot := run.install_target(row, int(pick["slot"]), not _part_editing_locked())
@@ -13567,7 +13566,7 @@ func _play_seat_show(flights: Array, twin: ComboPart, time: float, peak: float, 
 		var view := _row_view(int(flight["row"]))
 		var slot := int(flight["slot"])
 		var body: ComboPartBody = flight["body"]
-		body.show_factor(ComboRows.factor_of(int(flight["row"])))
+		body.show_tier(ComboRows.tier_of(int(flight["row"])))
 		bodies.append(body)
 		from.append(body.global_position)
 		var merges := i == 0 and twin != null
@@ -13813,7 +13812,7 @@ func _lift_part_drag() -> void:
 	part_drag_ghost.name = "PartGhost"
 	add_child(part_drag_ghost)
 	part_drag_ghost.setup(view.socket_part(part_drag_slot))
-	part_drag_ghost.show_factor(ComboRows.factor_of(part_drag_row))
+	part_drag_ghost.show_tier(ComboRows.tier_of(part_drag_row))
 	part_drag_ghost.global_rotation = Vector3.ZERO
 	part_drag_ghost.global_position = view.slot_world(part_drag_slot) \
 		+ Vector3.UP * ComboPartBody.SIDE
@@ -13826,7 +13825,7 @@ func _move_part_ghost(screen_pos: Vector2) -> void:
 	var hit: Variant = _mouse_on_plane(screen_pos, height)
 	if hit != null:
 		part_drag_ghost.global_position = hit
-	part_drag_ghost.show_factor(ComboRows.factor_of(int(_part_pick_at(screen_pos).get("row", part_drag_row))))
+	part_drag_ghost.show_tier(ComboRows.tier_of(int(_part_pick_at(screen_pos).get("row", part_drag_row))))
 
 ## Loslassen über einem Platz steckt um (Zwilling = Verschmelzen, belegt = Tausch); sonst schnappt das Teil zurück.
 func _finish_part_drag(screen_pos: Vector2) -> void:
@@ -14110,6 +14109,7 @@ func _sync_module_bag(forced: bool) -> void:
 		_pit_selected = null
 		_clear_pit_part_bodies()
 		_sync_pit_rim(parts)
+		_sync_bag_word()
 		if _module_bag != null:
 			_sink_module_bag()
 		return
@@ -14163,12 +14163,36 @@ func _write_pit_row(parts: Array[ComboPart]) -> void:
 			over = int(_part_pick_at(_pit_pointer).get("row", -1))
 		elif part == _pit_chosen():
 			goal += Vector3.UP * PIT_PART_LIFT
-		body.show_factor(ComboRows.factor_of(over))
+		body.show_tier(ComboRows.tier_of(over))
 		body.rotation = Vector3.ZERO
 		body.global_position = body.global_position.lerp(goal, share)
 	_sync_pit_rim(parts)
 	if _module_bag != null and is_instance_valid(_module_bag):
 		_module_bag.set_hovered(_pit_dragging and _pointer_over_bag(_pit_pointer))
+	_sync_bag_word()
+
+## Beim Ziehen eines Paket-Moduls sagt der Beutel, was das Loslassen in ihm täte.
+var _bag_word: Label3D
+func _sync_bag_word() -> void:
+	var on := _pit_dragging and _module_bag != null and is_instance_valid(_module_bag)
+	if _bag_word == null:
+		if not on:
+			return
+		_bag_word = Label3D.new()
+		_bag_word.name = "BeutelWort"
+		_bag_word.text = "VERWERFEN"
+		_bag_word.font_size = 96
+		_bag_word.pixel_size = 0.62 / 96.0
+		_bag_word.outline_size = 12
+		_bag_word.modulate = CasinoStyle.RED
+		_bag_word.no_depth_test = true
+		_bag_word.rotation = Vector3(-PI * 0.5, -PI * 0.5, 0.0)
+		add_child(_bag_word)
+	_bag_word.visible = on
+	if on:
+		_bag_word.global_position = _pit_bag_rest() + Vector3(-BAG_WORD_DROP, 0.4, 0.0)
+
+const BAG_WORD_DROP := 2.6
 
 ## Wohin das gezogene Modul will: über einen Steckplatz, der es nimmt, in den Beutel-Mund,
 ## sonst unter den Zeiger.

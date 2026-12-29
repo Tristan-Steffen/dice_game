@@ -154,7 +154,7 @@ func test_coupling_doubles_money_and_growth():
 	var counter := ComboPart.counter_part()
 	run.combo_parts[UPPER] = [ComboPart.coupling(), ComboPart.coin_validator(), counter]
 	run.money = 0
-	assert_eq(run.book_combo_scored(DiceScoring.FULL_HOUSE), 2 * 2 * 2, "gekoppelt, dazu ×2 der Reihe")
+	assert_eq(run.book_combo_scored(DiceScoring.FULL_HOUSE), 2 * (2 + 1), "gekoppelt, je Zählung 2 und 1 der Reihe")
 	assert_eq(counter.counter, 2 * 2, "das Zählwerk ebenso")
 
 func test_coin_validator_pays_when_booked():
@@ -187,8 +187,8 @@ func test_each_combo_part_is_its_own_step_in_socket_order():
 	assert_eq(String(steps[0]["part_id"]), ComboPart.COUNTER)
 	assert_eq(int(steps[1]["slot"]), 1)
 	assert_eq(int(steps[1]["row"]), UPPER)
-	assert_eq(int(steps[2]["base_after"]), DiceScoring.points_for(DiceScoring.FOUR_KIND) + 15 * 2)
-	assert_almost_eq(float(steps[2]["mult_after"]), DiceScoring.mult_for(DiceScoring.FOUR_KIND) + 3.0 + 6.0 * 2.0 + 2.0, 0.0001)
+	assert_eq(int(steps[2]["base_after"]), DiceScoring.points_for(DiceScoring.FOUR_KIND))
+	assert_almost_eq(float(steps[2]["mult_after"]), DiceScoring.mult_for(DiceScoring.FOUR_KIND) + 3.0 + 3 * 3.0 + 2.0, 0.0001)
 
 func test_each_crit_part_strikes_alone():
 	var parts := {ROW: [ComboPart.amplifier_tube(), ComboPart.amplifier_tube()]}

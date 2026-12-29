@@ -263,12 +263,12 @@ func test_a_full_table_sells_a_part_only_in_the_edit_window() -> void:
 	view.run = run
 	assert_eq(view.bay_state(0)["state"], SecretShopView.STATE_BLOCKED)
 	assert_eq(SecretShopView.blocked_tag(GameRun.KIND_PART), "STECKPLÄTZE VOLL")
-	assert_string_contains(view.bay_info(0)["body"], SecretShopView.PART_LOCKED_NOTE)
+	assert_string_contains(view.bay_info(0)["card"]["note"], SecretShopView.PART_LOCKED_NOTE)
 	view.buy_offer(0)
 	assert_true(run.pending_parts.is_empty(), "gesperrt wird nichts gebucht")
 	view.parts_editable = true
 	assert_eq(view.bay_state(0)["state"], SecretShopView.STATE_AFFORD)
-	assert_string_contains(view.bay_info(0)["body"], SecretShopView.PART_FULL_NOTE, "der Verlust steht vor dem Kauf da")
+	assert_string_contains(view.bay_info(0)["card"]["note"], SecretShopView.PART_FULL_NOTE, "der Verlust steht vor dem Kauf da")
 	view.buy_offer(0)
 	assert_eq(run.pending_parts.size(), 1)
 	assert_true(run.install_loses_displaced(0))

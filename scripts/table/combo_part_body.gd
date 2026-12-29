@@ -49,10 +49,6 @@ const WINDOW := Vector2(1.24, 0.62)
 const WINDOW_Y := 0.81
 const VALUE_EM := 0.7
 const VALUE_WIDTH := 1.24
-## Zwei Werte (Reihenklemme) stehen übereinander.
-const STACK_EM := 0.5
-const STACK_PITCH := 0.4
-const STACK_Y := 0.88
 const DIGIT_PITCH := 0.416
 const DIGIT := Vector2(0.377, 0.546)
 const DIGIT_EM := 0.616
@@ -117,8 +113,7 @@ var _pins_lit: ShaderMaterial
 var _pins_off: ShaderMaterial
 var _pips: Array[ShaderMaterial] = []
 var _pip_lit: Array[bool] = []
-var _values: Array[Label3D] = []
-var _value_tints: Array[Color] = []
+var _value: Label3D
 var _bolt: MeshInstance3D
 var _digits: Array[Label3D] = []
 var _flame: MeshInstance3D
@@ -138,7 +133,7 @@ func setup(p_part: ComboPart) -> void:
 	_bolt = null
 	_copy_material = null
 	_copy_id = ""
-	for list: Array in [_lower, _pips, _pip_lit, _values, _value_tints, _digits, _shape]:
+	for list: Array in [_lower, _pips, _pip_lit, _digits, _shape]:
 		list.clear()
 	_model = Node3D.new()
 	_model.name = "Model"
@@ -223,10 +218,10 @@ func _build_lid() -> void:
 			digit.pixel_size = DIGIT_EM / float(FONT_SIZE)
 			_digits.append(digit)
 		return
-	for text in value_texts(part, row_factor()):
-		_values.append(_label(Vector3(0.0, TOP + 0.05, WINDOW_Y)))
-		_value_tints.append(text[1])
-		if String(text[0]).ends_with(BOLT):
+	var text := value_text_of(part, row_tier())
+	if text != "":
+		_value = _label(Vector3(0.0, TOP + 0.05, WINDOW_Y))
+		if text.ends_with(BOLT):
 			_bolt = _put("Blitz", _bolt_mesh(), Vector3(0.0, TOP + 0.05, WINDOW_Y), _glow())
 
 func _put(part_name: String, mesh: Mesh, at: Vector3, material: Material) -> MeshInstance3D:
@@ -564,40 +559,30 @@ static func _symbol_lines(part_id: String) -> Array:
 const VALUE_FORMS := {
 	ComboPart.SERIES_RESISTOR: "+%s", ComboPart.SOLDER_JOINT: "+%s", ComboPart.STARTER: "+%s",
 	ComboPart.COIN_VALIDATOR: "$%s", ComboPart.POWER_PICKUP: "+%s⚡", ComboPart.RELAY: "+%s×",
-	ComboPart.OUTPUT_STAGE: "+%s×", ComboPart.SHUNT: "+%s×", ComboPart.PARALLEL_CIRCUIT: "+%s×",
+	ComboPart.OUTPUT_STAGE: "+%s×", ComboPart.SHUNT: "%s×", ComboPart.SERIES_TERMINAL: "+%s", ComboPart.PARALLEL_CIRCUIT: "+%s×",
 	ComboPart.AMPLIFIER_TUBE: "×%s", ComboPart.HIGH_VOLTAGE_TUBE: "×%s", ComboPart.AFTERBURNER: "×%s",
 }
 
-## Der kurze Wert auf dem Deckel als [Text, Farbe], in einer Reihe mit diesem Faktor.
-static func value_texts(p_part: ComboPart, factor := 1) -> Array:
-	var tint := p_part.tint()
-	var values: Array = ComboPart.VALUES.get(p_part.id, []).map(func(table: Array) -> String:
-		return ComboPart.number(p_part.in_row(table, p_part.level, factor)))
+## Der kurze Wert auf dem Deckel, so viele Reihen über der untersten ("" = keiner).
+static func value_text_of(p_part: ComboPart, tier := 0) -> String:
 	match p_part.id:
-		ComboPart.SERIES_TERMINAL:
-			return [["+" + values[0], ComboPart.POINTS_TINT], ["+" + values[1], ComboPart.MULT_TINT]]
-		ComboPart.SHUNT when values[0] == "0":
-			return [["alle", tint]]
 		ComboPart.COUNTER:
-			return [["+%d" % ComboPartEffects.combo_values(p_part, factor).y, tint]]
+			return "+%d" % ComboPartEffects.combo_values(p_part, tier).y
 		ComboPart.RESONATOR:
-			return [["×" + ComboPart.number(ComboPartEffects.resonator_crit(p_part)), tint]]
+			return "×" + ComboPart.number(ComboPartEffects.resonator_crit(p_part))
 		ComboPart.COUPLING:
-			return [["%d×" % ComboPartEffects.weight([p_part, ComboPart.relay()], ComboPart.relay()), tint]]
-	return [[String(VALUE_FORMS[p_part.id]) % values[0], tint]] if VALUE_FORMS.has(p_part.id) else []
+			return "%d×" % ComboPartEffects.weight([p_part, ComboPart.relay()], ComboPart.relay())
+	return String(VALUE_FORMS.get(p_part.id, "")) % ComboPart.number(p_part.value_at(p_part.level, tier)) if VALUE_FORMS.has(p_part.id) else ""
 
 ## Was gerade im Fenster steht.
 func value_text() -> String:
 	if not _digits.is_empty():
 		return digits_text()
-	var out := PackedStringArray()
-	for label in _values:
-		out.append(label.text)
-	return " ".join(out)
+	return _value.text if _value != null else ""
 
 # --- Zustand -----------------------------------------------------------------------------------
 
-## Der EINE Schreiber des Zustands: state = {row_parts, first_hand, copy, factor} (ComboRowView reicht
+## Der EINE Schreiber des Zustands: state = {row_parts, first_hand, copy, tier} (ComboRowView reicht
 ## Reihe und Lauf). Der Stand am Teil selbst (counter) liest _apply.
 func set_state(state: Dictionary) -> void:
 	_state = state.duplicate()
@@ -606,15 +591,15 @@ func set_state(state: Dictionary) -> void:
 func state() -> Dictionary:
 	return _state
 
-## Der Faktor der Reihe, für die der Deckel seinen Wert nennt; ungesteckt der untersten.
-func row_factor() -> int:
-	return _state.get("factor", 1)
+## Für welche Reihe der Deckel seinen Wert nennt, gezählt ab der untersten.
+func row_tier() -> int:
+	return _state.get("tier", 0)
 
 ## In der Hand über einer Reihe zeigt ein Modul schon deren Wert.
-func show_factor(factor: int) -> void:
-	if row_factor() == factor:
+func show_tier(tier: int) -> void:
+	if row_tier() == tier:
 		return
-	_state["factor"] = factor
+	_state["tier"] = tier
 	_apply()
 
 ## Das Modul, das die Kopplung verdoppelt (leer = "").
@@ -734,7 +719,7 @@ func _set_shape(share: float) -> void:
 		node.scale = Vector3(share, 1.0, share)
 
 func _set_value_pop(share: float) -> void:
-	for label: Label3D in _values + _digits:
+	for label: Label3D in _digits + ([_value] if _value != null else []):
 		label.scale = Vector3.ONE * (1.0 + VALUE_POP * share)
 
 func _apply() -> void:
@@ -768,29 +753,25 @@ func _apply() -> void:
 
 func _write_values(dark: bool, spent: bool) -> void:
 	if not _digits.is_empty():
-		var value := ComboPartEffects.combo_values(_shown, row_factor()).y
+		var value := ComboPartEffects.combo_values(_shown, row_tier()).y
 		var text := str(clampi(value, 0, int(pow(10, DIGITS)) - 1)).pad_zeros(DIGITS)
 		for i in DIGITS:
 			_digits[i].text = text[i]
 			_digits[i].modulate = DIM_COLOR if dark else part.tint()
 		return
-	var texts := value_texts(_shown, row_factor())
-	var stacked := _values.size() > 1
-	var em := STACK_EM if stacked else VALUE_EM
+	if _value == null:
+		return
+	var text := value_text_of(_shown, row_tier()).trim_suffix(BOLT)
 	var gap := BOLT_WIDTH if _bolt != null else 0.0
-	for i in _values.size():
-		var text := String(texts[i][0]).trim_suffix(BOLT)
-		_values[i].text = text
-		_values[i].modulate = DIM_COLOR if _dimmed or spent else _value_tints[i]
-		var width := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x / float(FONT_SIZE) * em
-		var shrink := minf(1.0, (VALUE_WIDTH - gap) / maxf(width, 0.01))
-		_values[i].pixel_size = em * shrink / float(FONT_SIZE)
-		_values[i].position.x = -gap * 0.5
-		if stacked:
-			_values[i].position.z = STACK_Y + (float(i) - 0.5) * STACK_PITCH
-		if _bolt != null:
-			_bolt.position.x = (width * shrink - gap + BOLT_WIDTH) * 0.5 + 0.04
-			_shine(_bolt.material_override, DIM_COLOR if _dimmed else part.tint(), LIGHT_ENERGY)
+	_value.text = text
+	_value.modulate = DIM_COLOR if _dimmed or spent else part.tint()
+	var width := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x / float(FONT_SIZE) * VALUE_EM
+	var shrink := minf(1.0, (VALUE_WIDTH - gap) / maxf(width, 0.01))
+	_value.pixel_size = VALUE_EM * shrink / float(FONT_SIZE)
+	_value.position.x = -gap * 0.5
+	if _bolt != null:
+		_bolt.position.x = (width * shrink - gap + BOLT_WIDTH) * 0.5 + 0.04
+		_shine(_bolt.material_override, DIM_COLOR if _dimmed else part.tint(), LIGHT_ENERGY)
 
 func _write_pips(tint: Color, energy: float) -> void:
 	var lit := _shown.counter if part.id == ComboPart.RESONATOR else int(_state.get("row_parts", 0))

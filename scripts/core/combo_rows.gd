@@ -24,9 +24,9 @@ static func is_row(row: int) -> bool:
 static func slots_of(row: int) -> int:
 	return SLOTS_PER_ROW if is_row(row) else 0
 
-## So oft zahlen die Module dieser Reihe: ×1 unten bis ×4 oben.
-static func factor_of(row: int) -> int:
-	return ComboPart.ROW_FACTORS[ROWS - 1 - row] if is_row(row) else 1
+## Reihen über der untersten, 0 bis 3; so oft kommt der Zuschlag eines Moduls dazu. Ohne Reihe 0.
+static func tier_of(row: int) -> int:
+	return ROWS - 1 - row if is_row(row) else 0
 
 ## "Reihe 4" für die oberste.
 static func title_of(row: int) -> String:

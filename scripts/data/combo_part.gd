@@ -85,7 +85,7 @@ const MONEY_TINT := Color(0.24, 1.0, 0.43)
 const ENERGY_TINT := Color(0.65, 0.43, 1.0)
 const RETRIGGER_TINT := Color("#50fa7b")
 const BOARD_TINT := Color(0.62, 0.66, 0.74)
-## Kopplung und Reihenklemme bringen mehr als eine Art: ein blasses Silber-Cyan.
+## Die Kopplung bringt mehr als eine Art: ein blasses Silber-Cyan.
 const COUPLING_TINT := Color(0.78, 0.94, 1.0)
 const TINTS := {
 	SERIES_RESISTOR: POINTS_TINT,
@@ -93,77 +93,69 @@ const TINTS := {
 	AMPLIFIER_TUBE: CRIT_TINT, HIGH_VOLTAGE_TUBE: CRIT_TINT, RESONATOR: CRIT_TINT, AFTERBURNER: CRIT_TINT,
 	COIN_VALIDATOR: MONEY_TINT, POWER_PICKUP: ENERGY_TINT,
 	RELAY: RETRIGGER_TINT, OUTPUT_STAGE: RETRIGGER_TINT, SHUNT: RETRIGGER_TINT, PARALLEL_CIRCUIT: RETRIGGER_TINT,
-	COUPLING: COUPLING_TINT, SERIES_TERMINAL: COUPLING_TINT,
-}
-
-## Artikel im Dativ ("Wohin mit dem Relais?").
-const DATIVES := {
-	RELAY: "dem", OUTPUT_STAGE: "der", SOLDER_JOINT: "dem", SERIES_RESISTOR: "dem",
-	AMPLIFIER_TUBE: "der", COUNTER: "dem",
-	COIN_VALIDATOR: "dem", HIGH_VOLTAGE_TUBE: "der", COUPLING: "der",
-	SERIES_TERMINAL: "der", STARTER: "dem",
-	POWER_PICKUP: "dem", SHUNT: "dem",
-	PARALLEL_CIRCUIT: "der", RESONATOR: "dem",
-	AFTERBURNER: "dem",
+	COUPLING: COUPLING_TINT, SERIES_TERMINAL: MULT_TINT,
 }
 
 ## STUFEN: zwei gleiche Module derselben Stufe verschmelzen zur nächsten.
 const MAX_LEVEL := 5
 const NUMERALS: Array[String] = ["", "I", "II", "III", "IV", "V"]
-## So oft zahlt ein Modul, von der untersten Reihe („Reihe 1“) zur obersten.
-const ROW_FACTORS: Array[int] = [1, 2, 3, 4]
-
 # --- Die Werte in Reihe 1, je Stufe I bis V (Schwarzmarkt: nur einer) [U] ---
 const SERIES_RESISTOR_POINTS := [4, 6, 10, 16, 25]
 const SOLDER_JOINT_MULT := [1.0, 1.5, 2.5, 4.0, 6.0]
 ## Je Kombinationswürfel, nicht je Auslösung.
 const STARTER_MULT := [2, 3, 5, 8, 12]
-const SERIES_TERMINAL_POINTS := [5, 8, 12, 20, 30]
 const SERIES_TERMINAL_MULT := [2, 3, 5, 8, 12]
 const COUNTER_GROWTH := [1, 2, 3, 4, 6]
 const COIN_VALIDATOR_MONEY := [2, 3, 5, 8, 12]
 const POWER_PICKUP_ENERGY := [1, 2, 3, 4, 5]
 const RELAY_RETRIGGERS := [1, 2, 3, 4, 5]
 const OUTPUT_STAGE_RETRIGGERS := [1, 2, 3, 4, 5]
-## Für Würfel außerhalb der Kombination.
-const SHUNT_RETRIGGERS := [0, 1, 2, 3, 4]
+## So oft lösen Würfel außerhalb der Kombination aus; ohne ihn gar nicht.
+const SHUNT_TRIGGERS := [1, 2, 3, 4, 5]
 const AMPLIFIER_TUBE_CRIT := 1.5
 const HIGH_VOLTAGE_TUBE_CRIT := 3.0
 const AFTERBURNER_CRIT := 2.0
 const PARALLEL_RETRIGGERS := 1
 const RESONATOR_GROWTH := 0.1
 
-## Welche Tabellen ein Modul zahlt; ohne Eintrag (Kopplung) ist ihm die Reihe gleich.
+## Die EINE Zahl jedes Moduls je Stufe; ohne Eintrag (Kopplung) ist ihm Stufe und Reihe gleich.
 const VALUES := {
-	SERIES_RESISTOR: [SERIES_RESISTOR_POINTS], SOLDER_JOINT: [SOLDER_JOINT_MULT], STARTER: [STARTER_MULT],
-	SERIES_TERMINAL: [SERIES_TERMINAL_POINTS, SERIES_TERMINAL_MULT], COUNTER: [COUNTER_GROWTH],
-	COIN_VALIDATOR: [COIN_VALIDATOR_MONEY], POWER_PICKUP: [POWER_PICKUP_ENERGY],
-	RELAY: [RELAY_RETRIGGERS], OUTPUT_STAGE: [OUTPUT_STAGE_RETRIGGERS], SHUNT: [SHUNT_RETRIGGERS],
-	AMPLIFIER_TUBE: [[AMPLIFIER_TUBE_CRIT]], HIGH_VOLTAGE_TUBE: [[HIGH_VOLTAGE_TUBE_CRIT]],
-	AFTERBURNER: [[AFTERBURNER_CRIT]], PARALLEL_CIRCUIT: [[PARALLEL_RETRIGGERS]], RESONATOR: [[RESONATOR_GROWTH]],
+	SERIES_RESISTOR: SERIES_RESISTOR_POINTS, SOLDER_JOINT: SOLDER_JOINT_MULT, STARTER: STARTER_MULT,
+	SERIES_TERMINAL: SERIES_TERMINAL_MULT, COUNTER: COUNTER_GROWTH, COIN_VALIDATOR: COIN_VALIDATOR_MONEY,
+	POWER_PICKUP: POWER_PICKUP_ENERGY, RELAY: RELAY_RETRIGGERS, OUTPUT_STAGE: OUTPUT_STAGE_RETRIGGERS,
+	SHUNT: SHUNT_TRIGGERS, AMPLIFIER_TUBE: [AMPLIFIER_TUBE_CRIT], HIGH_VOLTAGE_TUBE: [HIGH_VOLTAGE_TUBE_CRIT],
+	AFTERBURNER: [AFTERBURNER_CRIT], PARALLEL_CIRCUIT: [PARALLEL_RETRIGGERS], RESONATOR: [RESONATOR_GROWTH],
 }
-## Bei ihnen vervielfacht die Reihe nur den Zuschlag: ×1,5 ist „+50 %“.
-const CRIT_PARTS: Array[String] = [AMPLIFIER_TUBE, HIGH_VOLTAGE_TUBE, AFTERBURNER]
-## Der Text je Modul, die Werte setzt text_at ein.
+## Fester Zuschlag je Reihe über der untersten; bei Stufen-Modulen so viel, wie Stufe II über Stufe I liegt. [U]
+const ROW_BONUS := {
+	SERIES_RESISTOR: 2, SOLDER_JOINT: 0.5, STARTER: 1, SERIES_TERMINAL: 1, COUNTER: 1, COIN_VALIDATOR: 1,
+	POWER_PICKUP: 1, RELAY: 1, OUTPUT_STAGE: 1, SHUNT: 1, AMPLIFIER_TUBE: 0.5, HIGH_VOLTAGE_TUBE: 1,
+	AFTERBURNER: 1, PARALLEL_CIRCUIT: 1, RESONATOR: 0.1,
+}
+## Reihen über der untersten.
+const TOP_TIER := 3
+## Womit die Sammler beginnen.
+const COUNTER_START := 1
+const RESONATOR_START_TENTHS := 11
+## Jede Auskunft hat dieselbe Form: [Auslöser, Wirkung, Notiz].
 const TEXTS := {
-	SERIES_RESISTOR: "Jeder Kombinationswürfel: +%s Punkte je Auslösung.",
-	SOLDER_JOINT: "Jeder Kombinationswürfel: +%s Mult je Auslösung.",
-	COIN_VALIDATOR: "+$%s je Wertung dieser Reihe.",
-	STARTER: "Erste Hand der Etappe und beim Boss die erste an der Mitte: +%s Mult je Kombinationswürfel.",
-	RELAY: "Der erste Würfel der Kombination löst %s× zusätzlich aus.",
-	OUTPUT_STAGE: "Der letzte Würfel der Kombination löst %s× zusätzlich aus.",
-	SERIES_TERMINAL: "+%s Punkte und +%s Mult je Modul dieser Reihe.",
-	POWER_PICKUP: "+%s ⚡ je Wertung dieser Reihe.",
-	COUNTER: "+1 Mult, wächst dauerhaft um +%s bei jeder Wertung dieser Reihe.",
-	SHUNT: "Auch Würfel außerhalb der Kombination werden gewertet und lösen %s× zusätzlich aus.",
-	AMPLIFIER_TUBE: "×%s Mult.",
-	HIGH_VOLTAGE_TUBE: "×%s Mult.",
-	COUPLING: "Jedes andere Modul dieser Reihe zählt einmal mehr. Je Reihe wirkt höchstens eine.",
-	PARALLEL_CIRCUIT: "Kostet 1 ⚡: jeder Kombinationswürfel löst %s× zusätzlich aus. Ohne Energie wirkungslos.",
-	RESONATOR: "×1,1 Mult, wächst dauerhaft um ×%s bei jeder Wertung dieser Reihe.",
-	AFTERBURNER: "×%s Mult in der ersten Hand dieser Reihe nach einem Fumble.",
+	SERIES_RESISTOR: ["Kombinationswürfel", "+%s Punkte", ""],
+	SOLDER_JOINT: ["Kombinationswürfel", "+%s Mult", ""],
+	STARTER: ["Kombinationswürfel", "+%s Mult", "nur in der ersten Hand"],
+	SERIES_TERMINAL: ["Je Modul der Reihe", "+%s Mult", ""],
+	COUNTER: ["Jede Wertung, dauerhaft", "+%s Mult", ""],
+	COIN_VALIDATOR: ["Jede Wertung", "+$%s", ""],
+	POWER_PICKUP: ["Jede Wertung", "+%s Energie", ""],
+	RELAY: ["Erster Würfel", "+%s Auslösung", ""],
+	OUTPUT_STAGE: ["Letzter Würfel", "+%s Auslösung", ""],
+	SHUNT: ["Übrige Würfel", "%s Auslösung", ""],
+	AMPLIFIER_TUBE: ["Jede Wertung", "Krit ×%s", ""],
+	HIGH_VOLTAGE_TUBE: ["Jede Wertung", "Krit ×%s", ""],
+	AFTERBURNER: ["Nach einem Fumble", "Krit ×%s", ""],
+	RESONATOR: ["Jede Wertung, dauerhaft", "Krit +%s", ""],
+	PARALLEL_CIRCUIT: ["Kombinationswürfel", "+%s Auslösung", "kostet 1 Energie"],
+	COUPLING: ["Andere Module der Reihe", "zählen doppelt", "in jeder Reihe gleich"],
 }
-const SHUNT_PLAIN := "Auch Würfel außerhalb der Kombination werden gewertet."
 
 @export var id: String = ""
 ## Name ohne Stufe; gezeigt wird display_name.
@@ -178,6 +170,8 @@ const SHUNT_PLAIN := "Auch Würfel außerhalb der Kombination werden gewertet."
 ## Zählwerk: dauerhafter Zuwachs, reist beim Umstecken mit. Nachbrenner: 1 = scharf
 ## (ein Fumble ist gefallen).
 @export var counter: int = 0
+## Laufzustand, nie gespeichert: Reihen über der untersten, für die es gerade zählt; schreibt allein merged_chip.
+var tier := 0
 ## Laufzustand, nie gespeichert: wartet als Wahl aus einem Modul-Paket auf den Einbau.
 var from_pack := false
 ## Laufzustand, nie gespeichert: aus dem Topf, liegt in der Grube; wird immer behalten, nie verworfen.
@@ -189,10 +183,10 @@ var from_secret_full := false
 var display_name: String:
 	get:
 		return base_name if level < 2 else "%s %s" % [base_name, NUMERALS[mini(level, MAX_LEVEL)]]
-## Ungesteckt: der Wert in Reihe 1, darunter der aller Reihen. Gesteckt sagt text_at den der eigenen.
+## Als Text: die Wirkung in Reihe 1, darunter, wie sie wächst.
 var description: String:
 	get:
-		return text_at(level) + rows_line()
+		return "\n".join([text_at(level), scale_text()]).strip_edges()
 
 static func _make(part_id: String, title: String, part_phase: String,
 		base_price: int, is_secret: bool = false) -> ComboPart:
@@ -210,39 +204,51 @@ func instantiate() -> ComboPart:
 	return duplicate() as ComboPart
 
 func has_levels() -> bool:
-	return VALUES.has(id) and (VALUES[id][0] as Array).size() == MAX_LEVEL
+	return (VALUES.get(id, []) as Array).size() == MAX_LEVEL
 
-## Der Text mit den Werten einer Stufe und einer Reihe.
-func text_at(at_level: int, factor := 1) -> String:
+## DER Wert: Stufe plus Zuschlag, at_tier Reihen über der untersten.
+func value_at(at_level: int, at_tier := 0) -> float:
+	var table: Array = VALUES.get(id, [])
+	return 0.0 if table.is_empty() else float(table[clampi(at_level, 1, table.size()) - 1]) + bonus_at(at_tier)
+
+func bonus_at(at_tier: int) -> float:
+	return float(ROW_BONUS.get(id, 0)) * clampi(at_tier, 0, TOP_TIER)
+
+func trigger() -> String:
+	return TEXTS[id][0]
+
+## "+8 Punkte", "+2 Auslösungen".
+func effect_at(at_level: int, at_tier := 0) -> String:
 	if not VALUES.has(id):
-		return TEXTS.get(id, "")
-	if id == SHUNT and at_level <= 1:
-		return SHUNT_PLAIN
-	return String(TEXTS[id]) % VALUES[id].map(func(table: Array) -> String: return number(in_row(table, at_level, factor)))
+		return TEXTS[id][1]
+	var value := value_at(at_level, at_tier)
+	return String(TEXTS[id][1]) % number(value) + ("en" if String(TEXTS[id][1]).ends_with("Auslösung") and value > 1.0 else "")
 
-## Ein Wert dieses Moduls auf einer Stufe, in einer Reihe mit diesem Faktor.
-func in_row(table: Array, at_level: int, factor: int) -> float:
-	var value := float(table[clampi(at_level, 1, table.size()) - 1])
-	return 1.0 + (value - 1.0) * factor if CRIT_PARTS.has(id) else value * factor
+## Höchstens eine Notiz; Sammler nennen ihren Stand.
+func note() -> String:
+	return "jetzt " + stand() if stand() != "" else String(TEXTS[id][2])
 
-## "\nReihe 1 bis 4: 4 / 8 / 12 / 16." ("" = die Reihe ändert nichts).
-func rows_line() -> String:
-	if not VALUES.has(id) or id == SHUNT and level <= 1:
-		return ""
-	return "\nReihe 1 bis 4: %s." % _listed(ROW_FACTORS.map(func(factor: int) -> Array: return [level, factor]))
+## Was ein Sammler gerade zahlt ("" = kein Sammler).
+func stand() -> String:
+	match id:
+		COUNTER:
+			return "+%d Mult" % (COUNTER_START + maxi(0, counter))
+		RESONATOR:
+			return "Krit ×" + number((RESONATOR_START_TENTHS + maxi(0, counter)) * 0.1)
+	return ""
 
-## "\nStufe I bis V: 4 / 6 / 10 / 16 / 25." ("" = ohne Stufen).
-func levels_line() -> String:
-	if not has_levels():
-		return ""
-	return "\nStufe I bis V: %s%s." % [_listed(range(1, MAX_LEVEL + 1).map(func(at: int) -> Array: return [at, 1])),
-		" zusätzliche Auslösungen" if id == SHUNT else ""]
+## Dieselbe Auskunft als ein Satz.
+func text_at(at_level: int, at_tier := 0) -> String:
+	return "%s: %s%s." % [trigger(), effect_at(at_level, at_tier), " (%s)" % note() if note() != "" else ""]
 
-func _listed(spots: Array) -> String:
-	var lists: Array[String] = []
-	for table: Array in VALUES[id]:
-		lists.append(" / ".join(spots.map(func(spot: Array) -> String: return number(in_row(table, spot[0], spot[1])))))
-	return "%s Punkte, %s Mult" % lists if id == SERIES_TERMINAL else lists[0]
+## "Stufe I bis V: 4 / 6 / 10 / 16 / 25.\nJe Reihe höher: +2." ("" = nichts ändert es).
+func scale_text() -> String:
+	var lines: Array[String] = []
+	if has_levels():
+		lines.append("Stufe I bis V: %s." % " / ".join(VALUES[id].map(number)))
+	if ROW_BONUS.has(id):
+		lines.append("Je Reihe höher: +%s." % number(ROW_BONUS[id]))
+	return "\n".join(lines)
 
 ## "2,5", "10".
 static func number(value: float) -> String:
@@ -252,7 +258,7 @@ static func number(value: float) -> String:
 func can_rise() -> bool:
 	return has_levels() and level < MAX_LEVEL
 
-## ZWILLING: ein anderes Exemplar gleicher id und gleicher Stufe unter III.
+## ZWILLING: ein anderes Exemplar gleicher id und gleicher Stufe unter V.
 func merges_with(other: ComboPart) -> bool:
 	return other != null and other != self and other.id == id and other.level == level and can_rise()
 
@@ -274,10 +280,6 @@ func rarity_name() -> String:
 
 func tint() -> Color:
 	return TINTS.get(id, BOARD_TINT)
-
-## "dem Relais", "der Endstufe II".
-func with_dative() -> String:
-	return "%s %s" % [DATIVES.get(id, "dem"), display_name]
 
 # --- Katalog ---
 

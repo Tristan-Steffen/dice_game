@@ -40,9 +40,10 @@ func test_the_header_names_act_boss_and_endless() -> void:
 func test_the_opening_shop_shows_the_first_boss() -> void:
 	var run := GameRun.new_run()
 	var state := run.stage_state()
-	assert_eq(StageText.figures(state)[0], [StageText.points(state["points_needed"]), "Punkte fehlen", StageText.TONE_CALM])
-	assert_eq(StageText.figures(state)[1][0], StageText.points(state["needed_per_hand"]))
-	assert_eq(StageText.figures(state)[2][0], "–", "noch kein Schnitt")
+	var card := StageText.log_card(state)
+	assert_eq(card["need_text"], "%s nötig je Hand" % StageText.points(state["needed_per_hand"]))
+	assert_eq([card["hands"], card["left"], card["average"]], [[], 0, ""], "noch keine Hand")
+	assert_eq([StageText.stake_card(state, [])["side"], StageText.stake_card(state, [])["blocks"].size()], ["5 frei", GameRun.BLOCK_COUNT])
 	var boss := StageText.boss_card(state)
 	assert_eq([boss["goal"], boss["tone"]], ["0/10", StageText.TONE_CALM])
 	assert_ne(boss["rule"], "")
@@ -68,7 +69,7 @@ func test_a_brought_level_is_told() -> void:
 	Drive.fill_center(run, 10)
 	run.hand_open = false
 	assert_eq(StageText.boss_card(run.stage_state())["goal"], "10/10")
-	assert_eq(StageText.figures(run.stage_state())[0], ["0", "Punkte fehlen", StageText.TONE_GOOD])
+	assert_eq(StageText.log_card(run.stage_state())["need_text"], "Level erreicht")
 	assert_eq(StageText.progress(run.stage_state())["now"], 1.0)
 
 func test_the_boss_names_level_points_and_hands() -> void:
@@ -217,7 +218,7 @@ func test_huge_numbers_stay_readable() -> void:
 		var preview := _preview(run, i, 1.0e300)
 		for text: String in [StageText.bar_foot(state, i, preview)[0], StageText.hand_lines(state, preview, i)["line"]]:
 			assert_string_contains(text, "1e300")
-		assert_false(str(StageText.figures(state, preview)).contains("-"))
+		assert_eq(StageText.log_card(state, preview)["ghost"], 1.0e300 if StageText.hand_points(preview) > 0.0 else 0.0)
 	assert_eq(StageText.pit_number(1.0e300), "1e300 PUNKTE")
 
 ## Der Alarm des Schnitts gehört dem laufenden Boss; davor wächst der Spieler noch.
@@ -226,19 +227,50 @@ func test_the_average_warns_only_at_the_boss() -> void:
 		var run := _boss() if boss else _run()
 		run.stage_points = 10.0
 		run.hands_taken = 1
-		var numbers := StageText.figures(run.stage_state())
-		assert_eq(numbers[2].slice(0, 2), ["10", "dein Schnitt je Hand"])
-		assert_eq(numbers[2][2], StageText.TONE_DANGER if boss else StageText.TONE_CALM)
+		var card := StageText.log_card(run.stage_state())
+		assert_eq(card["average"], "Schnitt 10")
+		assert_eq(card["tone"], StageText.TONE_DANGER if boss else StageText.TONE_CALM)
 
-func test_the_path_shows_this_act_and_the_later_ones() -> void:
+func test_the_path_shows_this_act_and_the_whole_run() -> void:
 	var path := StageText.path({"number": 4, "phase": "running"})
 	assert_eq(path["now"].map(func(stop: Dictionary) -> String: return stop["state"]), ["now", "ahead", "ahead"])
 	assert_eq(path["now"][2]["target"], 20)
-	assert_eq(path["later"].size(), 1)
-	assert_eq(path["later"][0][2]["target"], 30)
-	assert_eq(StageText.path({"number": 1, "phase": "shop"})["later"].size(), 2)
-	assert_eq(StageText.path({"number": 9, "phase": "running"})["later"], [])
-	assert_eq(StageText.path({"number": 11, "phase": "running"})["now"][0]["number"], 10, "endlos geht es weiter")
+	assert_eq(path["run"].size(), GameRun.STAGE_COUNT)
+	assert_eq(path["run"].filter(func(stop: Dictionary) -> bool: return stop["boss"]).map(func(stop: Dictionary) -> int: return stop["target"]), [10, 20, 30])
+	assert_eq([path["run"][2]["state"], path["run"][3]["state"]], ["done", "now"])
+	assert_eq(StageText.path({"number": 9, "phase": "running"})["run"][0]["number"], 1)
+	assert_eq(StageText.path({"number": 11, "phase": "running"})["run"][0]["number"], 10, "endlos geht es weiter")
+
+## Die Handleiste: jede verbrauchte Hand, auch die verfumbelte; nach dem Sieg bleibt sie stehen, neu beginnt sie leer.
+func test_the_log_keeps_every_hand_of_the_stage() -> void:
+	var run := _run()
+	run.book_hand(120.0, DiceScoring.TWO_KIND, Stage.AMOUNT)
+	run.choose_block(1)
+	run.book_fumble(false)
+	var state := run.stage_state()
+	assert_eq(StageText.log_card(state)["hands"], [{"points": 120.0, "fumble": false}, {"points": 0.0, "fumble": true}])
+	assert_eq(StageText.log_card(state)["left"], 8)
+	assert_eq(state["average_hand"], 120.0, "ein Fumble drückt den Schnitt nicht")
+	run.choose_block(2)
+	var card := StageText.log_card(state, _preview(run, 0, 50.0))
+	assert_eq([card["ghost"], card["left"]], [50.0, 7])
+	run.hand_open = false
+	Drive.win(run)
+	assert_gte(run.stage_state()["hand_log"].size(), 2)
+	assert_eq(StageText.log_card(run.stage_state())["left"], 0)
+	Drive.begin(run, 600)
+	assert_eq(run.stage_state()["hand_log"], [])
+
+func test_the_stake_shows_loot_and_the_price_of_a_fumble() -> void:
+	var state := _run().stage_state()
+	assert_eq([StageText.stake_card(state, [])["title"], StageText.stake_card(state, [])["side"]], ["Beute", ""])
+	var loot: Array = []
+	for i in 12:
+		loot.append(PotPrize.money_piece(Pack.RARITY_RARE))
+	var card := StageText.stake_card(state, loot, "−2 Stücke Beute")
+	assert_eq(card["side"], "Fumble: −2 Stücke Beute")
+	assert_eq([card["pieces"].size(), card["more"]], [StageText.STAKE_PIECES - 1, 5])
+	assert_eq(StageText.stake_card(state, loot.slice(0, 8))["more"], 0)
 
 func test_the_level_bar_shows_the_hand() -> void:
 	var run := _run()
@@ -254,7 +286,7 @@ func test_dead_words_stay_dead() -> void:
 	var run := _boss()
 	var said := ""
 	for state: Dictionary in [GameRun.new_run().stage_state(), _run().stage_state(), run.stage_state()]:
-		said += str(StageText.peek_boss(state)) + str(StageText.boss_card(state)) + str(StageText.figures(state))
+		said += str(StageText.peek_boss(state)) + str(StageText.boss_card(state)) + str(StageText.log_card(state)) + str(StageText.stake_card(state, []))
 		for i in Stage.BAR_COUNT:
 			said += str(StageText.bar_foot(state, i)) + StageText.bar_title(state, i) + str(StageText.peek(state, i, 0))
 	for word in ["Ziel", "ZIEL", "Durchgang", "Doppel", "neue Regel", "GESICHERT"]:

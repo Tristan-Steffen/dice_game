@@ -188,7 +188,7 @@ const SUMMARIES := {
 	SCHWARZMARKT: "Unter der Theke: seltene Ware gegen ⚡.",
 	LADEN: "Die Theke am Tisch: oben das Regal gegen Geld, darunter der Schwarzmarkt gegen ⚡; offen zwischen den Etappen.",
 	STECKPLATZ: "Platz für ein Modul in einer Reihe von Kombinationen.",
-	REIHE: "Drei Kombinationen, die sich ihre Module teilen; je höher die Reihe, desto stärker wirken sie (×1 bis ×4).",
+	REIHE: "Drei Kombinationen, die sich ihre Module teilen; je höher die Reihe, desto größer ihr Zuschlag.",
 	VERSCHMELZEN: "Zwei gleiche Module derselben Stufe werden zu einem der nächsten, höchstens Stufe V.",
 	KARTE: "Ein Riegel mit Form und Ladungen, den die Prägebank auf die Würfel eines Blocks prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
@@ -467,7 +467,7 @@ static func _build_concepts() -> void:
 		"Zwischen zwei Händen heißt die Taste NEHMEN BEENDEN: in freien Etappen jederzeit, beim Boss, sobald sein Level erreicht ist. Du nimmst die Beute, und jede ungespielte Hand gibt 1 ⚡; was nicht in den Speicher paßt, verfällt. Mit der letzten Hand endet die Etappe von selbst.",
 		CAT_BEGRIFFE)
 	_add(NEBENWETTE, "Nebenwette",
-		"Eine Wette auf eine Bedingung der Etappe, ihre Werte wachsen mit den Balken. Der Einsatz ist ein Stück deiner Beute; je Besseres dort liegt, desto Besseres bieten die Wetten. Der Gewinn fällt als Beute in die Grube und liegt bis zum Ende der Etappe im Fumble-Risiko.",
+		"Eine Wette auf eine Bedingung der Etappe, ihre Werte wachsen mit den Balken. Der Einsatz ist ein Stück deiner Beute; je Besseres dort liegt, desto Besseres bieten die Wetten. Der Gewinn fällt als Beute in die Grube; bis zum Ende der Etappe kann ein Fumble ihn nehmen.",
 		CAT_BEGRIFFE)
 	_add(LAGER, "Stempellager",
 		"Das Lager der Werkstatt: eine Speicherbank mit %d Plätzen, jeder Stempel steckt dort als Riegel, nach Sorten sortiert. Ein Tipp steckt ihn in den nächsten freien Leser der Prägebank." % GameRun.STORE_CAPACITY,
@@ -491,7 +491,7 @@ static func _build_concepts() -> void:
 		"Platz für ein Modul: Punkte, Mult, zusätzliche Auslösungen und mehr. Jede der vier Reihen hat fünf Steckplätze. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Ein freier Platz nimmt immer; belegte nehmen nur im Laden und vor dem ersten Wurf der Etappe, dann tauscht, ersetzt oder verschmilzt das neue Modul. Umgesteckt wird in derselben Zeit.",
 		CAT_BEGRIFFE)
 	_add(REIHE, "Kombinations-Reihe",
-		"Die zwölf Kombinationen stehen in vier Reihen zu dreien, die seltensten oben. Jede Reihe hat fünf Steckplätze. Jedes Modul einer Reihe wirkt bei jeder ihrer drei Kombinationen, und je höher sie liegt, desto stärker: unten ×1, dann ×2, ×3 und oben ×4. Ein ×Mult-Modul vervielfacht dabei nur seinen Zuschlag (×1,5 wird oben ×3); die Kopplung wirkt überall gleich. Sperrt eine Regel eine Kombination, wirken die Module bei den anderen beiden weiter.",
+		"Die zwölf Kombinationen stehen in vier Reihen zu dreien, die seltensten oben. Jede Reihe hat fünf Steckplätze. Jedes Modul einer Reihe wirkt bei jeder ihrer drei Kombinationen, und jede Reihe über der untersten legt einen festen Zuschlag drauf, der auf der Karte des Moduls steht: ein Vorwiderstand zahlt je Reihe 2 Punkte mehr. Die Stufe ändert ihn nicht; die Kopplung wirkt überall gleich. Sperrt eine Regel eine Kombination, wirken die Module bei den anderen beiden weiter.",
 		CAT_BEGRIFFE)
 	_add(VERSCHMELZEN, "Verschmelzen",
 		"Zwei gleiche Module derselben Stufe werden zu einem der nächsten: leg eines auf seinen Zwilling, er leuchtet grün. Das Ergebnis liegt am Ziel, auch zwischen Reihen. So viele Paare seiner Pins leuchten, wie es Stufen hat, höchstens fünf; Stufe V braucht sechzehn Module. Zwei einzelne zahlen zusammen meist mehr als das verschmolzene, belegen aber zwei Plätze. Zählwerke addieren ihre Stände. Gekauft wird nur Stufe I, der letzte Abschnitt der Mitte zahlt Stufe II; Module des Schwarzmarkts haben keine Stufen. Verschmolzen wird im Laden und vor dem ersten Wurf der Etappe.",
@@ -597,9 +597,20 @@ static func expansion_body(expansion_id: String) -> String:
 	return "%s\nPatches: %s.\nFirmware: %s." % [Expansion.RULES.get(expansion_id, ""),
 		", ".join(patches), ", ".join(firmware)]
 
-## Wirkung eines Moduls, seine Werte je Reihe und je Stufe.
+## Das Kleingedruckte, das die Karte des Moduls verschweigt.
+const PART_FINE := {
+	ComboPart.STARTER: "Zählt je Würfel, nicht je Auslösung. Beim Boss gilt die erste Hand an der Mitte.",
+	ComboPart.AFTERBURNER: "Zündet einmal, in der nächsten Hand dieser Reihe.",
+	ComboPart.COUPLING: "Je Reihe wirkt höchstens eine.",
+	ComboPart.PARALLEL_CIRCUIT: "Ohne Energie wirkungslos.",
+	ComboPart.SHUNT: "Würfel außerhalb der Kombination zählen sonst nicht.",
+	ComboPart.SERIES_RESISTOR: "Zahlt bei jeder Auslösung.",
+	ComboPart.SOLDER_JOINT: "Zahlt bei jeder Auslösung.",
+}
+
+## Wirkung eines Moduls, wie sie wächst, und sein Kleingedrucktes.
 static func part_body(part: ComboPart) -> String:
-	return part.description + part.levels_line()
+	return "\n".join([part.description, String(PART_FINE.get(part.id, ""))]).strip_edges()
 
 static func part_meta(part: ComboPart) -> String:
 	return "%s · %s%s" % [part.rarity_name(), PART_PHASE_NAMES.get(part.phase, part.phase),

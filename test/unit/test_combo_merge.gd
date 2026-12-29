@@ -29,38 +29,24 @@ func test_shop_modules_have_five_levels_secret_ones_none() -> void:
 		assert_eq(part.level, 1)
 		assert_ne(part.description, "")
 		if part.has_levels():
-			for table: Array in ComboPart.VALUES[part.id]:
-				assert_eq(table.size(), ComboPart.MAX_LEVEL, part.id)
+			assert_eq((ComboPart.VALUES[part.id] as Array).size(), ComboPart.MAX_LEVEL, part.id)
 
 func test_the_name_carries_the_level_from_two_on() -> void:
 	assert_eq(ComboPart.solder_joint().display_name, "Lötpunkt")
 	assert_eq(_at(ComboPart.solder_joint(), 2).display_name, "Lötpunkt II")
 	assert_eq(_at(ComboPart.solder_joint(), 3).display_name, "Lötpunkt III")
 	assert_eq(_at(ComboPart.solder_joint(), 5).display_name, "Lötpunkt V")
-	assert_eq(_at(ComboPart.output_stage(), 2).with_dative(), "der Endstufe II")
 
 ## Die Texte nennen genau die Zahlen, mit denen gerechnet wird.
 func test_the_texts_name_the_numbers_of_the_effects() -> void:
-	var tables := {
-		ComboPart.SERIES_RESISTOR: [ComboPart.SERIES_RESISTOR_POINTS, "+%s Punkte"],
-		ComboPart.SOLDER_JOINT: [ComboPart.SOLDER_JOINT_MULT, "+%s Mult"],
-		ComboPart.COIN_VALIDATOR: [ComboPart.COIN_VALIDATOR_MONEY, "+$%s "],
-		ComboPart.STARTER: [ComboPart.STARTER_MULT, "+%s Mult je Kombinationswürfel"],
-		ComboPart.RELAY: [ComboPart.RELAY_RETRIGGERS, " %s× zusätzlich"],
-		ComboPart.OUTPUT_STAGE: [ComboPart.OUTPUT_STAGE_RETRIGGERS, " %s× zusätzlich"],
-		ComboPart.SERIES_TERMINAL: [ComboPart.SERIES_TERMINAL_POINTS, "+%s Punkte"],
-		ComboPart.POWER_PICKUP: [ComboPart.POWER_PICKUP_ENERGY, "+%s ⚡"],
-		ComboPart.COUNTER: [ComboPart.COUNTER_GROWTH, "um +%s bei"],
-	}
-	for id: String in tables:
+	for part in ComboPart.all():
+		if not part.has_levels():
+			continue
+		var table: Array = ComboPart.VALUES[part.id]
 		for level in [1, 2, 3, 4, 5]:
-			var needle: String = tables[id][1] % ScoreBreakdown.format_add(float(tables[id][0][level - 1]))
-			assert_string_contains(_at(ComboPart.make(id), level).description, needle)
-	for level in [1, 2, 3, 4, 5]:
-		assert_string_contains(_at(ComboPart.series_terminal(), level).description,
-			"+%d Mult" % ComboPart.SERIES_TERMINAL_MULT[level - 1])
-		var shunt := _at(ComboPart.shunt(), level).description
-		assert_eq(shunt.contains("%d× zusätzlich" % ComboPart.SHUNT_RETRIGGERS[level - 1]), level > 1)
+			var effect := part.effect_at(level)
+			assert_string_contains(effect, ScoreBreakdown.format_add(float(table[level - 1])))
+			assert_string_contains(_at(ComboPart.make(part.id), level).description, effect)
 
 func test_format_add_writes_a_german_comma() -> void:
 	assert_eq(ScoreBreakdown.format_add(2.5), "2,5")

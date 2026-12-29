@@ -275,7 +275,7 @@ func test_no_text_speaks_of_rounds() -> void:
 	for part in ComboPart.all():
 		for level in range(1, ComboPart.MAX_LEVEL + 1):
 			texts.append(part.text_at(level))
-		texts.append(part.description + part.levels_line())
+		texts.append(part.description)
 	for rule in BarRule.all():
 		texts.append(rule.text())
 	for id: String in Lexikon.entries():

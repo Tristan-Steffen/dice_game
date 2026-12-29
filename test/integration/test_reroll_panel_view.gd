@@ -18,69 +18,18 @@ func test_digit_counts_zaehlen_nach_end_ziffer() -> void:
 	assert_eq(counts[0], 1)
 	assert_eq(counts[7], 0)
 
-func test_das_risiko_spricht_in_stufen() -> void:
-	var panel := _panel({"dice": [], "risk": 0.45})
-	assert_eq(panel.risk_text(), RerollOdds.risk_word(0.45))
-	assert_eq(panel.lit_steps(), RerollOdds.risk_step(0.45) + 1)
-	panel.set_state({"dice": [], "risk": -1.0})
-	assert_eq(panel.risk_text(), "", "ohne Rechnung kein Wort")
-	assert_eq(panel.lit_steps(), 0)
-	panel.set_state({"dice": [], "risk": 0.0})
-	assert_eq(panel.lit_steps(), 0, "sicher leuchtet nichts")
-
-func test_eine_notiz_ersetzt_das_risiko() -> void:
-	var panel := _panel({"dice": [], "risk": 0.8, "note": "Anker schützt"})
-	assert_eq(panel.risk_text(), "Anker schützt")
-	assert_eq(panel.lit_steps(), 0)
-
-func test_nie_eine_prozentzahl() -> void:
-	for risk in [0.05, 0.2, 0.35, 0.45, 0.8]:
-		var panel := _panel({"dice": [], "risk": risk})
-		assert_false(panel.risk_text().contains("%"), "die Leiste nennt keine Prozent")
-
-func test_fuenf_stufen_fuenf_farben() -> void:
-	assert_eq(RerollPanelView.STEP_COLORS.size(), 5)
-	for i in 5:
-		for j in range(i + 1, 5):
-			assert_ne(RerollPanelView.STEP_COLORS[i], RerollPanelView.STEP_COLORS[j])
-
-## Liegt ein Wurf, steht das Risiko auf dem Platz der späteren Akte; die Matrix kommt unter dem Zeiger dazu.
-func test_das_risiko_nimmt_den_platz_der_spaeteren_akte() -> void:
-	var hub := HubView.new()
-	hub.size = Vector2(1068, 1252)
-	add_child_autofree(hub)
-	hub.layout()
-	hub.set_stage_state(GameRun.new_run().stage_state())
-	await wait_frames(2)
-	assert_false(hub.reroll_risk.visible)
-	assert_false(hub.home.rolling)
-	hub.set_reroll({"dice": [{"label": "W1", "digits": [0, 1, 1, 1, 1, 1, 1, 0, 0, 0]}], "risk": 0.45})
-	assert_true(hub.reroll_risk.visible)
-	assert_true(hub.reroll_risk.risk_only)
-	assert_true(hub.home.rolling)
-	assert_false(hub.reroll_panel.visible)
-	hub.point_at(hub.reroll_risk.get_global_rect().get_center())
-	assert_true(hub.reroll_panel.visible)
-	var area := hub.home.get_global_rect()
-	for part: Control in [hub.reroll_panel, hub.reroll_risk]:
-		assert_true(area.grow(1.0).encloses(part.get_global_rect()), "%s liegt auf der Seite" % part.name)
-	assert_false(hub.reroll_panel.get_global_rect().intersects(hub.reroll_risk.get_global_rect()))
-	hub.set_reroll({})
-	assert_false(hub.reroll_panel.visible)
-	assert_false(hub.reroll_risk.visible)
-	assert_false(hub.home.rolling)
-
 ## Der Preis des nächsten Fumbles nennt nur, was wirklich liegt.
 func test_der_fumble_preis_nennt_nur_liegendes() -> void:
 	assert_eq(RerollPanelView.fumble_line({"items": 2}), "−2 Stücke Beute")
 	assert_eq(RerollPanelView.fumble_line({"items": 1}), "−1 Stück Beute")
 	assert_eq(RerollPanelView.fumble_line({"items": 0}), "")
+	assert_eq(RerollPanelView.fumble_line({"items": 2}, Charm.ANCHOR), "wird vergeben")
 	assert_eq(RerollPanelView.reroll_line("Paar", 40.0), "Neuwurf: höher als Paar oder mehr Punkte,\nsonst Fumble.")
 
 ## Mit jeder Kombination und dem höchsten Preis paßt die Regel zwischen die Tasten auf dem Rahmen.
 func test_die_neuwurf_regel_passt_auf_den_rahmen() -> void:
 	var room := Vector2(681.0, 63.75)
-	var font := _panel({"dice": [], "risk": 0.4}).get_theme_default_font()
+	var font := _panel({"dice": []}).get_theme_default_font()
 	for category: Dictionary in DiceScoring.CATEGORIES:
 		var text := RerollPanelView.reroll_line(category["label"], 10.0,
 			RerollPanelView.fumble_line({"items": 12}))

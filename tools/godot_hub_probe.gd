@@ -49,8 +49,11 @@ func _zoom(mode: int) -> void:
 	await _wait(0.1)
 
 func _both(name: String) -> void:
+	# Am Hub ruht der Zeiger auf der Handleiste, an der Grube unter ihr: beide erklären nichts.
+	game.set("probe_pointer", Vector2(640, 370))
 	await _zoom(CameraRig.Mode.HUB)
 	await _shot(name + "_hub")
+	game.set("probe_pointer", Vector2(640, 715))
 	await _zoom(CameraRig.Mode.PIT)
 	await _shot(name + "_grube")
 
@@ -113,7 +116,7 @@ func _play() -> void:
 	await _zoom(CameraRig.Mode.PIT)
 	await _throw()
 	await _both("3_wurf")
-	await _hover("risk", "3_risiko_gezeigt_hub")
+	await _hover("stake", "3_beute_gezeigt_hub")
 	await _zoom(CameraRig.Mode.PIT)
 	var dice: DiceController = game.get("dice")
 	for i in dice.count():
@@ -149,6 +152,9 @@ func _play() -> void:
 	await _zoom(CameraRig.Mode.HUB)
 	await _shot("6_wurf_mit_beute_hub")
 	# Der Boss, wie ihn die Heimseite zeigt.
+	run.hand_log.assign([320.0, 510.0, 0.0, 1380.0, 95.0].map(func(p: float) -> Dictionary: return {"points": p, "fumble": p <= 0.0}))
+	run.hands_taken = 4
+	run.stage_points = 2305.0
 	run.stage.boss = true
 	run.stage.number = Stage.STAGES_PER_ACT
 	run.stage_number = Stage.STAGES_PER_ACT

@@ -103,12 +103,12 @@ func test_the_frame_tells_the_black_market_apart() -> void:
 
 func test_the_lid_names_the_value_of_its_row() -> void:
 	var body := _body(ComboPart.SERIES_RESISTOR, 2)
-	for factor in [1, 2, 3, 4]:
-		body.show_factor(factor)
-		assert_eq(body.value_text(), "+%d" % (6 * factor))
+	for tier in [0, 1, 2, 3]:
+		body.show_tier(tier)
+		assert_eq(body.value_text(), "+%d" % (6 + 2 * tier))
 	body = _body(ComboPart.AMPLIFIER_TUBE)
-	body.set_state({"factor": 4})
-	assert_eq(body.value_text(), "×3", "nur der Zuschlag wächst")
+	body.set_state({"tier": 3})
+	assert_eq(body.value_text(), "×3")
 
 func test_every_sign_stays_inside_its_tube() -> void:
 	for part in ComboPart.all():
@@ -135,10 +135,9 @@ func test_the_lid_reads_its_value_from_the_effect_tables() -> void:
 		assert_eq(_body(ComboPart.SERIES_RESISTOR, level).value_text(), "+%d" % ComboPart.SERIES_RESISTOR_POINTS[level - 1])
 		assert_eq(_body(ComboPart.COIN_VALIDATOR, level).value_text(), "$%d" % ComboPart.COIN_VALIDATOR_MONEY[level - 1])
 		assert_eq(_body(ComboPart.RELAY, level).value_text(), "+%d×" % ComboPart.RELAY_RETRIGGERS[level - 1])
-		assert_eq(_body(ComboPart.SERIES_TERMINAL, level).value_text(), "+%d +%d" % [
-			ComboPart.SERIES_TERMINAL_POINTS[level - 1], ComboPart.SERIES_TERMINAL_MULT[level - 1]])
+		assert_eq(_body(ComboPart.SERIES_TERMINAL, level).value_text(), "+%d" % ComboPart.SERIES_TERMINAL_MULT[level - 1])
+		assert_eq(_body(ComboPart.SHUNT, level).value_text(), "%d×" % level)
 	assert_eq(_body(ComboPart.SOLDER_JOINT, 3).value_text(), "+2,5", "mit Komma")
-	assert_eq(_body(ComboPart.SHUNT, 1).value_text(), "alle")
 	assert_eq(_body(ComboPart.HIGH_VOLTAGE_TUBE).value_text(), "×3")
 	assert_eq(_body(ComboPart.RESONATOR, 0, 3).value_text(), "×1,4", "sein Stand samt Wachstum")
 	for part in ComboPart.all():

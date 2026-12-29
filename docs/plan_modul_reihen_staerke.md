@@ -1,59 +1,65 @@
-# Plan: Modul-Stärke nach Reihe, Stufen I bis V
+# Plan: Modul-Stärke nach Reihe, Stufen I bis V, eine Karte für jedes Modul
 
-Stand 2026-12-29, gebaut; Balance ungespielt. Ersetzt die Stufen-Werte und `MAX_LEVEL` 3 aus `plan_kombi_reihen.md` (§B1); Reihen,
-Steckplätze, Verschmelzen und Umstecken bleiben.
+Stand 2026-12-29, **gebaut**; Balance ungespielt. Vorher galt ein Faktor ×1 bis ×4 je Reihe, er ist ersetzt.
 
 **[E]** vom Spieler entschieden · **[V]** Vorschlag, offen für Einspruch · **[U]** geschätzte Zahl, ungemessen.
 
 ## Ziel
-Dasselbe Modul zahlt in einer selteneren Reihe mehr: der Anreiz, größere und seltenere Kombinationen zu bauen.
+Dasselbe Modul zahlt in einer selteneren Reihe mehr, und jeder versteht auf einen Blick, wieviel und warum.
 
 ## 1. Regeln
-- **[E]** Die REIHE vervielfacht die Wirkung ihrer Module: Reihe 1 (unten) ×1, Reihe 2 ×2, Reihe 3 ×3, Reihe 4 (oben) ×4.
-- **[E]** Zwei gleiche Module gleicher Stufe verschmelzen bis Stufe V (bisher III).
-- **[E]** Die Stufen wachsen etwa wie der Vorwiderstand in Reihe 1: 4, 6, 10, 16, 25 (×1 / 1,5 / 2,5 / 4 / 6,25).
-- **[V]** Verschmelzen ist damit ein Tausch: zwei Module der Stufe I zahlen zusammen mehr als eines der Stufe II (8 gegen 6), kosten aber
-  zwei Plätze. Es lohnt, sobald die Reihe voll ist. Die Auskunft zeigt vor dem Verschmelzen beide Zahlen.
-- **[V]** Schwarzmarkt-Module behalten keine Stufen, folgen aber der Reihe. Bei ×-Modulen vervielfacht sie nur den Zuschlag:
-  ×1,5 ist „+50 %“, in Reihe 4 also +200 % = ×3.
-- **[V]** Ausnahme Kopplung: die Reihe ändert sie nicht, sie verdoppelt schon, was die Reihe verstärkt hat.
-- **[V]** Gesammelte Stände (Zählwerk, Schwingkreis) reisen beim Umstecken unverändert mit; die Reihe bestimmt nur das WACHSTUM.
-- Umstecken bleibt während der Etappe gesperrt, eine Reihe ist also eine Festlegung.
+- **[E]** Wert = Wert der Stufe + fester Zuschlag je Reihe über der untersten. Der Zuschlag hängt am Modul, nie an der Stufe.
+- **[E]** Der Zuschlag ist klein: so viel, wie Stufe II über Stufe I liegt (Vorwiderstand +2). Eine Reihe höher ist so viel wert wie
+  das erste Verschmelzen.
+- **[E]** Zwei gleiche Module gleicher Stufe verschmelzen bis Stufe V, die Stufen wachsen etwa wie 4, 6, 10, 16, 25.
+- **[V]** Schwarzmarkt-Module haben keine Stufen, aber einen Zuschlag. Die Kopplung hat keinen; sie verdoppelt Stufe UND Zuschlag.
+- **[V]** Jedes Modul hat genau EINE Zahl: die Reihenklemme verliert ihre Punkte und gibt nur noch Mult (wird schwächer).
+- **[V]** Der Nebenschluss zählt Auslösungen statt zusätzlicher: übrige Würfel lösen sonst 0× aus, in Stufe I also 1×.
+- **[V]** Gesammelte Stände (Zählwerk, Schwingkreis) reisen beim Umstecken unverändert mit; Stufe und Reihe bestimmen nur das WACHSTUM.
+- Umstecken bleibt während der Etappe gesperrt.
 
-## 2. Laden-Module [U]
-Jede Zelle: Reihe 1 / 2 / 3 / 4. Die Werte der Reihe 1 sind die Tabellen im Code, der Rest ist gerechnet.
+## 2. Werte und Texte [U]
+Reihe 1 zahlt den Wert der Stufe, Reihe 2 / 3 / 4 dazu 1× / 2× / 3× den Zuschlag.
 
-| Modul | I | II | III | IV | V |
+| Modul | Auslöser | Wirkung (I, Reihe 1) | Notiz | Stufe I–V | je Reihe |
 |---|---|---|---|---|---|
-| Vorwiderstand: Punkte je Kombinationswürfel und Auslösung | 4 / 8 / 12 / 16 | 6 / 12 / 18 / 24 | 10 / 20 / 30 / 40 | 16 / 32 / 48 / 64 | 25 / 50 / 75 / 100 |
-| Lötpunkt: Mult je Kombinationswürfel und Auslösung | 1 / 2 / 3 / 4 | 1,5 / 3 / 4,5 / 6 | 2,5 / 5 / 7,5 / 10 | 4 / 8 / 12 / 16 | 6 / 12 / 18 / 24 |
-| Anlasser: Mult je Kombinationswürfel, nur erste Hand | 2 / 4 / 6 / 8 | 3 / 6 / 9 / 12 | 5 / 10 / 15 / 20 | 8 / 16 / 24 / 32 | 12 / 24 / 36 / 48 |
-| Reihenklemme: Punkte je Modul der Reihe | 5 / 10 / 15 / 20 | 8 / 16 / 24 / 32 | 12 / 24 / 36 / 48 | 20 / 40 / 60 / 80 | 30 / 60 / 90 / 120 |
-| Reihenklemme: dazu Mult je Modul der Reihe | 2 / 4 / 6 / 8 | 3 / 6 / 9 / 12 | 5 / 10 / 15 / 20 | 8 / 16 / 24 / 32 | 12 / 24 / 36 / 48 |
-| Zählwerk: Wachstum in Mult je Wertung (beginnt bei +1) | 1 / 2 / 3 / 4 | 2 / 4 / 6 / 8 | 3 / 6 / 9 / 12 | 4 / 8 / 12 / 16 | 6 / 12 / 18 / 24 |
-| Münzprüfer: $ je Wertung | 2 / 4 / 6 / 8 | 3 / 6 / 9 / 12 | 5 / 10 / 15 / 20 | 8 / 16 / 24 / 32 | 12 / 24 / 36 / 48 |
-| Stromabnehmer: ⚡ je Wertung | 1 / 2 / 3 / 4 | 2 / 4 / 6 / 8 | 3 / 6 / 9 / 12 | 4 / 8 / 12 / 16 | 5 / 10 / 15 / 20 |
-| Relais: Auslösungen des ersten Würfels | 1 / 2 / 3 / 4 | 2 / 4 / 6 / 8 | 3 / 6 / 9 / 12 | 4 / 8 / 12 / 16 | 5 / 10 / 15 / 20 |
-| Endstufe: Auslösungen des letzten Würfels | 1 / 2 / 3 / 4 | 2 / 4 / 6 / 8 | 3 / 6 / 9 / 12 | 4 / 8 / 12 / 16 | 5 / 10 / 15 / 20 |
-| Nebenschluss: Würfel außerhalb zählen, dazu Auslösungen | 0 | 1 / 2 / 3 / 4 | 2 / 4 / 6 / 8 | 3 / 6 / 9 / 12 | 4 / 8 / 12 / 16 |
+| Vorwiderstand | Kombinationswürfel | +4 Punkte | | 4 6 10 16 25 | +2 |
+| Lötpunkt | Kombinationswürfel | +1 Mult | | 1 1,5 2,5 4 6 | +0,5 |
+| Anlasser | Kombinationswürfel | +2 Mult | nur in der ersten Hand | 2 3 5 8 12 | +1 |
+| Reihenklemme | Je Modul der Reihe | +2 Mult | | 2 3 5 8 12 | +1 |
+| Zählwerk | Jede Wertung, dauerhaft | +1 Mult | jetzt +n Mult | 1 2 3 4 6 | +1 |
+| Münzprüfer | Jede Wertung | +$2 | | 2 3 5 8 12 | +1 |
+| Stromabnehmer | Jede Wertung | +1 Energie | | 1 2 3 4 5 | +1 |
+| Relais | Erster Würfel | +1 Auslösung | | 1 2 3 4 5 | +1 |
+| Endstufe | Letzter Würfel | +1 Auslösung | | 1 2 3 4 5 | +1 |
+| Nebenschluss | Übrige Würfel | 1 Auslösung | | 1 2 3 4 5 | +1 |
+| Verstärkerröhre | Jede Wertung | Krit ×1,5 | | – | +0,5 |
+| Hochspannungsröhre | Jede Wertung | Krit ×3 | | – | +1 |
+| Nachbrenner | Nach einem Fumble | Krit ×2 | | – | +1 |
+| Schwingkreis | Jede Wertung, dauerhaft | Krit +0,1 | jetzt Krit ×n | – | +0,1 |
+| Parallelschaltung | Kombinationswürfel | +1 Auslösung | kostet 1 Energie | – | +1 |
+| Kopplung | Andere Module der Reihe | zählen doppelt | in jeder Reihe gleich | – | – |
 
-Auslösungen und ⚡ gibt es nur ganz, darum wachsen sie um 1 je Stufe statt nach der Kurve.
+Das Kleingedruckte steht nur im Lexikon: „erste Hand“ beim Boss, der Nachbrenner gilt für die erste Hand SEINER Reihe, höchstens eine
+Kopplung je Reihe wirkt, die Parallelschaltung schweigt ohne Energie, der Anlasser zählt je Würfel und nicht je Auslösung.
 
-## 3. Schwarzmarkt-Module [U]
+## 3. Die Karte [V]
+Für jedes Modul dieselbe, von oben:
+1. Name samt Stufe; auch Stufe I wird genannt.
+2. Der Auslöser, darunter groß die Wirkung in ihrer Wertungsfarbe, darunter höchstens EINE Notiz.
+3. **STUFE**: fünf Felder mit ihren Werten, die eigene leuchtet. Im Schwarzmarkt steht dort ein Feld GRUNDWERT.
+4. **REIHE**: vier Felder mit dem Zuschlag (+0 bis 3×), die Reihe des Moduls oder die unter dem Zeiger leuchtet; ungesteckt Reihe 1.
 
-| Modul | Reihe 1 | Reihe 2 | Reihe 3 | Reihe 4 |
-|---|---|---|---|---|
-| Verstärkerröhre | ×1,5 | ×2 | ×2,5 | ×3 |
-| Hochspannungsröhre | ×3 | ×5 | ×7 | ×9 |
-| Nachbrenner (erste Hand nach einem Fumble) | ×2 | ×3 | ×4 | ×5 |
-| Schwingkreis (beginnt bei ×1,1), Wachstum je Wertung | +0,1 | +0,2 | +0,3 | +0,4 |
-| Parallelschaltung (kostet 1 ⚡), Auslösungen je Kombinationswürfel | 1 | 2 | 3 | 4 |
-| Kopplung | zählt jedes andere Modul einmal mehr | ebenso | ebenso | ebenso |
+- Die leuchtenden Felder ergeben zusammen die große Zahl.
+- **Verschmelzen**: Rahmen und neue Stufe grün, die Notiz heißt „aus 2 × +6“.
+- **Fort** sind „Wohin mit …?“, die Erklärung des Zwillings (sein Platz leuchtet grün) und „Zurück in den Beutel“ (steht künftig am Beutel).
+  Tausch, Verlust und Sperre behalten ihre eine Zeile, als Notiz in ihrer Farbe.
+- **Reihen-Anzeige**: „MODULE ×4“ wird zu „REIHE 4“; solange ein Modul gewählt ist, steht darunter dessen Zuschlag dort („+6“).
+- Laden und Beute zeigen dieselbe Karte. Das Lexikon nennt Auslöser, Wirkung, Stufen und Zuschlag als Text.
+- Sie sitzt tiefer als heute, damit BASIS frei bleibt.
+- Bilder: `E:/Generated Images/Fumble/modul_karte_2026-12-29/` (`bau_*` = gebaut).
 
-## 4. Anzeige [V]
-- Jede Reihe trägt ihren Faktor (×1 bis ×4) am Gehäuse.
-- Ein gestecktes Modul zeigt auf dem Deckel und in der Auskunft den Wert SEINER Reihe; über einer anderen Reihe gehalten zeigt es deren Wert.
-- Ungesteckt (Laden, Paket, Beute) zeigt es den Wert der Reihe 1, der Text nennt alle vier.
+## 4. Aussehen der Module
 
 ### Das Aussehen der Stufen [E] (Entwurf F1, aus neun Fassungen)
 - Fünf Paare geknickter Pins, je Stufe leuchtet eines mehr, von unten an. Die dunklen behalten ihre Farbe (Energie 0,3).
@@ -63,14 +69,17 @@ Auslösungen und ⚡ gibt es nur ganz, darum wachsen sie um 1 je Stufe statt nac
 - Bilder: `E:/Generated Images/Fumble/modul_stufen_2026-12-29/` (`spiel_*` = gebaut).
 
 ## 5. Umsetzung
-- `ComboRows.factor_of(row)` ist die EINE Quelle des Faktors, `ComboPart.VALUES` die der Zahlen; Texte und Deckel setzen sie ein.
-- Was addiert, zählt factor-mal in der Wirk-Liste (`ComboPartEffects.merged_chip`); so bleiben Wertung, Schrittliste und Nehmen von selbst gleich.
-  Die ×-Module, Wachstum und Geld bekommen den Faktor als Argument.
-- Test `test_combo_row_strength.gd`: jedes Modul, jede Stufe, jede Reihe, auch gekoppelt.
+- `ComboPart.value_at(level, tier)` ist die EINE Quelle (`VALUES` + `ROW_BONUS`), `TEXTS` die der Worte; `ComboRows.tier_of(row)` zählt ab unten.
+- `ComboPartEffects.merged_chip` nennt jedes Modul nur noch je Zählung (Kopplung) und stellt es auf seine Reihe (`part.tier`).
+- Die Karte ist `ModuleCardView` (ui/), in drei Fassungen: hochkant (Grube, Chancentafel), breit (unter liegenden Würfeln), flach (Theke).
+- Beim Ziehen steht „VERWERFEN“ am Beutel; der Name trägt die Farbe der Seltenheit.
+- Zwei Nebenschlüsse oder ein gekoppelter addieren ihre Auslösungen (1 + 1 = 2).
+- Tests `test_combo_row_strength.gd` (jede Reihe, jede Stufe, beide Rechenwege) und `test_pit_module_info_view.gd` (alle Karten passen).
 
-## 6. Offen
-1. **Balance** ist ungespielt. Reihe 1 verliert bei II und III gegen heute (Vorwiderstand III: 20 → 10), Reihe 4 gewinnt; ob die Balken
-   teurer werden müssen, zeigt das Spielen.
-2. **Stufe V braucht 16 Module der Stufe I** (IV 8, III 4) und kommt im normalen Lauf kaum vor.
-3. **Größte Ausreißer:** Relais und Endstufe V in Reihe 4 (+20 Auslösungen), Hochspannungsröhren in Reihe 4 (zwei geben ×81),
-   Reihenklemme V in voller Reihe 4 (+600 Punkte und +240 Mult je Klemme).
+## 6. Folgen und Offenes
+1. **Balance** ist ungespielt. Gegen den gebauten Stand verlieren die oberen Reihen viel: Vorwiderstand V in Reihe 4 fällt von 100 auf 31,
+   Relais V von +20 auf +8 Auslösungen (das Zählen wird kürzer), Hochspannungsröhre von ×9 auf ×6.
+2. Die Reihe zählt bei Stufe I viel (4 gegen 10) und bei V wenig (25 gegen 31). Der Anreiz nach oben kommt dann aus den Würfeln:
+   höhere Kombinationen haben mehr, und viele Module zahlen je Würfel.
+3. **Verschmelzen** bringt in jeder Reihe gleich viel, oben also anteilig weniger (Reihe 4: 10 und 10 werden 12). Es lohnt für den freien Platz.
+4. **Stufe V braucht 16 Module der Stufe I** und kommt im normalen Lauf kaum vor.

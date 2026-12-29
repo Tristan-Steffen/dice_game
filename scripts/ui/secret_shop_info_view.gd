@@ -35,6 +35,7 @@ var _price: Label
 var _idle_key := ""
 var _die_card: DieCardView
 var _face_card: FaceCardView
+var _module_card: ModuleCardView
 var _net_host: Control
 var _cell := 0.0
 var _key := "-"
@@ -77,6 +78,9 @@ func _init() -> void:
 	add_child(_die_card)
 	_face_card = FaceCardView.new()
 	add_child(_face_card)
+	_module_card = ModuleCardView.new()
+	_module_card.set_links(true)
+	add_child(_module_card)
 	_net_host = Control.new()
 	_net_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_net_host)
@@ -103,7 +107,8 @@ func show_info(data: Dictionary, face := -1) -> void:
 	var net: DieDefinition = data.get("net")
 	if net == null or face < 0:
 		face = -1
-	var key := "%s|%s|%s|%d|%d" % [String(data.get("title", "")), String(data.get("body", "")),
+	var card: Dictionary = data.get("card", {})
+	var key := "%s|%s|%s|%d|%d" % [String(data.get("title", "")), String(data.get("body", card.get("note", ""))),
 		String(data.get("price", "")), net.get_instance_id() if net != null else 0, face]
 	if key == _key:
 		return
@@ -132,12 +137,18 @@ func show_info(data: Dictionary, face := -1) -> void:
 	_title.visible = true
 	if net != null:
 		_body.visible = false
+		_module_card.hide_card()
 		_hint.position = Vector2(PAD, PAD * 0.5 + TITLE_PX * 1.4)
 		_hint.size = Vector2(width, HINT_PX * 1.4)
 		_hint.visible = true
 		return
 	var top := PAD * 0.5 + TITLE_PX * 1.3
 	var room := Rect2(Vector2(PAD, top), Vector2(width, size.y - top - PAD * 0.5))
+	_module_card.hide_card()
+	if not card.is_empty():
+		_module_card.position = room.position
+		_module_card.size = room.size
+		_module_card.show_card(card, false)
 	_body.text = String(data.get("body", ""))
 	_body.position = room.position
 	_body.size = room.size
@@ -173,7 +184,7 @@ func face_at(pixel: Vector2) -> int:
 
 ## Der Verweis unter einem Viewport-Pixel ("" = keiner), zugleich hervorgehoben.
 func link_at(pixel: Vector2) -> String:
-	return EffectText.point_at(self, [_body], pixel)
+	return _module_card.link_at(self, pixel) if _module_card.visible else EffectText.point_at(self, [_body], pixel)
 
 func _drop_net() -> void:
 	_cell = 0.0
@@ -230,6 +241,7 @@ func clear() -> void:
 	_price.visible = false
 	_title.visible = false
 	_body.visible = false
+	_module_card.hide_card()
 	_hint.visible = false
 	_die_card.visible = false
 	_die_card.show_die(null)

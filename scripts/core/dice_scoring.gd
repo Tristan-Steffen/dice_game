@@ -518,12 +518,6 @@ static func score_category(key: String, dice: Array[int], charm_ids: Array[Strin
 	# Die EINZIGE Rundung der ganzen Rechnung, hinter den Schluß-Faktoren der Expansions.
 	return merge_points(float(pair[0]), float(pair[1]), float(pair[2]))
 
-## score_category für eine Kategorie, die schon zutrifft: shown aus shown_values, ohne neue Erkennung.
-static func score_qualified(key: String, raw: Array[int], shown: Array[int], charm_ids: Array[String],
-		materials: Array[String], combo_parts: Dictionary, ctx: Dictionary) -> float:
-	var pair := _base_and_mult(key, shown, raw, charm_ids, materials, combo_parts, ctx)
-	return merge_points(float(pair[0]), float(pair[1]), float(pair[2]))
-
 ## Alle zutreffenden, ungedrosselten Kategorien, ranghöchste zuerst - der Filter läuft EINMAL.
 ## with_throttled nimmt gedrosselte mit (Fumble-Rang).
 static func qualifying_keys(shown: Array[int], ctx: Dictionary = {}, charm_ids: Array[String] = [], with_throttled := false) -> Array[String]:
@@ -742,9 +736,9 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	# Parallelschaltungen ziehen ihre Energie zuerst.
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
 	var sockets := ComboPartEffects.chip(combo_parts, key)
-	var row_factor := ComboRows.factor_of(ComboRows.row_of(key))
-	var chip := ComboPartEffects.merged_chip(sockets, row_factor, energy)
-	energy -= ComboPartEffects.circuit_cost(chip, row_factor)
+	var tier := ComboRows.tier_of(ComboRows.row_of(key))
+	var chip := ComboPartEffects.merged_chip(sockets, tier, energy)
+	energy -= ComboPartEffects.circuit_cost(chip)
 	for step in ComboPartEffects.combo_steps(combo_parts, ComboRows.row_of(key), first_hand_in(ctx), participating.size()):
 		base += int(step["points"])
 		mult += float(step["mult"])
@@ -932,7 +926,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 						crits += 1
 					mult *= link_die_crit
 	# Krit-Teile nach allen Würfeln, vor den statischen Charms.
-	for step in ComboPartEffects.crit_steps(sockets, row_factor):
+	for step in ComboPartEffects.crit_steps(sockets, tier):
 		crits += 1
 		mult *= float(step["crit_x"])
 	for j in charm_ids.size():
@@ -1092,7 +1086,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 		hits = passing["hits"]
 		passed = passing["passed"]
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
-	var chip := ComboPartEffects.merged_chip(ComboPartEffects.chip(combo_parts, key), ComboRows.factor_of(ComboRows.row_of(key)), energy)
+	var chip := ComboPartEffects.merged_chip(ComboPartEffects.chip(combo_parts, key), ComboRows.tier_of(ComboRows.row_of(key)), energy)
 	var ends := ComboPartEffects.combo_ends(order, participating)
 	var essences := essences_in(ctx)
 	var under_rule := bool(ctx.get(CTX_UNDER_RULE, false))
@@ -1113,7 +1107,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 		counts[i] = die_triggers * face_triggers
 	return {"order": order, "counts": counts, "hits": hits}
 
-## Die Fumble-Regel auf fertigen Optionen - auch die Neuwurf-Chance (RerollOdds) rechnet mit ihr.
+## Die Fumble-Regel auf fertigen Optionen.
 ## new_rank/old_rank: lying_rank beider Lagen (-1 = aus den Optionen, also ohne Drossel).
 static func options_beat(new_options: Array[Dictionary], old_options: Array[Dictionary], new_rank := -1, old_rank := -1) -> bool:
 	var new_open := int(new_options[0]["rank"]) if not new_options.is_empty() else HAND_PRIORITY.size()

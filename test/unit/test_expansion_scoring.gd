@@ -419,10 +419,6 @@ func test_fumble_compare_ignores_expansion_steps_and_finals() -> void:
 	ctx = {DiceScoring.CTX_RIG: rig}
 	assert_true(DiceScoring.is_strictly_better(_s([8, 8, 1, 2, 4, 5]), old, none, none, none, {}, ctx),
 		"die Null der ersten Hand macht keinen Neuwurf zum Fumble")
-	var odds := RerollOdds.new(old, ["", "", "", "", "", ""] as Array[String],
-		{4: {"values": [1, 2, 3, 4, 5, 6], "materials": []}}, none, {}, ctx)
-	odds.step(100)
-	assert_lt(odds.risk(), 1.0, "die Chance rechnet ohne Schluß-Faktoren")
 
 func test_prognose_call_blocks_the_first_throw() -> void:
 	_pairs_run(func(r: ExpansionRig) -> void: r.add(Expansion.PROGNOSE))
@@ -642,7 +638,7 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 			continue
 		# Dieselbe Verschachtelung im Nehmen: Zündungs-Plan und Würfel enden wie die Schrittliste.
 		var shape := DiceScoring.hand_shape(key, dice, ids, ctx)
-		var chip := ComboPartEffects.merged_chip(ComboPartEffects.chip(parts, key), ComboRows.factor_of(ComboRows.row_of(key)), 0)
+		var chip := ComboPartEffects.merged_chip(ComboPartEffects.chip(parts, key), ComboRows.tier_of(ComboRows.row_of(key)), 0)
 		var sets := DiceScoring.counted_essences(ctx, shape["order"], ids)
 		var money_plan := MaterialEffects.plan_activation_money(defs, faces, mats, shape["scored"], ids,
 			int(shape["echo_slot"]), sets, shape["order"], false, int(ctx[DiceScoring.CTX_BLOCK_HANDS]),

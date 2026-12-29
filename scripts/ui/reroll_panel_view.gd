@@ -1,39 +1,28 @@
 class_name RerollPanelView
 extends Control
-## Die NEUWURF-AUSKUNFT des Hubs, in zwei Teilen: die Matrix der ungehaltenen
-## Würfel (Zeile = Würfel, Spalte = End-Ziffer, die Zelle leuchtet nach der Zahl ihrer Seiten;
-## die Ziffern der gehaltenen Würfel golden) und, mit risk_only, die Leiste des Fumble-Risikos
-## (fünf Stufen und ihr Wort, nie eine Prozentzahl). Reine Anzeige aus set_state.
+## Die NEUWURF-AUSKUNFT des Hubs: Matrix der ungehaltenen Würfel (Zeile = Würfel, Spalte = End-Ziffer, die Zelle
+## leuchtet nach der Zahl ihrer Seiten; die Ziffern der gehaltenen Würfel golden). Reine Anzeige aus set_state.
 
 const TITLE := "NEUWURF · %d Würfel"
-const RISK_CAPTION := "Fumble-Risiko"
 const INK := Color(0.89, 0.9, 0.96)
 const MUTED := Color(0.55, 0.58, 0.7)
 const CELL := Color(0.3, 0.75, 0.9)
 const CELL_EMPTY := Color(0.12, 0.14, 0.2)
 const HELD := Color(1.0, 0.72, 0.15)
 const CARD_BG := Color(0.07, 0.065, 0.16, 0.85)
-## Je Stufe EINE Farbe, auch am Neuwurf-Knopf und an den Würfeln, die er werfen würde.
-const STEP_COLORS: Array[Color] = [Color("#50fa7b"), Color("#b4f25a"), Color("#f5c842"),
-	Color("#ff9440"), Color("#ff5a5a")]
-const STEP_OFF := Color(0.2, 0.17, 0.2)
 const COUNT_GLOW: Array[float] = [0.5, 0.78, 1.0]
 const PAD_UNITS := 1.8
 const TITLE_UNITS := 2.4
 const SMALL_UNITS := 2.1
-const WORD_UNITS := 3.2
-const SEG_UNITS := 2.4
 
 var unit_px := 10.0
-## Nur die Risiko-Leiste statt der Matrix.
-var risk_only := false
 var _state: Dictionary = {}
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
 
-## {dice: [{label, digits: [10 Zähler]}], held: [Ziffern], risk (-1 = noch nichts gerechnet), note}
+## {dice: [{label, digits: [10 Zähler]}], held: [Ziffern]}
 func set_state(state: Dictionary) -> void:
 	if state == _state:
 		return
@@ -53,20 +42,6 @@ static func digit_counts(def: DieDefinition) -> Array[int]:
 			counts[FaceValue.digit(int(value))] += 1
 	return counts
 
-func risk_text() -> String:
-	var note := String(_state.get("note", ""))
-	if note != "":
-		return note
-	var risk := float(_state.get("risk", -1.0))
-	return "" if risk < 0.0 else RerollOdds.risk_word(risk)
-
-## Wie viele der fünf Stufen leuchten.
-func lit_steps() -> int:
-	var risk := float(_state.get("risk", -1.0))
-	if risk <= 0.0 or String(_state.get("note", "")) != "":
-		return 0
-	return RerollOdds.risk_step(risk) + 1
-
 func matrix_rect() -> Rect2:
 	var pad := unit_px * PAD_UNITS
 	var top := pad + unit_px * TITLE_UNITS * 1.7
@@ -77,9 +52,6 @@ func _draw() -> void:
 		return
 	var u := unit_px
 	var font := get_theme_default_font()
-	if risk_only:
-		_draw_risk(font)
-		return
 	var card := StyleBoxFlat.new()
 	card.bg_color = CARD_BG
 	card.set_corner_radius_all(int(u))
@@ -125,28 +97,6 @@ func _draw_matrix(font: Font, dice: Array) -> void:
 			if count >= 2:
 				draw_string(font, Vector2(box.position.x, box.get_center().y + float(small) * 0.36),
 					str(count), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, small, Color(0.04, 0.05, 0.1))
-
-## Fünf breite Stufen, darunter links das Wort „Fumble-Risiko“, rechts, wie hoch es ist.
-func _draw_risk(font: Font) -> void:
-	var u := unit_px
-	var gap := u * 0.6
-	var each := (size.x - gap * 4.0) / 5.0
-	var lit := lit_steps()
-	for i in 5:
-		var seg := StyleBoxFlat.new()
-		seg.bg_color = STEP_COLORS[i] if i < lit else STEP_OFF
-		seg.set_corner_radius_all(int(u * 0.4))
-		draw_style_box(seg, Rect2(float(i) * (each + gap), 0.0, each, u * SEG_UNITS))
-	var risk := float(_state.get("risk", -1.0))
-	var tint := INK
-	if String(_state.get("note", "")) != "" or risk == 0.0:
-		tint = STEP_COLORS[0]
-	elif risk > 0.0:
-		tint = STEP_COLORS[RerollOdds.risk_step(risk)]
-	var px := maxi(9, int(u * WORD_UNITS))
-	var base := u * SEG_UNITS + float(px) * 1.35
-	draw_string(font, Vector2(0.0, base), RISK_CAPTION, HORIZONTAL_ALIGNMENT_LEFT, -1, px, MUTED)
-	draw_string(font, Vector2(size.x * 0.5, base), risk_text(), HORIZONTAL_ALIGNMENT_RIGHT, size.x * 0.5, px, tint)
 
 ## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) oder ihre Punkte, ohne Zahl;
 ## dahinter, was der nächste Fumble kostet.

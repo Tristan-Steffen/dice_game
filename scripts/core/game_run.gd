@@ -91,6 +91,8 @@ var hand_rerolls := 0
 ## Genommene Hände der Etappe und ihre Punkte zusammen, auch verfallene.
 var hands_taken := 0
 var stage_points := 0.0
+## Jede verbrauchte Hand der Etappe in Folge: {points, fumble}. Bleibt bis zur nächsten Etappe stehen.
+var hand_log: Array[Dictionary] = []
 ## Höchste Punktzahl einer einzelnen Hand im Lauf.
 var best_hand: float = 0.0
 ## Gewertete Kombinationen des Laufs -> wie oft (Stammgast).
@@ -1436,19 +1438,19 @@ func move_part(from_row: int, from_slot: int, to_row: int, to_slot: int, editabl
 ## Die Wirk-Liste der Reihe - das, womit die Würfel der Hand zünden.
 func scoring_chip(combo_key: String) -> Array:
 	return ComboPartEffects.merged_chip(ComboPartEffects.chip(scoring_parts(), combo_key),
-		ComboRows.factor_of(ComboRows.row_of(combo_key)), energy)
+		ComboRows.tier_of(ComboRows.row_of(combo_key)), energy)
 
 ## Die Kombination wurde gewertet: Zählwerke und Schwingkreise wachsen, Münzprüfer zahlen.
 ## Gebucht beim Nehmen, VOR der Zeremonie. Liefert das gezahlte Geld.
 func book_combo_scored(combo_key: String) -> int:
 	var row := ComboRows.row_of(combo_key)
-	var factor := ComboRows.factor_of(row)
+	var tier := ComboRows.tier_of(row)
 	var sockets := ComboPartEffects.row_sockets(scoring_parts(), row)
 	var grew := false
 	for part: ComboPart in sockets:
 		if part == null:
 			continue
-		var growth := ComboPartEffects.growth_of(part, factor)
+		var growth := ComboPartEffects.growth_of(part, tier)
 		if growth > 0:
 			part.counter += growth * ComboPartEffects.weight(sockets, part)  # die Kopplung zählt mit
 			grew = true
@@ -1457,7 +1459,7 @@ func book_combo_scored(combo_key: String) -> int:
 			grew = true
 	if grew:
 		combo_parts_changed.emit(row)
-	var money_gain := ComboPartEffects.scoring_money(sockets, factor)
+	var money_gain := ComboPartEffects.scoring_money(sockets, tier)
 	if money_gain > 0:
 		add_money(money_gain)
 	return money_gain
@@ -1546,6 +1548,7 @@ func begin_stage(rng: RandomNumberGenerator = null) -> bool:
 	hand_rerolls = 0
 	hands_taken = 0
 	stage_points = 0.0
+	hand_log.clear()
 	last_win = {}
 	priced_fumbles = 0
 	pressed_blocks.clear()
@@ -1732,6 +1735,7 @@ func book_hand(points: float, combo_key: String, bar: int, facts := {}, rng: Ran
 	boomerang_used = boomerang_used or refunded_by == Charm.RECYCLING
 	hands_taken += 1
 	stage_points += points
+	hand_log.append({"points": points, "fumble": false})
 	if combo_key != "":
 		combos_taken[combo_key] = int(combos_taken.get(combo_key, 0)) + 1
 	_mark_block(MARK_HANDS, 1)
@@ -1912,7 +1916,7 @@ func _state_of(shown: Stage, left: int, uses: Array[int], open: bool) -> Diction
 		"number": stage_number, "count": STAGE_COUNT, "act": Stage.act_of(stage_number), "endless": endless,
 		"victory": victory_pending(), "bars": bars,
 		"uses_left": uses.duplicate(), "uses_per_block": USES_PER_BLOCK, "chosen_block": chosen_block,
-		"hands_left": left, "hands_taken": hands_taken, "hand_open": open,
+		"hands_left": left, "hands_taken": hands_taken, "hand_log": hand_log.duplicate(), "hand_open": open,
 		"level": shown.level() if shown != null else 0, "levels_won": shown.levels_won() if shown != null else 0,
 		"secured": shown != null and shown.secured(), "can_finish": finishable and not open,
 		"finish_energy": left if finishable else 0, "boss": boss,
@@ -1921,7 +1925,7 @@ func _state_of(shown: Stage, left: int, uses: Array[int], open: bool) -> Diction
 		"points_needed": need, "needed_per_hand": per_hand, "average_hand": average_hand(),
 		"margin": margin_of(average_hand(), per_hand),
 		"lost_reason": shown.lost_reason(left) if shown != null else "",
-		"presses_left": presses_left()}
+		"presses_left": presses_left(), "pressable": range(block_count()).map(block_pressable)}
 
 ## Der laufende, sonst der nächste Boss. away zählt die Etappen, die bis zu ihm noch beginnen, ihn selbst eingeschlossen
 ## (0 = er läuft).
@@ -2215,6 +2219,7 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var cost := next_fumble_cost()
 	stage_fumbles += 1
 	priced_fumbles += 1
+	hand_log.append({"points": 0.0, "fumble": true})
 	var minted := _count_fumble(volcanic, ctx)
 	var shards := CharmEffects.farkle_shard_income((ctx.get("dice", []) as Array).size(), charm_ids())
 	if shards > 0:

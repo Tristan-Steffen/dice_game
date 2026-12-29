@@ -49,10 +49,9 @@ func test_the_catalog_carries_the_new_parts() -> void:
 func test_the_series_terminal_counts_every_part_of_its_row() -> void:
 	for level in [1, 2, 3, 4, 5]:
 		var parts := [_at(ComboPart.series_terminal(), level), _at(ComboPart.coin_validator(), 5)]
-		var points: int = 2 * [5, 8, 12, 20, 30][level - 1]
 		var mult: int = 2 * [2, 3, 5, 8, 12][level - 1]
-		assert_eq(_pair(parts), (20 + points) * (2 + mult), "Körper zählen, nicht Stufen")
-		assert_eq(ComboPartEffects.display_values({ROW: parts}, PAIR), Vector2i(10 + points, 2 + mult))
+		assert_eq(_pair(parts), 20 * (2 + mult), "Körper zählen, nicht Stufen")
+		assert_eq(ComboPartEffects.display_values({ROW: parts}, PAIR), Vector2i(10, 2 + mult))
 
 func test_the_starter_pays_per_combination_die_in_the_first_hand() -> void:
 	for level in [1, 2, 3, 4, 5]:

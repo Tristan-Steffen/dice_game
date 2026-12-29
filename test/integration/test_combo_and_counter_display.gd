@@ -15,8 +15,7 @@ func test_fixed_combo_parts_raise_the_shown_values() -> void:
 	var key: String = DiceScoring.HAND_PRIORITY[0]
 	var flat := ComboPartEffects.display_values({}, key)
 	var raised := ComboPartEffects.display_values({0: [ComboPart.series_terminal()]}, key)
-	assert_eq(raised.x, flat.x + ComboPart.SERIES_TERMINAL_POINTS[0] * ComboRows.factor_of(0), "die Reihenklemme hebt die Basispunkte")
-	assert_eq(raised.y, flat.y + ComboPart.SERIES_TERMINAL_MULT[0] * ComboRows.factor_of(0))
+	assert_eq(raised, flat + Vector2i(0, 2 + 3), "die Reihenklemme hebt nur den Mult")
 
 func test_die_and_crit_parts_do_not_show_on_the_line() -> void:
 	# Die Zeile zeigt, was die Kombination SICHER bringt - nicht das Würfelglück.

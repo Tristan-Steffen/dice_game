@@ -1,5 +1,5 @@
 extends GutTest
-## Die Startseite des Hubs: Kopf, der Weg, eine Zeile; Einzelheiten erst unter dem Zeiger.
+## Die Startseite des Hubs: Kopf, der Weg, eine Zeile, die Handleiste, die Beute; Sätze erst unter dem Zeiger.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -15,27 +15,27 @@ func test_the_page_shows_the_stage_state() -> void:
 	Drive.begin(run, 600, false)
 	hub.set_stage_state(run.stage_state())
 	assert_eq(hub.home.lines(), {}, "ohne Zeiger kein Satz")
-	assert_eq(hub.home.figures().size(), 3)
+	assert_eq(hub.home.hand_log()["left"], StageText.stage_hands())
+	hub.set_loot([PotPrize.money_piece(Pack.RARITY_RARE)], "−1 Stück Beute")
+	assert_eq(hub.home.stake()["pieces"].size(), 1)
 
-## Boss und Risiko erklären sich erst unter dem Zeiger, die Matrix ebenso.
+## Boss und Beute erklären sich erst unter dem Zeiger, die Matrix ebenso.
 func test_details_wait_for_the_pointer() -> void:
 	var hub := _hub()
 	var run := GameRun.new_run()
 	Drive.begin(run, 600, false)
 	hub.set_stage_state(run.stage_state())
-	hub.set_fumble("−1 Stück Beute")
+	hub.set_loot([PotPrize.money_piece(Pack.RARITY_RARE)], "−1 Stück Beute")
 	await wait_frames(2)
 	var plan := StageHomeView.layout(hub.home.size)
 	var origin := hub.home.get_global_rect().position
 	hub.point_at(origin + (plan["boss"] as Rect2).get_center())
 	assert_eq(hub.home.lines(), StageText.peek_boss(run.stage_state()))
-	hub.point_at(origin + (plan["risk"] as Rect2).get_center())
-	assert_eq(hub.home.lines(), {}, "ohne Wurf gibt es kein Risiko")
-	hub.set_reroll({"dice": [], "risk": 0.45})
-	assert_false(hub.reroll_panel.visible)
-	hub.point_at(origin + (plan["risk"] as Rect2).get_center())
-	assert_true(hub.reroll_panel.visible)
+	hub.point_at(origin + (plan["stake"] as Rect2).get_center())
 	assert_string_contains(hub.home.lines()["line"], "−1 Stück Beute")
+	assert_false(hub.reroll_panel.visible, "ohne Wurf keine Matrix")
+	hub.set_reroll({"dice": []})
+	assert_true(hub.reroll_panel.visible)
 	hub.point_at(Vector2(-1, -1))
 	assert_false(hub.reroll_panel.visible)
 	hub.settings_button.pressed.emit()
@@ -48,7 +48,7 @@ func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
 	Drive.begin(run, 600, false)
 	run.choose_block(0)
 	hub.set_stage_state(run.stage_state(), run.preview_assign(0, 700.0), 0)
-	assert_ne(hub.home.figures()[1], StageText.figures(run.stage_state())[1], "eine Hand weniger verlangt mehr von jeder")
+	assert_ne(hub.home.hand_log()["need"], StageText.log_card(run.stage_state())["need"], "eine Hand weniger verlangt mehr von jeder")
 	assert_string_contains(hub.home.lines()["hint"], "100 Punkte verfallen")
 
 ## Die Kurzform jeder Regel in jeder Stufe paßt in ihre Zeile.
@@ -74,16 +74,15 @@ func test_the_parts_never_overlap_and_stay_inside() -> void:
 	await wait_frames(2)
 	var area := Rect2(Vector2.ZERO, hub.home.size)
 	var plan := StageHomeView.layout(hub.home.size)
-	var rects: Array[Rect2] = [plan["head"], plan["hands"], plan["path"], plan["line"], plan["risk"], plan["reroll"], plan["foot"]]
+	var rects: Array[Rect2] = [plan["head"], plan["hands"], plan["path"], plan["line"], plan["log"], plan["stake"], plan["foot"]]
 	for i in rects.size():
 		assert_true(area.grow(0.5).encloses(rects[i]), "Teil %d liegt auf der Seite" % i)
 		for j in range(i + 1, rects.size()):
 			assert_false(rects[i].intersects(rects[j]), "%d überdeckt %d" % [i, j])
 	assert_true((plan["path"] as Rect2).grow(0.5).encloses(plan["boss"]))
-	assert_true((plan["stage"] as Rect2).encloses(plan["later"]))
+	assert_true((plan["foot"] as Rect2).grow(0.5).encloses(plan["run"]))
+	assert_lt((plan["run"] as Rect2).end.x, hub.settings_button.get_global_rect().position.x - hub.global_position.x, "neben dem Menü")
 	assert_lte((plan["path"] as Rect2).end.y, StageHomeView.PIT_SIGHT * hub.home.size.x / StageHomeView.DRAW_WIDE, "von der Grube aus sichtbar")
-	for figure: Rect2 in plan["figures"]:
-		assert_false(figure.intersects(plan["risk"]))
 	assert_true(Rect2(Vector2.ZERO, hub.size).grow(0.5).encloses(
 		Rect2(hub.footer.global_position - hub.global_position, hub.footer.size)))
 
@@ -103,3 +102,11 @@ func test_a_long_hint_breaks_near_its_middle() -> void:
 	assert_eq(StageHomeView.split_lines("Der erste Satz geht so. Ein zweiter ist dann länger."),
 		PackedStringArray(["Der erste Satz geht so.", "Ein zweiter ist dann länger."]))
 	assert_eq(StageHomeView.split_lines("Wort"), PackedStringArray(["Wort"]))
+
+## Die Linie bleibt lesbar, ob die Hände winzig oder riesig sind.
+func test_the_line_of_the_log_stays_in_view() -> void:
+	for most: float in [0.0, 100.0, 1.0e300, INF]:
+		var share := StageHomeView.column_share(400.0, StageHomeView.scale_top(most, 400.0))
+		assert_between(share, StageHomeView.NEED_LEAST - 0.001, StageHomeView.NEED_MOST + 0.001)
+		assert_between(StageHomeView.column_share(most, StageHomeView.scale_top(most, 400.0)), 0.0, 1.0)
+	assert_eq(StageHomeView.column_share(50.0, StageHomeView.scale_top(50.0, 0.0)), 1.0)

@@ -13,63 +13,54 @@ const FIT_FLOOR := 0.4
 
 var title_label: Label
 var body_label: Label
+## Module zeigt sie als Karte statt als Text.
+var card: ModuleCardView
 var accent := CasinoStyle.CREAM
 var _key: Array = []
 
-# --- Die Auskunft über einen Platz (reine Texte) --------------------------------------------------
+# --- Die Auskunft über einen Platz (ModuleCardView.data_of) ----------------------------------------
 
-const LOCK_NOTE := "Belegte Steckplätze nehmen nur im Laden und vor dem ersten Wurf."
+const LOCK_NOTE := "Platz gesperrt bis zum Laden"
+const MERGE_LOCK_NOTE := "verschmilzt erst im Laden"
+const TOP_NOTE := "Stufe V verschmilzt nicht mehr"
+const FULL_NOTE := "Alle Plätze voll bis zum Laden"
 
-## Was der EINBAU des wartenden Moduls auf diesem Platz täte: {title, body, accent} ({} = nichts).
-static func install_text(run: GameRun, pending_index: int, row: int, slot: int, editable: bool) -> Dictionary:
+## Was der EINBAU des wartenden Moduls auf diesem Platz täte, als Karte ({} = nichts).
+static func install_card(run: GameRun, pending_index: int, row: int, slot: int, editable: bool) -> Dictionary:
 	if run == null or pending_index < 0 or pending_index >= run.pending_parts.size():
 		return {}
-	var fate := "geht verloren" if run.install_loses_displaced(pending_index) else "kommt in deine Hand"
-	return _spot_text(run, run.pending_parts[pending_index], row, slot, editable, "Einbau in", fate)
+	return _spot_card(run, run.pending_parts[pending_index], row, slot, editable, run.install_loses_displaced(pending_index))
 
 ## Dasselbe fürs UMSTECKEN von einem Platz (x = Reihe, y = Platz) auf einen anderen.
-static func move_text(run: GameRun, from: Vector2i, to: Vector2i, editable: bool) -> Dictionary:
+static func move_card(run: GameRun, from: Vector2i, to: Vector2i, editable: bool) -> Dictionary:
 	if run == null or from == to or from.y < 0 or from.y >= run.socket_count(from.x):
 		return {}
-	return _spot_text(run, run.parts_of(from.x)[from.y], to.x, to.y, editable, "Nach", "kommt auf den alten Steckplatz")
+	return _spot_card(run, run.parts_of(from.x)[from.y], to.x, to.y, editable, false)
 
-static func _spot_text(run: GameRun, part: ComboPart, row: int, slot: int, editable: bool,
-		verb: String, fate: String) -> Dictionary:
+static func _spot_card(run: GameRun, part: ComboPart, row: int, slot: int, editable: bool, loses: bool) -> Dictionary:
 	if part == null or slot < 0 or slot >= run.socket_count(row):
 		return {}
 	var there: ComboPart = run.parts_of(row)[slot]
 	var merged := run.merge_result(part, row, slot)
 	# Jeder Wert gilt für die Reihe, über der das Modul steht.
-	var factor := ComboRows.factor_of(row)
-	var own := part.text_at(part.level, factor)
-	var old := there.text_at(there.level, factor) if there != null else ""
-	if there != null and not editable:
-		return _text("Jetzt gesperrt", "%s: %s\n\n" % [there.display_name, old] + ("Verschmelzen zu %s geht erst später. " % merged.display_name if merged != null else "")
-			+ LOCK_NOTE, CasinoStyle.RED)
-	if merged != null:
-		var stand := "\nDie Stände addieren sich: +%d Mult." % ComboPartEffects.combo_values(merged, factor).y \
-			if merged.id == ComboPart.COUNTER else ""
-		return _text("Verschmelzen: %s" % merged.display_name, "%s%s\n\nBisher jedes der beiden: %s" % [merged.text_at(merged.level, factor), stand, old], CasinoStyle.GREEN)
+	var tier := ComboRows.tier_of(row)
 	if there == null:
-		return _text("%s %s" % [verb, "%s (×%d)" % [ComboRows.title_of(row), factor]], own, part.tint())
-	var loses := fate.ends_with("verloren")
-	var top := " Stufe V verschmilzt nicht mehr." if part.id == there.id and part.level == there.level \
-		and part.level == ComboPart.MAX_LEVEL else ""
-	return _text(("Ersetzt %s" if loses else "Tausch mit %s") % there.display_name,
-		"%s\n%s %s.%s\n\n%s: %s" % [old, there.display_name, fate, top, part.display_name, own], CasinoStyle.RED if loses else part.tint())
+		return ModuleCardView.data_of(part, tier)
+	if not editable:
+		return ModuleCardView.data_of(part, tier, MERGE_LOCK_NOTE if merged != null else LOCK_NOTE, CasinoStyle.RED)
+	if merged != null:
+		var note := "zusammen " + merged.stand() if merged.stand() != "" else "aus 2 × " + part.effect_at(part.level, tier)
+		return ModuleCardView.data_of(merged, tier, note, CasinoStyle.GREEN, part.level)
+	if loses:
+		return ModuleCardView.data_of(part, tier, there.display_name + " geht verloren", CasinoStyle.RED)
+	if part.id == there.id and part.level == there.level and part.level == ComboPart.MAX_LEVEL:
+		return ModuleCardView.data_of(part, tier, TOP_NOTE)
+	return ModuleCardView.data_of(part, tier, "tauscht mit " + there.display_name, CasinoStyle.GOLD)
 
-static func _text(title: String, body: String, p_accent: Color) -> Dictionary:
-	return {"title": title, "body": body, "accent": p_accent}
-
-## Hat das Modul einen Zwilling, und warum verschmilzt es gerade nicht? ("" = keiner.)
+## Wo der Zwilling steckt, wenn er gerade nicht verschmilzt ("" = keiner oder er leuchtet schon grün).
 static func twin_note(run: GameRun, part: ComboPart, editable: bool) -> String:
-	var targets := run.merge_targets(part) if run != null else ([] as Array[Vector2i])
-	if targets.is_empty():
-		return ""
-	var merged := run.merge_result(part, targets[0].x, targets[0].y)
-	if editable:
-		return "Auf seinem Zwilling (grün) verschmilzt es zu %s." % merged.display_name
-	return "Sein Zwilling steckt in %s. Verschmelzen geht erst im Laden oder vor dem ersten Wurf." % ComboRows.title_of(targets[0].x)
+	var targets := run.merge_targets(part) if run != null and not editable else ([] as Array[Vector2i])
+	return "" if targets.is_empty() else "Zwilling in %s, %s" % [ComboRows.title_of(targets[0].x), MERGE_LOCK_NOTE.trim_prefix("verschmilzt ")]
 
 func _init() -> void:
 	visible = false
@@ -86,6 +77,9 @@ func _init() -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_constant_override("line_spacing", 0)  # so mißt auch wrapped_height
 	EffectText.colorize(body_label)
+	card = ModuleCardView.new()
+	card.name = "Karte"
+	add_child(card)
 	resized.connect(_lay_out)
 
 ## u = Breite / 100.
@@ -100,6 +94,9 @@ func show_info(title: String, body: String, p_accent: Color) -> void:
 		return
 	_key = key
 	accent = p_accent
+	card.hide_card()
+	title_label.visible = true
+	body_label.visible = true
 	title_label.text = title
 	title_label.modulate = Color(minf(accent.r, 1.0), minf(accent.g, 1.0), minf(accent.b, 1.0))
 	body_label.text = body
@@ -108,19 +105,35 @@ func show_info(title: String, body: String, p_accent: Color) -> void:
 ## Sind die Lexikon-Wörter der Wirkung Verweise?
 func set_links(on: bool) -> void:
 	EffectText.set_links(body_label, on)
+	card.set_links(on)
 
 ## Der Verweis unter einem lokalen Punkt ("" = keiner), zugleich hervorgehoben.
 func link_at(point: Vector2) -> String:
-	return EffectText.point_at(self, [body_label], point) if visible else ""
+	if not visible:
+		return ""
+	return card.link_at(self, point) if card.visible else EffectText.point_at(self, [body_label], point)
+
+## Dieselbe Fläche als Modul-Karte (Daten aus ModuleCardView.data_of).
+func show_card(data: Dictionary) -> void:
+	visible = true
+	if not card.visible:
+		_key = []
+		title_label.visible = false
+		body_label.visible = false
+	card.size = size
+	card.show_card(data)
+	queue_redraw()
 
 func hide_info() -> void:
 	visible = false
+	card.hide_card()
 	_key = []
 
 func text() -> String:
-	return title_label.text if visible else ""
+	return "" if not visible else (card.title_label.text if card.visible else title_label.text)
 
 func _lay_out() -> void:
+	card.size = size
 	if size.x < 10.0 or size.y < 10.0:
 		return
 	var u := unit()
@@ -147,7 +160,7 @@ func _lay_out() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	if size.x < 10.0:
+	if size.x < 10.0 or card.visible:
 		return
 	var box := StyleBoxFlat.new()
 	box.bg_color = BG

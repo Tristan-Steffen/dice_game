@@ -291,8 +291,8 @@ const SHORT_LINES := {
 	Engraving.POINTER: "Kopiert eine Seite auf ihre Nachbarin",
 }
 
-const PART_FULL_NOTE := "Steckplätze voll: es ersetzt ein Modul, das alte geht verloren."
-const PART_LOCKED_NOTE := "Steckplätze voll: erst im Laden oder vor dem ersten Wurf."
+const PART_FULL_NOTE := "Alles voll: eines geht verloren"
+const PART_LOCKED_NOTE := "Alle Plätze voll bis zum Laden"
 
 ## Die Auskunft eines Fachs für das INFO-DISPLAY ({} = keine Ware).
 func bay_info(i: int) -> Dictionary:
@@ -307,9 +307,8 @@ func bay_info(i: int) -> Dictionary:
 			data["body"] = CardPack.info_body(offer[GameRun.OFFER_ITEM] as CardPack)
 		GameRun.KIND_PART:
 			var part: ComboPart = offer[GameRun.OFFER_ITEM]
-			data["body"] = part.description
-			if not run.can_place(part):
-				data["body"] += "\n" + (PART_FULL_NOTE if parts_editable else PART_LOCKED_NOTE)
+			var note := "" if run.can_place(part) else (PART_FULL_NOTE if parts_editable else PART_LOCKED_NOTE)
+			data["card"] = ModuleCardView.data_of(part, 0, note, CasinoStyle.RED if note != "" else ModuleCardView.INK)
 		GameRun.KIND_PROJECTOR:
 			data["body"] = "+1 Charm-Platz"
 		GameRun.KIND_POWERBANK:

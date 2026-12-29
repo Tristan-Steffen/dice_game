@@ -1,7 +1,7 @@
 extends SceneTree
-## Sichtprobe der GRUBEN-ENTSCHEIDUNG an der Grubenkamera: „Nehmen · Wert der Kombination“ (je Kombination), „Neuwurf (n)“ in der
-## Farbe der Risiko-Stufe (mit vollem Topf „· Topf!“), die Neuwurf-Regel ohne Zahl und die Risiko-Leiste im Hub.
-## Mißt, ob die Knöpfe in die Grube passen, und die Zeit bis zur Stufe. Aufruf:
+## Sichtprobe der GRUBEN-ENTSCHEIDUNG an der Grubenkamera: „Nehmen · Wert der Kombination“ (je Kombination), „Neuwurf (n)“
+## und die Neuwurf-Regel ohne Zahl.
+## Mißt, ob die Knöpfe in die Grube passen. Aufruf:
 ##   Godot --path . --fixed-fps 60 --resolution 1280x720 --position 4000,2400 --quit-after 2400 \
 ##     --script tools/godot_pit_decision_probe.gd
 ## Bilder: E:/Generated Images/Fumble/anpassung_2026-12-18/regeln/grube/
@@ -56,15 +56,9 @@ func _process(_delta: float) -> bool:
 			game.call("_on_throw_button_pressed")
 	if rolled_at < 0 and t > 90 and bool(game.get("has_rolled_current_hand")) and int(game.get("phase")) == 0:
 		rolled_at = t
-		var odds: RerollOdds = game.get("_reroll_odds")
-		print("WURF liegt nach %d Bildern; Stufe %s nach %d Ausgängen, fertig %s" % [t - 90,
-			odds.level() if odds != null else -1, odds.total if odds != null else 0, odds.done() if odds != null else false])
+		print("WURF liegt nach %d Bildern" % (t - 90))
 	if rolled_at > 0:
 		match t - rolled_at:
-			2:
-				var odds: RerollOdds = game.get("_reroll_odds")
-				if odds != null:
-					print("ZWEI BILDER SPÄTER: Stufe %d nach %d Ausgängen, fertig %s" % [odds.level(), odds.total, odds.done()])
 			30:
 				_report_buttons("ECHT")
 				print("REGEL ", game.get("_pit_rule_text"))
@@ -73,10 +67,10 @@ func _process(_delta: float) -> bool:
 				# Schlimmster Fall: lange Kombination, sechs Würfel, voller Topf.
 				var screen := _screen()
 				screen.set_pit_decision(LONG_TAKE, Color.WHITE, Color.GRAY, "Neuwurf (6) · Topf!",
-					RerollPanelView.STEP_COLORS[4], RerollPanelView.STEP_COLORS[4].darkened(0.35))
+					CasinoStyle.BLUE, CasinoStyle.BLUE_DARK)
 				_report_buttons("LANG")
 				screen.set_pit_decision("Nehmen · 9.999", Color.WHITE, Color.GRAY, "Neuwurf (6) · Topf in Gefahr",
-					RerollPanelView.STEP_COLORS[3], RerollPanelView.STEP_COLORS[3].darkened(0.35))
+					CasinoStyle.BLUE, CasinoStyle.BLUE_DARK)
 				_report_buttons("ALT")
 			50:
 				# Jede Kombination einmal: paßt „Nehmen · Wert“ immer?
@@ -85,10 +79,6 @@ func _process(_delta: float) -> bool:
 					game.call("_sync_pit_decision", true)
 					game.call("_sync_pit_decision", true)
 					_report_buttons("KOMBI")
-			60:
-				(game.get("camera_rig") as CameraRig).zoom_to(CameraRig.Mode.HUB)
-			200:
-				_shot("3_hub_risiko")
 			210:
 				return true
 	return false

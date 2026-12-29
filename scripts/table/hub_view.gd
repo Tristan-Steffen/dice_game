@@ -43,13 +43,12 @@ var energy_label: Label
 ## Einträge des Menüs: das Lexikon und, nur in Debug-Builds, die Test-Abkürzungen.
 var lexikon_button: Button
 
-## Die Heimseite: Hände, der Weg, eine Zeile.
+## Die Heimseite: Hände, der Weg, eine Zeile, die Handleiste, die Beute.
 var home: StageHomeView
 var header: HBoxContainer
 var footer: HBoxContainer
-## Liegt ein Wurf, steht das Fumble-Risiko auf dem Platz der späteren Akte, die Matrix erst unter dem Zeiger.
+## Die Matrix des Neuwurfs: liegt ein Wurf, deckt sie die Handleiste, solange der Zeiger auf der Beute steht.
 var reroll_panel: RerollPanelView
-var reroll_risk: RerollPanelView
 ## Der BESTAND (Charms, Expansions) über der Seite, solange an der Theke danach gefragt ist.
 var loadout: LoadoutView
 var _loadout_wide := INF
@@ -161,12 +160,6 @@ func layout() -> void:
 	reroll_panel.unit_px = u
 	reroll_panel.visible = false
 	content_root.add_child(reroll_panel)
-	reroll_risk = RerollPanelView.new()
-	reroll_risk.name = "RerollRisk"
-	reroll_risk.unit_px = u
-	reroll_risk.risk_only = true
-	reroll_risk.visible = false
-	content_root.add_child(reroll_risk)
 	loadout = LoadoutView.new()
 	loadout.name = "Bestand"
 	loadout.unit_px = u
@@ -628,12 +621,12 @@ func loadout_area() -> Rect2:
 	rect.position += home.get_global_rect().position
 	return rect
 
-## Was der nächste Fumble kostet.
-func set_fumble(cost: String) -> void:
+## Die Beute in der Grube und was der nächste Fumble kostet.
+func set_loot(loot: Array, fumble: String) -> void:
 	if _built:
-		home.fumble = cost
+		home.set_loot(loot, fumble)
 
-## Der Zeiger in Display-Pixeln: über dem Boss oder dem Risiko zeigt die Seite die Einzelheiten.
+## Der Zeiger in Display-Pixeln: über dem Boss oder der Beute zeigt die Seite die Einzelheiten.
 func point_at(pixel: Vector2) -> void:
 	if not _built:
 		return
@@ -647,11 +640,9 @@ func point_at(pixel: Vector2) -> void:
 func set_reroll(state: Dictionary) -> void:
 	if not _built:
 		return
-	var live := not state.is_empty()
-	if live:
+	home.rolling = not state.is_empty()
+	if home.rolling:
 		reroll_panel.set_state(state)
-		reroll_risk.set_state(state)
-	reroll_risk.visible = live
 	_layout_home()
 
 ## EIN Schreiber für alles, was auf der Seite liegt.
@@ -661,16 +652,12 @@ func _layout_home() -> void:
 	var foot: Rect2 = rects["foot"]
 	var high := footer.get_combined_minimum_size().y
 	_place(footer, Rect2(foot.position.x, foot.get_center().y - high * 0.5, foot.size.x, high))
-	_place(reroll_panel, rects["reroll"])
-	_place(reroll_risk, rects["risk"])
+	_place(reroll_panel, rects["log"])
 	var stage: Rect2 = rects["stage"]
 	_place(loadout, Rect2(stage.position, Vector2(clampf(_loadout_wide, size.x * 0.35, stage.size.x), stage.size.y)))
 	var over := loadout.visible
 	home.veiled = over
-	home.rolling = reroll_risk.visible
-	reroll_panel.visible = reroll_risk.visible and home.spot == StageHomeView.SPOT_RISK
-	for panel: CanvasItem in [reroll_panel, reroll_risk]:
-		panel.modulate.a = 0.0 if over else 1.0
+	reroll_panel.visible = home.shows_matrix() and not over
 
 func _place(control: Control, rect: Rect2) -> void:
 	control.position = rect.position

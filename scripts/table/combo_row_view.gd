@@ -26,12 +26,12 @@ const TEXT_RIGHT := 0.4
 const MULT_COLUMN := 2.0
 const POINTS_COLUMN := 2.4
 const TEXT_GAP := 0.3
-## Rechts in der Anzeige, vor den Plätzen: so oft zahlen die Module dieser Reihe.
-const FACTOR_ROOM := 2.05
-const FACTOR_EM := 1.15
-const FACTOR_WORD := "MODULE"
-const FACTOR_WORD_EM := 0.42
-const FACTOR_COLOR := Color(0.9, 0.93, 1.0)
+## Rechts in der Anzeige, vor den Plätzen: der Name der Reihe, darunter der Zuschlag des gewählten Moduls.
+const TIER_ROOM := 2.05
+const TIER_EM := 1.0
+const TIER_WORD_EM := 0.56
+const TIER_WORD_Z := -0.68
+const TIER_COLOR := Color(0.9, 0.93, 1.0)
 
 const NAME_COLOR := Color("#ff79c6")
 const NAME_LIT := Color.WHITE
@@ -103,6 +103,8 @@ enum Option { OFF, POSSIBLE, BEST }
 
 var row := 0
 var _length := 0.0
+var _tier_word: Label3D
+var _tier_bonus: Label3D
 var _depth := 0.0
 var _keys: Array[String] = []
 ## Je Zeile {name, points, mult, state, ground, glow, spot, throttled, option, score, values, call…}.
@@ -142,7 +144,7 @@ func setup(p_row: int, length: float, depth: float) -> void:
 	_build_case()
 	for line in _keys.size():
 		_build_line(line)
-	_build_factor()
+	_build_tier()
 	for slot in ComboRows.slots_of(row):
 		_build_slot(slot)
 	_apply_lines()
@@ -244,18 +246,30 @@ static func _vent() -> StandardMaterial3D:
 		_shared["vent"] = material
 	return _shared["vent"]
 
-func _build_factor() -> void:
-	var mid := seam_x() - TEXT_RIGHT * 0.5 - FACTOR_ROOM * 0.5
-	for entry: Array in [["ReihenWort", FACTOR_WORD, FACTOR_WORD_EM, -0.72], ["ReihenFaktor", "×%d" % ComboRows.factor_of(row), FACTOR_EM, 0.2]]:
-		var label := _label(self, entry[0])
-		label.text = entry[1]
-		label.modulate = FACTOR_COLOR
-		label.pixel_size = float(entry[2]) / float(FONT_SIZE)
-		label.position = Vector3(mid, TOP + 0.06, entry[3])
+func _build_tier() -> void:
+	var mid := seam_x() - TEXT_RIGHT * 0.5 - TIER_ROOM * 0.5
+	_tier_word = _label(self, "ReihenWort")
+	_tier_word.text = ComboRows.title_of(row).to_upper()
+	_tier_word.modulate = TIER_COLOR
+	_tier_word.pixel_size = TIER_WORD_EM / float(FONT_SIZE)
+	_tier_bonus = _label(self, "ReihenZuschlag")
+	_tier_bonus.pixel_size = TIER_EM / float(FONT_SIZE)
+	_tier_bonus.position = Vector3(mid, TOP + 0.06, 0.28)
+	_tier_word.position = Vector3(mid, TOP + 0.06, 0.0)
 	var seam := StandardMaterial3D.new()
 	seam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	seam.albedo_color = BAND_COLOR * 0.5
-	_put("ReihenNaht", _box(Vector3(0.04, 0.02, _depth - 0.8)), Vector3(mid - FACTOR_ROOM * 0.5, TOP + 0.045, 0.0), seam)
+	_put("ReihenNaht", _box(Vector3(0.04, 0.02, _depth - 0.8)), Vector3(mid - TIER_ROOM * 0.5, TOP + 0.045, 0.0), seam)
+
+## Der Zuschlag, den das gewählte Modul in dieser Reihe bekäme (null oder ohne Zuschlag = nur der Name).
+func show_bonus(part: ComboPart) -> void:
+	var on := part != null and ComboPart.ROW_BONUS.has(part.id)
+	_tier_bonus.text = "+" + ComboPart.number(part.bonus_at(ComboRows.tier_of(row))) if on else ""
+	_tier_bonus.modulate = part.tint() if on else TIER_COLOR
+	_tier_word.position.z = TIER_WORD_Z if on else 0.0
+
+func bonus_text() -> String:
+	return _tier_bonus.text
 
 # --- Die ZEILEN ---------------------------------------------------------------------------------
 
@@ -312,7 +326,7 @@ func _layout_line(line: int) -> void:
 	var em := line_pitch(_depth) * EM_SHARE
 	var z := line_z(line, _depth)
 	var left := -_length * 0.5 + TEXT_LEFT
-	var right := seam_x() - TEXT_RIGHT - FACTOR_ROOM
+	var right := seam_x() - TEXT_RIGHT - TIER_ROOM
 	var off: bool = entry["throttled"]
 	(entry["points"] as Label3D).text = "" if off else str(entry["points_value"])
 	(entry["mult"] as Label3D).text = "" if off else "×%d" % entry["mult_value"]
@@ -608,7 +622,7 @@ func _spawn_module(slot: int, part: ComboPart) -> ComboPartBody:
 	body.name = "Modul"
 	(_sockets[slot]["holder"] as Node3D).add_child(body)
 	body.setup(part)
-	body.show_factor(ComboRows.factor_of(row))
+	body.show_tier(ComboRows.tier_of(row))
 	body.set_resting(true)
 	body.set_dimmed(_all_throttled())
 	return body
@@ -624,7 +638,7 @@ func _apply_part_states() -> void:
 		parts.append(entry["part"])
 	var state := _part_context.duplicate()
 	state["row_parts"] = ComboPartEffects.part_count(parts)
-	state["factor"] = ComboRows.factor_of(row)
+	state["tier"] = ComboRows.tier_of(row)
 	for entry in _sockets:
 		if entry["body"] != null:
 			(entry["body"] as ComboPartBody).set_state(state)
