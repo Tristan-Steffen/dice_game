@@ -83,7 +83,7 @@ func advance(cursor: Vector2i, delta: int) -> Vector2i:
 ## Schrittliste. Reihenfolge exakt wie _play_take_animation: Kombination, ihre
 ## Module, je Würfel-Schritt die Gruppen der Würfel-Achse (Zündungen mit ihren
 ## Krits, dann die Glieder), zuletzt die Essenz-Glieder; danach die Krit-Module,
-## die statischen Charms, das
+## die statischen Charms, der Krit der Reihe, das
 ## Verschmelzen, die Nach-Schritte und das gebuchte Ergebnis.
 static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Array[Dictionary]:
 	var steps: Array[Dictionary] = []
@@ -137,6 +137,13 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 
 	for charm_step: Dictionary in breakdown.get("charm_steps", []):
 		_append_charm(steps, charm_step, charm_ids, overrides)
+
+	for crit_step: Dictionary in breakdown.get("row_crit_steps", []):
+		var row_x := float(crit_step["crit_x"])
+		var row_crit := _step(STEP_CRIT, "%s %s" % [ComboRows.title_of(int(crit_step["row"])), ScoreBreakdown.format_mult(row_x)],
+			float(crit_step["base_after"]), float(crit_step["mult_after"]), overrides)
+		row_crit["crit_x"] = row_x
+		steps.append(row_crit)
 
 	for rig_step: Dictionary in breakdown.get("expansion_steps", []):
 		var rig_parts: Array[String] = [rig_label(rig_step)]

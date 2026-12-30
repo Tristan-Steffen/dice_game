@@ -1,5 +1,5 @@
 extends GutTest
-## Stage: Kosten, Überlauf, Level, Menge, Boss, Chancen, Ende, ohne GameRun.
+## Stage: Kosten, Maßstab, Überlauf, Level, Menge, Ziel, Chancen, Ende, ohne GameRun.
 
 const C := Stage.CENTER
 
@@ -27,10 +27,10 @@ func _rules(ids: Array) -> Array[BarRule]:
 func _costs(i: int, count: int) -> Array:
 	return range(count).map(func(n: int) -> float: return Stage.cost_of(i, n))
 
-func _sum(from: int, to: int) -> float:
+func _sum(from: int, to: int, scale := 1.0) -> float:
 	var out := 0.0
 	for n in range(from, to):
-		out += Stage.cost_of(C, n)
+		out += Stage.cost_of(C, n, scale)
 	return out
 
 # --- Kosten und Abschnitte ---
@@ -56,17 +56,55 @@ func test_the_centre_gains_a_section_every_three_levels() -> void:
 	assert_eq(range(12).map(func(n: int) -> int: return Stage.sections_of(C, n)), [2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5])
 	assert_eq([Stage.sections_of(Stage.AMOUNT, 9), Stage.sections_of(Stage.RARITY, 9)], [1, 1])
 
-func test_acts_bosses_and_targets() -> void:
-	assert_eq(range(1, 13).map(func(n: int) -> int: return Stage.act_of(n)), [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4])
-	assert_eq(range(1, 13).filter(func(n: int) -> bool: return Stage.is_boss(n)), [3, 6, 9, 12])
-	assert_eq([Stage.target_of(1), Stage.target_of(3), Stage.target_of(4), Stage.target_of(9), Stage.target_of(12)], [10, 10, 20, 30, 40])
+func test_every_third_stage_is_a_goal_stage() -> void:
+	assert_eq(range(1, 13).map(func(n: int) -> int: return Stage.goal_index(n)), [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4])
+	assert_eq(range(1, 13).filter(func(n: int) -> bool: return Stage.is_goal_stage(n)), [3, 6, 9, 12])
+	assert_eq([1, 3, 4, 9, 12].map(func(n: int) -> int: return Stage.new(n).target), [10, 10, 20, 30, 40], "ohne Hebung")
+	assert_eq([Stage.new(4, null, 27).target, Stage.new(3, null, 0).target], [27, 0], "GameRun reicht das Ziel")
 
 func test_a_fresh_stage_is_empty() -> void:
 	var stage := _stage()
 	for bar in stage.bars:
 		assert_eq([bar["goal"], bar["points"], bar["filled"], bar["runs"]], [500.0, 0.0, 0, 0])
 	assert_eq(stage.bars.map(func(bar: Dictionary) -> int: return bar["sections"]), [1, 2, 1])
-	assert_eq([stage.sections_filled(), stage.level(), stage.target, stage.boss], [0, 0, 10, false])
+	assert_eq([stage.sections_filled(), stage.level(), stage.target, stage.goal_stage], [0, 0, 10, false])
+
+# --- Maßstab ---
+
+func test_the_scale_raises_all_three_bars_and_rounds_only_the_result() -> void:
+	var stage := Stage.new(1, null, -1, 5.0)
+	assert_eq(stage.bars.map(func(bar: Dictionary) -> float: return bar["goal"]), [2500.0, 2500.0, 2500.0])
+	for i in Stage.BAR_COUNT:
+		for n in 12:
+			assert_almost_eq(Stage.cost_of(i, n, 5.0), 5.0 * Stage.cost_of(i, n), 5.0 * Stage.COST_ROUNDING / 2.0 + Stage.COST_ROUNDING / 2.0)
+			assert_eq(fmod(Stage.cost_of(i, n, 5.0), Stage.COST_ROUNDING), 0.0)
+	assert_eq([Stage.cost_of(C, 2), Stage.cost_of(C, 2, 5.0)], [610.0, 3055.0], "610,5 ungerundet mal 5, nicht 610 mal 5")
+	assert_eq(Stage.cost_of(C, 2), 610.0, "der Zwischenspeicher bleibt beim Maßstab 1")
+
+func test_a_scaled_bar_overflows_restarts_and_previews_scaled() -> void:
+	var stage := Stage.new(2, null, -1, 25.0)
+	var points := _sum(0, 3, 25.0) + 10.0
+	var shown := stage.preview(C, points)
+	assert_eq(shown["steps"].map(func(s: Dictionary) -> float: return s["goal"]), range(4).map(func(n: int) -> float: return Stage.cost_of(C, n, 25.0)))
+	assert_eq(stage.assign(C, points), shown)
+	assert_eq([stage.level(), stage.bars[C]["points"], stage.bars[C]["goal"]], [3, 10.0, Stage.cost_of(C, 3, 25.0)])
+	for i: int in [Stage.AMOUNT, Stage.RARITY]:
+		assert_false(stage.assign(i, 12499.0)["completed"])
+		assert_true(stage.assign(i, 1.0)["completed"])
+		assert_eq(stage.bars[i]["goal"], Stage.cost_of(i, 1, 25.0))
+	assert_eq(stage.points_to(5), _sum(3, 5, 25.0) - 10.0)
+	var copy := stage.copy()
+	assert_eq([copy.cost_scale, copy.target, copy.points_to(6)], [25.0, 10, stage.points_to(6)])
+
+func test_the_next_stage_keeps_the_scale_it_is_given() -> void:
+	var stage := Stage.new(2, null, -1, 5.0)
+	stage.assign(C, 100.0)
+	var next := Stage.new(3, stage, 14, 5.0)
+	assert_eq([next.bars[C]["goal"], next.bars[C]["points"], next.target], [2500.0, 100.0, 14])
+	next.assign(C, 2400.0)
+	assert_eq(next.bars[C]["goal"], Stage.cost_of(C, 1, 5.0))
+	assert_eq(next.points_needed(), _sum(1, 14, 5.0))
+	assert_eq([next.copy().target, next.copy().goal_stage], [14, true])
 
 # --- Überlauf ---
 
@@ -171,18 +209,19 @@ func test_the_bars_live_on_between_stages() -> void:
 	stage.assign(Stage.AMOUNT, 600.0)
 	stage.assign(Stage.RARITY, 80.0)
 	stage.finish()
-	var next := Stage.new(3, stage, BarRule.make(BarRule.NARROW))
+	stage.bars[C]["rules"] = _rules([BarRule.NARROW])
+	var next := Stage.new(3, stage)
 	for i in Stage.BAR_COUNT:
 		for key in ["goal", "points", "sections", "filled", "total", "runs", "kinds", "earned"]:
 			assert_eq(next.bars[i][key], stage.bars[i][key], key)
 		assert_eq([next.bars[i]["hands"], next.bars[i]["combos"], next.bars[i]["blocks"]], [0, [], []])
 	assert_eq(next.bars[C]["kinds"][1]["bonus"], 1, "auch die Menge bleibt liegen")
-	assert_eq([next.start_level, next.levels_won(), next.sections_filled(), next.boss, next.phase], [1, 0, 0, true, Stage.Phase.RUNNING])
-	assert_eq([next.bars[0]["rules"], next.bars[C]["rules"].size(), next.bars[2]["rules"]], [[], 1, []])
+	assert_eq([next.start_level, next.levels_won(), next.sections_filled(), next.goal_stage, next.phase], [1, 0, 0, true, Stage.Phase.RUNNING])
+	assert_eq(next.bars[C]["rules"], [], "eine Regel gilt nur für ihre Etappe")
 	next.assign(C, 1.0)
 	assert_eq(stage.bars[C]["points"], 350.0, "die alte bleibt, wie sie war")
 
-# --- Boss und Ende ---
+# --- Ziel und Ende ---
 
 func test_a_free_stage_cannot_be_lost() -> void:
 	var stage := _stage()
@@ -193,20 +232,33 @@ func test_a_free_stage_cannot_be_lost() -> void:
 	assert_eq(stage.assign(0, 10.0), {}, "danach nimmt nichts mehr")
 	assert_true(_stage(2).finish(), "auch ohne eine Hand")
 
-func test_the_boss_wants_his_level() -> void:
-	var stage := Stage.new(3, null, BarRule.make(BarRule.SWIFT))
+func test_the_goal_stage_wants_its_level() -> void:
+	var stage := Stage.new(3)
 	assert_eq(stage.points_needed(), _sum(0, 10))
 	assert_false(stage.finish() or stage.secured())
-	assert_false(stage.assign(C, _sum(0, 9))["secures"])
+	var short := stage.assign(C, _sum(0, 9))
+	assert_eq([short["secures"], short["target"]], [false, 10])
 	assert_eq([stage.points_needed(), stage.lost_reason(1), stage.lost_reason(0)], [Stage.cost_of(C, 9), "", Stage.LOST_NO_GOAL])
 	assert_true(stage.assign(C, stage.points_needed())["secures"])
 	assert_eq([stage.points_needed(), stage.level(), stage.lost_reason(0)], [0.0, 10, ""])
 	assert_false(stage.assign(C, 1.0e6)["secures"], "nur einmal")
-	assert_true(stage.under_rule(C))
+	assert_true(stage.at_goal(C))
+	assert_false(stage.at_goal(Stage.AMOUNT) or stage.at_goal(Stage.RARITY) or stage.at_goal(-1))
 	assert_true(stage.finish())
-	assert_false(stage.under_rule(C), "die Regel fällt mit dem Boss")
+	assert_false(stage.at_goal(C), "nur solange sie läuft")
 
-func test_a_boss_below_his_level_ends_the_run() -> void:
+func test_only_the_centre_of_a_goal_stage_is_at_the_goal() -> void:
+	var free := _stage()
+	free.bars[C]["rules"] = _rules([BarRule.SWIFT])
+	assert_false(free.at_goal(C), "eine Regel macht keine Ziel-Etappe")
+
+func test_a_shifted_target_secures_at_its_own_level() -> void:
+	var stage := Stage.new(3, null, 7)
+	assert_false(stage.assign(C, _sum(0, 6))["secures"])
+	var receipt := stage.assign(C, Stage.cost_of(C, 6))
+	assert_eq([receipt["secures"], receipt["target"], stage.can_finish()], [true, 7, true])
+
+func test_a_goal_stage_below_its_target_ends_the_run() -> void:
 	var stage := Stage.new(6)
 	stage.assign(C, _sum(0, 19))
 	assert_eq(stage.conclude(1), "")
@@ -216,9 +268,9 @@ func test_a_boss_below_his_level_ends_the_run() -> void:
 func test_a_level_brought_along_is_safe_from_the_start() -> void:
 	var stage := _stage(2)
 	stage.assign(C, _sum(0, 11))
-	var boss := Stage.new(3, stage, BarRule.make(BarRule.SWIFT))
-	assert_true(boss.secured() and boss.can_finish() and boss.under_rule(C))
-	assert_false(boss.assign(C, 1.0e5)["secures"])
+	var next := Stage.new(3, stage)
+	assert_true(next.secured() and next.can_finish() and next.at_goal(C))
+	assert_false(next.assign(C, 1.0e5)["secures"])
 
 # --- Chancen ---
 

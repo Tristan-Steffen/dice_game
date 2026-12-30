@@ -4,18 +4,22 @@ extends GutTest
 
 ## Der Katalog wird mit allen Mechaniken geprüft, auch den geparkten.
 func before_each() -> void:
+	BarRule.ENABLED = true
 	SideBet.ENABLED = true
 	ExpansionRig.ENABLED = true
 
 func after_each() -> void:
+	BarRule.ENABLED = false
 	SideBet.ENABLED = false
 	ExpansionRig.ENABLED = false
 
 ## Geparkte Mechaniken haben weder Eintrag noch Verweis.
 func test_parked_mechanics_are_silent() -> void:
+	BarRule.ENABLED = false
 	SideBet.ENABLED = false
 	ExpansionRig.ENABLED = false
-	for id in [Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.ANSAGE, Lexikon.NEBENWETTE]:
+	assert_true(Lexikon.ids_in_category(Lexikon.CAT_REGELN).is_empty())
+	for id in [Lexikon.REGEL, Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.ANSAGE, Lexikon.NEBENWETTE]:
 		assert_true(Lexikon.parked(id))
 		assert_false(Lexikon.has_entry(id), id)
 	assert_true(Lexikon.ids_in_category(Lexikon.CAT_EXPANSIONS).is_empty())
@@ -195,7 +199,7 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 
 
 func test_the_run_terms_have_entries() -> void:
-	for id in [Lexikon.ETAPPE, Lexikon.BALKEN, Lexikon.ABSCHNITT, Lexikon.MENGE, Lexikon.AUFSTIEG, Lexikon.LEVEL, Lexikon.BOSS, Lexikon.REGEL, Lexikon.BEENDEN, Lexikon.TRESOR,
+	for id in [Lexikon.ETAPPE, Lexikon.BALKEN, Lexikon.ABSCHNITT, Lexikon.MENGE, Lexikon.AUFSTIEG, Lexikon.LEVEL, Lexikon.ZIEL, Lexikon.ANGEBOT, Lexikon.AUSBAU, Lexikon.PRESTIGE, Lexikon.STARTKOSTEN, Lexikon.STARTSATZ, Lexikon.FREIWURF, Lexikon.VERSICHERUNG, Lexikon.ZUGABE, Lexikon.REGEL, Lexikon.BEENDEN, Lexikon.TRESOR,
 			Lexikon.BEUTE,
 			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
 			Lexikon.SCHULDEN, Lexikon.ANSAGE]:
@@ -218,17 +222,32 @@ func test_the_station_is_gone_from_the_lexikon() -> void:
 		"die Presse kennt kein Dock")
 
 func test_the_loot_entries_link_their_words() -> void:
-	assert_string_contains(Lexikon.linkify("Der Boss ist besiegt."), "[url=%s]" % Lexikon.BOSS)
+	assert_string_contains(Lexikon.linkify("In der Ziel-Etappe."), "[url=%s]" % Lexikon.ZIEL)
 	assert_string_contains(Lexikon.linkify("Die Beute liegt in der Grube."), "[url=%s]" % Lexikon.BEUTE)
-	assert_string_contains(String(Lexikon.entry(Lexikon.BOSS)["body"]), "%d Level" % Stage.LEVELS_PER_BOSS)
+	assert_string_contains(String(Lexikon.entry(Lexikon.ZIEL)["body"]), "Level %d in Etappe %d" % [Stage.LEVELS_PER_GOAL, Stage.STAGES_PER_GOAL])
+	assert_string_contains(String(Lexikon.entry(Lexikon.STARTKOSTEN)["body"]), BigNumber.factor(Prestige.start_scale(1)))
+	assert_string_contains(String(Lexikon.entry(Lexikon.PRESTIGE)["body"]), "Level 20 gibt 40")
+	for set_id in StartSet.ids():
+		assert_string_contains(String(Lexikon.entry(Lexikon.STARTSATZ)["body"]), String(StartSet.CATALOG[set_id]["text"]))
 	assert_string_contains(String(Lexikon.entry(Lexikon.ABSCHNITT)["body"]), "höchstens %d" % Stage.MAX_SECTIONS)
 	assert_string_contains(String(Lexikon.entry(Lexikon.AUFSTIEG)["body"]), StageText.percent(Stage.rise_at(1)))
 
+## Die Einträge nennen die Zahl des gespeicherten Wegs; ihre id ist der Schlüssel des Wegs.
+func test_an_upgraded_thing_speaks_with_its_own_number() -> void:
+	for key in ItemPath.keys():
+		assert_true(Lexikon.has_entry(key), key)
+	assert_true(Lexikon.set_paths({"charm:house_joker": 2, "essence:halogen": 1}))
+	assert_eq(Lexikon.entry("charm:house_joker")["body"], "+14 Mult.")
+	assert_eq(Lexikon.entry("essence:halogen")["body"], "+9 Mult.")
+	assert_false(Lexikon.set_paths({"charm:house_joker": 2, "essence:halogen": 1}), "derselbe Stand baut nichts neu")
+	Lexikon.set_paths({})
+	assert_eq(Lexikon.entry("charm:house_joker")["body"], Charm.house_joker().description)
+
 ## Gestorbene Mechaniken stehen in keinem Eintrag.
 func test_no_entry_names_dead_mechanics() -> void:
-	var dead := RegEx.create_from_string("(?i)\\b(gems?|topf|hebung(en)?|sofortgewinn|gewinntafel|durchgang|ein doppel|balken-regel|chance auf ein)\\b")
+	var dead := RegEx.create_from_string("(?i)\\b(gems?|boss(e|en|es)?|akte?|endlos|sieg|topf|hebung(en)?|sofortgewinn|gewinntafel|durchgang|ein doppel|balken-regel|chance auf ein)\\b")
 	for id: String in Lexikon.entries():
-		var hit := dead.search(String(Lexikon.entry(id)["body"]))
+		var hit := dead.search(String(Lexikon.entry(id)["body"]) + " " + Lexikon.summary(id))
 		assert_null(hit, "%s nennt %s" % [id, hit.get_string() if hit != null else ""])
 
 func test_no_entry_names_the_dead_bundles() -> void:
@@ -251,6 +270,7 @@ func _assert_chapters_complete() -> void:
 
 func test_every_entry_is_in_exactly_one_chapter() -> void:
 	_assert_chapters_complete()
+	BarRule.ENABLED = false
 	SideBet.ENABLED = false
 	ExpansionRig.ENABLED = false
 	_assert_chapters_complete()
@@ -284,7 +304,7 @@ func test_entries_carry_meta_and_rarity() -> void:
 		assert_between(int(e["rarity"]), 0 if e["category"] in goods else -1, Pack.RARITY_LEGENDARY, id)
 		if int(e["rarity"]) >= 0:
 			assert_string_starts_with(String(e["meta"]), Pack.rarity_name(e["rarity"]))
-		for word in ["Seltenheit:", "Schwarzmarktware", "Phase:", "Erhältlich:", "Zahl-Gravur,", "Boss-Regel."]:
+		for word in ["Seltenheit:", "Schwarzmarktware", "Phase:", "Erhältlich:", "Zahl-Gravur,", "Regel."]:
 			assert_false(String(e["body"]).contains(word), "%s: %s" % [id, word])
 
 # --- Stempel, Pakete, Geld ------------------------------------------------------

@@ -1,11 +1,10 @@
 extends RefCounted
 ## EIN simulierter Lauf: nur core/ und data/, der Bot entscheidet jede Frage. Reihenfolge wie
 ## scene_root: Laden → Schwarzmarkt → Werkstatt → begin_stage → je Hand Block, Wurf, Balken, Nehmen,
-## neue Regel → Beenden oder die letzte Hand → finish → take_pot → Laden der nächsten Etappe.
+## Beenden oder die letzte Hand → finish → take_pot → Angebot → Laden der nächsten Etappe.
 
 const SimBan := preload("res://tools/sim/sim_ban.gd")
 
-const ENDED_WON := "won"
 const ENDED_MAX := "max_stages"
 const ENDED_ERROR := "error"
 ## Netze gegen Endlosschleifen (ein Lauf, der sie reißt, ist ein Fehler, kein Hänger).
@@ -36,7 +35,7 @@ var expansions_log: Array = []
 var max_debt := 0
 var credit_seen := 0
 
-## Spielt den Lauf und liefert die Protokoll-Zeile.
+## Spielt den Lauf bis zum verfehlten Ziel, höchstens max_stages Etappen, und liefert die Protokoll-Zeile.
 func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -> Dictionary:
 	seed_value = p_seed
 	bot = p_bot
@@ -47,7 +46,6 @@ func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -
 	run = GameRun.new_run()
 	engine = RoundEngine.new(run)
 	_apply_grants()
-	_note_boss_rule()
 	bot.begin_run(self)
 	var ended := ENDED_MAX
 	var reached := 0
@@ -60,8 +58,7 @@ func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -
 			_fail("Etappe beginnt nicht")
 			break
 		cur["round"] = run.stage_number
-		if run.stage.boss and run.boss_rule != null:
-			_take("condition", run.boss_rule.id)
+		_note_rules()
 		if not _rig_pending() or not _announce() or not _check():
 			break
 		var mark := _mark()
@@ -81,12 +78,9 @@ func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -
 			ended = String(result.get("lost_reason", ""))
 			break
 		reached = run.stage_number
-		if run.last_win["boss"]:
-			_note_boss_rule()
 		if not _take_pot() or not _check():
 			break
-		if bool(result.get("run_won", false)):
-			ended = ENDED_WON
+		if not _answer_offer() or not _check():
 			break
 		if not _rig_choice() or not _check():
 			break
@@ -102,7 +96,6 @@ func line(ended: String, reached: int, banned: Array) -> Dictionary:
 		"banned": banned,
 		"reached_round": reached,
 		"ended": ended,
-		"won": ended == ENDED_WON,
 		"stages_won": run.stages_won,
 		"expansions": expansions_log,
 		"rig": run.rig.owned_ids(),
@@ -201,7 +194,7 @@ func _apply_grants() -> void:
 # --- Etappen-Protokoll ------------------------------------------------------------------
 
 ## Die Schlüssel lesen report.py und ablate.py: "round" ist die Nummer der Etappe, "blind" die Kosten der
-## sichtbaren Mitte am Ende, "level" ihr Level, "target" das des Bosses, "centre_runs" die in dieser Etappe gewonnenen.
+## sichtbaren Mitte am Ende, "level" ihr Level, "target" das Ziel, "centre_runs" die in dieser Etappe gewonnenen.
 func _open_stage_log() -> void:
 	cur = {"round": run.stage_number, "fumbles": 0, "rerolls": 0,
 		"forgiven": {}, "dep": {}, "shattered": {}, "pot": {}, "money": {}, "energy": {},
@@ -212,7 +205,7 @@ func _close_stage_log(result: Dictionary) -> void:
 	cur["points"] = snappedf(run.stage_points, 0.1)
 	cur["level"] = run.stage.level()
 	cur["target"] = run.stage.target
-	cur["boss"] = run.stage.boss
+	cur["goal_stage"] = run.stage.goal_stage
 	cur["centre_runs"] = run.stage.levels_won()
 	cur["sections"] = run.stage.sections_filled()
 	cur["won"] = bool(result.get("won", false))
@@ -302,11 +295,11 @@ func _rig_choice() -> bool:
 
 # --- Hände -----------------------------------------------------------------------
 
-## Die neue Regel des nächsten Bosses: eine gesperrte tauschen, dann notieren.
-func _note_boss_rule() -> void:
+## Die Regeln der Mitte (geparkt, BarRule.ENABLED): eine gesperrte tauschen, dann notieren.
+func _note_rules() -> void:
 	ban.filter_rules(self)
-	if run.boss_rule != null:
-		_offer("condition", run.boss_rule.id)
+	for rule: BarRule in run.stage.bars[Stage.CENTER]["rules"]:
+		_take("condition", rule.id)
 
 ## Je Hand: beenden oder werfen.
 func _play_hands() -> bool:
@@ -399,6 +392,32 @@ func _take_pot() -> bool:
 	for pack: Pack in receipt["packs"]:
 		_take("pot_soul" if pack.targets_die() else "pot_card", pack.essence_id if pack.targets_die() else _card_id(pack))
 	return _install_modules()
+
+## Das Angebot nach dem Topf: eine Karte oder ablehnen.
+func _answer_offer() -> bool:
+	if run.offer.is_empty():
+		return true
+	step = "stage %d offer" % run.stage_number
+	ban.filter_offer(self)
+	if run.offer.is_empty():
+		return true
+	for card: Dictionary in run.offer["cards"]:
+		_offer("offer", String(card["id"]))
+	var pick: Dictionary = bot.pick_offer(self)
+	if pick.is_empty():
+		run.decline_offer()
+		return true
+	var mark := _mark()
+	var receipt := run.book_offer(int(pick["index"]), int(pick.get("charm", -1)), int(pick.get("block", -1)))
+	if receipt.is_empty():
+		_fail("Angebot %s verweigert" % [pick])
+		return false
+	_book_delta(mark, "offer")
+	_take("offer", String(receipt["id"]))
+	var pack := run.pack_by_uid(int(receipt["uid"]))
+	if pack != null and pack.targets_die():
+		_take("soul", pack.essence_id)
+	return true
 
 # --- Punkt-Anteile ---------------------------------------------------------------
 

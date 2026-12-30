@@ -736,7 +736,7 @@ static func lead_apron() -> Charm:
 	return _make(LEAD_APRON, "Bleischürze", "Radon: +3 statt +2 Augen je Mitwürfel.")
 
 static func storm_glass() -> Charm:
-	return _make(STORM_GLASS, "Sturmglas", "Elmsfeuer wirkt immer wie an der Mitte beim Boss.")
+	return _make(STORM_GLASS, "Sturmglas", "Elmsfeuer wirkt immer wie an der Mitte der Ziel-Etappe.")
 
 static func lightning_rod() -> Charm:
 	return _make(LIGHTNING_ROD, "Blitzableiter", "Kugelblitz: Krit ×(2 + gewertete Kugelblitz-Würfel).")
@@ -925,14 +925,14 @@ static func bar_tap() -> Charm:
 
 static func relief_valve() -> Charm:
 	return _make(RELIEF_VALVE, "Überlaufventil",
-		"Was über einen vollen Seitenbalken hinausgeht, fließt zur Hälfte in die Mitte. Nicht beim Boss.")
+		"Was über einen vollen Seitenbalken hinausgeht, fließt zur Hälfte in die Mitte.")
 
 static func perpetual_motion() -> Charm:
 	return _make(PERPETUAL_MOTION, "Perpetuum mobile", "Hand, die einen Seitenbalken füllt, verbraucht keinen Einsatz.")
 
 static func carbon_paper() -> Charm:
 	return _make(CARBON_PAPER, "Durchschlagpapier",
-		"Erste Hand der Etappe zählt voll in allen drei Balken. Beim Boss nie zusätzlich in der Mitte.")
+		"Erste Hand der Etappe zählt voll in allen drei Balken.")
 
 static func coin_sieve() -> Charm:
 	return _make(COIN_SIEVE, "Münzsieb", "Neue Rohlinge unter der Mitte sind nie Chips.")

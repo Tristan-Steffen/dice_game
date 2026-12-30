@@ -119,7 +119,7 @@ func inspect(charm: Charm) -> void:
 	inspect_root.add_child(inspect_thumb)
 	inspect_root.move_child(inspect_thumb, 1)  # zwischen Zurück-Knopf und Name
 	inspect_name_label.text = _display_name(charm, _owned_ids().has(charm.id))
-	inspect_desc_label.text = charm.description
+	inspect_desc_label.text = PathText.charm_hover(charm)
 	_refresh_grant_button()
 	list_root.visible = false
 	inspect_root.visible = true
@@ -190,7 +190,7 @@ func _build_row(charm: Charm, is_owned: bool) -> Control:
 	text.add_child(name_label)
 
 	var desc := Label.new()
-	desc.text = charm.description
+	desc.text = PathText.charm_text(charm)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	CasinoStyle.style_body_label(desc, 13)
 	text.add_child(desc)

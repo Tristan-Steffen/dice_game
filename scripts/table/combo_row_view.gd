@@ -282,7 +282,7 @@ func _build_line(line: int) -> void:
 	var plate := _put("Grund%d" % line, _box(Vector3(seam - left - 0.5, 0.02, line_pitch(_depth) * 0.96)),
 		Vector3((seam + left) * 0.5, TOP + 0.035, z), ground)
 	var entry := {"ground": ground, "plate": plate, "glow": 0.0, "spot": false, "throttled": false,
-		"option": Option.OFF, "score": 0.0, "points_value": 0, "mult_value": 1, "call": ""}
+		"option": Option.OFF, "score": 0.0, "points_value": "0", "mult_value": "×1", "call": ""}
 	for part_name in ["name", "points", "mult", "state"]:
 		entry[part_name] = _label(self, "%s%d" % [String(part_name).capitalize(), line])
 	(entry["state"] as Label3D).modulate = THROTTLE_COLOR
@@ -313,11 +313,11 @@ func sync_cell(key: String, cell: ComboCellView) -> void:
 		return
 	var entry := _lines[line]
 	var title: Label3D = entry["name"]
-	if title.text == cell.combo_name and entry["points_value"] == cell.points and entry["mult_value"] == cell.mult:
+	if title.text == cell.combo_name and entry["points_value"] == cell.points_text() and entry["mult_value"] == cell.mult_text():
 		return
 	title.text = cell.combo_name
-	entry["points_value"] = cell.points
-	entry["mult_value"] = cell.mult
+	entry["points_value"] = cell.points_text()
+	entry["mult_value"] = cell.mult_text()
 	_layout_line(line)
 
 ## Feste Spalten: rechtsbündig Mult und Punkte (gedrosselt AUS), links der Name. Was nicht paßt, schrumpft.
@@ -328,8 +328,8 @@ func _layout_line(line: int) -> void:
 	var left := -_length * 0.5 + TEXT_LEFT
 	var right := seam_x() - TEXT_RIGHT - TIER_ROOM
 	var off: bool = entry["throttled"]
-	(entry["points"] as Label3D).text = "" if off else str(entry["points_value"])
-	(entry["mult"] as Label3D).text = "" if off else "×%d" % entry["mult_value"]
+	(entry["points"] as Label3D).text = "" if off else String(entry["points_value"])
+	(entry["mult"] as Label3D).text = "" if off else String(entry["mult_value"])
 	(entry["state"] as Label3D).text = "AUS" if off else ""
 	_seat_text(entry["mult"], em, right, 1.0, z, em * (MULT_COLUMN - 0.15))
 	var points_w := _seat_text(entry["points"], em, right - em * MULT_COLUMN, 1.0, z, em * POINTS_COLUMN)

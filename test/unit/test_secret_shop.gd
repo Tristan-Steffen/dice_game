@@ -78,7 +78,8 @@ func test_the_projector_needs_its_energy() -> void:
 
 func test_the_projector_price_climbs_with_every_purchase() -> void:
 	var run := _projector_run()
-	run.projectors = GameRun.START_PROJECTORS + 2
+	for n in 2:
+		run._add_projector()
 	assert_eq(run.projector_price(), GameRun.PROJECTOR_PRICE_STEP * 3)
 
 func test_no_projector_lies_out_once_all_ports_are_taken() -> void:
@@ -107,24 +108,24 @@ func _secret_charms() -> Array[Charm]:
 
 # --- Der TRESOR -----------------------------------------------------------------
 
-func _win_act(run: GameRun) -> void:
-	for n in Stage.STAGES_PER_ACT:
+func _reach_goal(run: GameRun) -> void:
+	for n in Stage.STAGES_PER_GOAL:
 		Drive.win(run)
 
-func test_the_first_boss_opens_the_vault_with_a_projector() -> void:
+func test_the_first_goal_opens_the_vault_with_a_projector() -> void:
 	var run := _run()
 	assert_eq(run.secret_bays(), GameRun.SECRET_BAYS)
-	_win_act(run)
+	_reach_goal(run)
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS_MAX)
 	var offer: Dictionary = run.secret_stock.back()
 	assert_eq(offer[GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
 	_assert_near(int(offer[GameRun.OFFER_PRICE]), run.projector_price())
-	_win_act(run)
+	_reach_goal(run)
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS_MAX, "nur einmal")
 
 func test_a_listed_projector_is_not_doubled_by_the_vault() -> void:
 	var run := _projector_run()
-	_win_act(run)
+	_reach_goal(run)
 	var kinds := run.secret_stock.map(func(o: Dictionary) -> String: return o[GameRun.OFFER_KIND])
 	assert_eq(kinds.count(GameRun.KIND_PROJECTOR), 1)
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS_MAX)

@@ -325,7 +325,7 @@ func test_the_plate_counts_the_uses_left() -> void:
 		assert_eq(_albedo(lamp), PoolFeederSled.USE_ON if u < 2 else PoolFeederSled.USE_OFF)
 	assert_null(sled.lamella(6).get_node_or_null("Schild/Einsatz0"), "leere Kassetten tragen keine Lampen")
 
-func test_the_supply_scene_seats_five_blocks() -> void:
+func test_the_supply_scene_seats_every_block() -> void:
 	var pool := (load("res://scenes/dice_pool_tray.tscn") as PackedScene).instantiate() as DiceTrayView
 	add_child_autofree(pool)
 	assert_eq(pool.rows * pool.columns, GameRun.POOL_SIZE)

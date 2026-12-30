@@ -178,8 +178,8 @@ static func miasma() -> Essence:
 
 static func st_elmos_fire() -> Essence:
 	return _make(ST_ELMOS_FIRE, "Elmsfeuer",
-		"+1 Auslösung, an der Mitte beim Boss +3.",
-		"+1 Auslösung, an der Mitte beim Boss +3", Rarity.RARE, Color(0.4, 0.6, 1.0))
+		"+1 Auslösung, an der Mitte der Ziel-Etappe +3.",
+		"+1 Auslösung, an der Mitte der Ziel-Etappe +3", Rarity.RARE, Color(0.4, 0.6, 1.0))
 
 static func ball_lightning() -> Essence:
 	return _make(BALL_LIGHTNING, "Kugelblitz",
@@ -248,7 +248,7 @@ static func cherenkov() -> Essence:
 
 static func shooting_star() -> Essence:
 	return _make(SHOOTING_STAR, "Sternschnuppe",
-		"Erste Hand der Etappe und beim Boss die erste an der Mitte: einmal Krit ×4.",
+		"Erste Hand der Etappe, in der Ziel-Etappe auch die erste an der Mitte: einmal Krit ×4.",
 		"erste Hand: Krit ×4", Rarity.RARE, Color(1.0, 0.95, 0.75))
 
 static func foxfire() -> Essence:
@@ -283,7 +283,7 @@ static func background_radiation() -> Essence:
 
 static func gamma_burst() -> Essence:
 	return _secret(_make(GAMMA_BURST, "Gammablitz",
-		"Erste Hand der Etappe und beim Boss die erste an der Mitte: jede Auslösung Krit ×10.",
+		"Erste Hand der Etappe, in der Ziel-Etappe auch die erste an der Mitte: jede Auslösung Krit ×10.",
 		"erste Hand: kritet ×10", Rarity.LEGENDARY, Color(0.9, 0.8, 1.0)))
 
 static func antimatter() -> Essence:

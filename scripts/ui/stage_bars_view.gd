@@ -34,7 +34,7 @@ const FOOT_Y := 243.0
 const FOOT_FONT := 34
 const CENTER_BAR_Y := 60.0
 const CENTER_BAR_HIGH := 46.0
-## Die Marke der Boss-Regel steht zwischen Titel und Zahl.
+## Die Marke einer Regel (geparkt, BarRule.ENABLED) steht zwischen Titel und Zahl.
 const MARK_Y := 12.0
 const MARK_HIGH := 40.0
 const MARK_FONT := 32
@@ -60,6 +60,7 @@ const MUTED := Color(0.62, 0.66, 0.78)
 const CYAN := Color("#8be9fd")
 const GOLD := Color("#ffd319")
 const RED := Color("#ff5555")
+const ORANGE := Color("#ffb38a")
 const GREEN := Color("#50fa7b")
 const DARK := Color(0.35, 0.36, 0.42)
 const SEGMENT_FILLS: Array[Color] = [Color("#2bb8d6"), Color("#3a9be6"), Color("#4f7dff"), Color("#8f7dff"), Color("#ffb020")]
@@ -322,7 +323,7 @@ func frame_at(pixel: Vector2) -> int:
 	return -1
 
 ## Was unter dem Display-Pixel steht: Vector2i(Balken, Teil), Teil = Abschnitt (an der Mitte auch sein Platz in der
-## Wanne, an den Seiten immer 0) oder StageText.PART_RULE = die Marke der Boss-Regel; NOTHING = nichts.
+## Wanne, an den Seiten immer 0) oder StageText.PART_RULE = die Marke einer Regel; NOTHING = nichts.
 func part_at(pixel: Vector2) -> Vector2i:
 	var i := frame_at(pixel)
 	if i < 0 or passing(i) or mode_of(_state, i) != MODE_BAR:
@@ -438,7 +439,7 @@ func _draw_bar(i: int) -> void:
 		number = "%s / %s" % [StageText.points(shown), StageText.points(float(m["goal"]))]
 	var said := center and String(m["foot"][0]) != ""
 	var title_wide := _wide(m["title"], int(TITLE_FONT * u))
-	var title_tint := GREEN if center and StageText.boss_beaten(shown_state()) else main
+	var title_tint := GREEN if center and StageText.goal_reached(shown_state()) else main
 	if said:
 		_text(Vector2(x + wide, y + TITLE_Y * u), m["foot"][0], int(OFFER_FONT * u), m["foot"][1], 2, _title_room(m, u))
 	else:

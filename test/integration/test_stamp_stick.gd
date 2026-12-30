@@ -117,6 +117,15 @@ func test_an_essence_is_a_triple_tube_that_fits_the_reader() -> void:
 		assert_lt(StampStick.VIAL_TOP, PressBenchBody.MAW.x * 0.5 + StampStick.THICK * 0.5)
 		assert_lte(box.end.x, StampStick.LENGTH + 0.01)
 
+func test_only_an_essence_with_two_charges_wears_lamps() -> void:
+	assert_eq(_stick(Pack.essence_card(Essence.HELIUM)).lamp_count(), 0)
+	var pack := Pack.essence_card(Essence.HELIUM).lift({}, {ItemPath.essence(Essence.HELIUM): ItemPath.last(ItemPath.essence(Essence.HELIUM))})
+	var stick := _stick(pack)
+	assert_eq([stick.lamp_count(), stick.lit_lamps()], [2, 2])
+	pack.charges = 1
+	stick.set_pack(pack)
+	assert_eq([stick.lamp_count(), stick.lit_lamps()], [2, 1])
+
 func test_draining_empties_the_tubes() -> void:
 	var stick := _stick(Pack.essence_card(Essence.NEON))
 	assert_eq(stick.fill(), 1.0)

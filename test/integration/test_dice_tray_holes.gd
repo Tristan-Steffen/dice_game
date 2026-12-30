@@ -143,3 +143,14 @@ func test_die_beiden_tray_spannen_messen_wie_eh_und_je() -> void:
 	assert_almost_eq(hi.y - lo.y, (tray.columns - 1) * sy + LEGACY_Z, 0.0001, "und ihre Breite")
 	assert_almost_eq(lo.x, tray.global_position.x - (tray.rows - 1) / 2.0 * sx, 0.0001)
 	assert_almost_eq(lo.y, tray.global_position.z - (tray.columns - 1) / 2.0 * sy, 0.0001)
+
+func test_a_given_block_stands_dark() -> void:
+	tray.fill(_dice(12))
+	tray.set_dark_rows([1] as Array[int])
+	assert_false(tray.slot_face_displays[0].dimmed())
+	assert_true(tray.slot_face_displays[tray.columns].dimmed())
+	tray.set_veil(1.0)
+	tray.set_veil(0.0)
+	assert_true(tray.slot_face_displays[tray.columns].dimmed(), "der Schleier des Tabletts nimmt ihn nicht mit")
+	tray.set_dark_rows([] as Array[int])
+	assert_false(tray.slot_face_displays[tray.columns].dimmed())

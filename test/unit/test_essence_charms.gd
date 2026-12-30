@@ -267,6 +267,12 @@ func test_the_phosphor_store_accumulates_and_survives_the_round():
 	assert_eq(run.phosphor_store(die), 42, "der Speicher sammelt, er überschreibt nicht")
 	run.reset_stage_counters()
 	assert_eq(run.phosphor_store(die), 42, "und überlebt die Runde")
+	run.note_phosphor_stores(defs, {"die_steps": [{"slot": 0, "base_contribution": 2.5e18}]})
+	run.note_phosphor_stores(defs, {"die_steps": [{"slot": 0, "base_contribution": 9.0e18}]})
+	assert_almost_eq(run.phosphor_store(die) / 1.15e19, 1.0, 0.0001, "auch über die Grenze einer ganzen Zahl")
+	run = GameRun.new_run()
+	run.note_phosphor_stores(defs, {"die_steps": [{"slot": 0, "base_contribution": 7.5}]})
+	assert_eq(run.phosphor_store(die), 7.5, "nichts wird abgeschnitten")
 
 func test_the_fluorescent_tube_stores_the_mult_too():
 	var run := GameRun.new_run()
@@ -288,7 +294,7 @@ func test_the_mult_store_never_counts_a_crit():
 		_m(["", ""]), {}, ctx)
 	var step: Dictionary = breakdown["die_steps"][0]
 	assert_almost_eq(float(step["crit_x"]), EssenceEffects.XENON_CRIT, 0.0001, "der Krit zündet wirklich")
-	assert_almost_eq(float(step["mult_contribution"]), float(EssenceEffects.HALOGEN_MULT), 0.0001,
+	assert_almost_eq(float(step["mult_contribution"]), 5.0, 0.0001,
 		"nur der eigene Mult-Anteil, nie der Krit")
 
 func test_the_block_counters_reset_with_the_stage():

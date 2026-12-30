@@ -19,7 +19,7 @@ func test_the_page_shows_the_stage_state() -> void:
 	hub.set_loot([PotPrize.money_piece(Pack.RARITY_RARE)], "−1 Stück Beute")
 	assert_eq(hub.home.stake()["pieces"].size(), 1)
 
-## Boss und Beute erklären sich erst unter dem Zeiger, die Matrix ebenso.
+## Ziel, Prestige und Beute erklären sich erst unter dem Zeiger, die Matrix ebenso.
 func test_details_wait_for_the_pointer() -> void:
 	var hub := _hub()
 	var run := GameRun.new_run()
@@ -29,8 +29,10 @@ func test_details_wait_for_the_pointer() -> void:
 	await wait_frames(2)
 	var plan := StageHomeView.layout(hub.home.size)
 	var origin := hub.home.get_global_rect().position
-	hub.point_at(origin + (plan["boss"] as Rect2).get_center())
-	assert_eq(hub.home.lines(), StageText.peek_boss(run.stage_state()))
+	hub.point_at(origin + (plan["goal"] as Rect2).get_center())
+	assert_eq(hub.home.lines(), StageText.peek_goal(run.stage_state()))
+	hub.point_at(origin + (plan["worth"] as Rect2).get_center())
+	assert_eq(hub.home.lines(), StageText.peek_prestige(run.stage_state()))
 	hub.point_at(origin + (plan["stake"] as Rect2).get_center())
 	assert_string_contains(hub.home.lines()["line"], "−1 Stück Beute")
 	assert_false(hub.reroll_panel.visible, "ohne Wurf keine Matrix")
@@ -39,7 +41,7 @@ func test_details_wait_for_the_pointer() -> void:
 	hub.point_at(Vector2(-1, -1))
 	assert_false(hub.reroll_panel.visible)
 	hub.settings_button.pressed.emit()
-	hub.point_at(origin + (plan["boss"] as Rect2).get_center())
+	hub.point_at(origin + (plan["goal"] as Rect2).get_center())
 	assert_eq(hub.home.spot, "", "unter dem offenen Menü schweigt die Seite")
 
 func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
@@ -51,16 +53,14 @@ func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
 	assert_ne(hub.home.hand_log()["need"], StageText.log_card(run.stage_state())["need"], "eine Hand weniger verlangt mehr von jeder")
 	assert_string_contains(hub.home.lines()["hint"], "100 Punkte verfallen")
 
-## Die Kurzform jeder Regel in jeder Stufe paßt in ihre Zeile.
-func test_every_boss_rule_fits_its_line() -> void:
+## Vorsprung und Fälligkeit teilen sich eine Zeile, ohne zu schrumpfen.
+func test_the_lead_fits_its_line() -> void:
 	var hub := _hub()
 	var font := hub.home.get_theme_default_font()
 	var k := hub.home.size.x / StageHomeView.DRAW_WIDE
-	var room: float = StageHomeView.layout(hub.home.size)["line"].size.x - 60.0 * k
-	for id in BarRule.ids():
-		for step in BarRule.step_count(id):
-			var rule := BarRule.make(id, step)
-			assert_lte(font.get_string_size(StageText.rule_short({"id": rule.id, "value": rule.value()}), HORIZONTAL_ALIGNMENT_LEFT, -1, int(StageHomeView.LINE_FONT * k)).x, room, id)
+	var room: float = StageHomeView.layout(hub.home.size)["line"].size.x
+	for text: String in [StageText.lead_text(-188), StageText.lead_text(0), "Ziel in dieser Etappe", "Ziel in Etappe 120"]:
+		assert_lte(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(StageHomeView.LINE_FONT * k)).x, room * 0.48, text)
 
 func test_the_header_carries_money_and_energy() -> void:
 	var hub := _hub()
@@ -79,9 +79,9 @@ func test_the_parts_never_overlap_and_stay_inside() -> void:
 		assert_true(area.grow(0.5).encloses(rects[i]), "Teil %d liegt auf der Seite" % i)
 		for j in range(i + 1, rects.size()):
 			assert_false(rects[i].intersects(rects[j]), "%d überdeckt %d" % [i, j])
-	assert_true((plan["path"] as Rect2).grow(0.5).encloses(plan["boss"]))
-	assert_true((plan["foot"] as Rect2).grow(0.5).encloses(plan["run"]))
-	assert_lt((plan["run"] as Rect2).end.x, hub.settings_button.get_global_rect().position.x - hub.global_position.x, "neben dem Menü")
+	assert_true((plan["path"] as Rect2).grow(0.5).encloses(plan["goal"]))
+	assert_true((plan["foot"] as Rect2).grow(0.5).encloses(plan["worth"]))
+	assert_lt((plan["worth"] as Rect2).end.x, hub.settings_button.get_global_rect().position.x - hub.global_position.x, "neben dem Menü")
 	assert_lte((plan["path"] as Rect2).end.y, StageHomeView.PIT_SIGHT * hub.home.size.x / StageHomeView.DRAW_WIDE, "von der Grube aus sichtbar")
 	assert_true(Rect2(Vector2.ZERO, hub.size).grow(0.5).encloses(
 		Rect2(hub.footer.global_position - hub.global_position, hub.footer.size)))

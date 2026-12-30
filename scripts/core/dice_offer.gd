@@ -130,22 +130,25 @@ static func soul_pack_rarities(card_pack: CardPack, rng: RandomNumberGenerator =
 	return out
 
 ## Die drei Essenz-Karten eines Essenz-Pakets: ohne Dublette, kein Unikat aus owned und
-## keines zweimal. owned = GameRun.owned_essence_ids (Würfel UND Karten).
+## keines zweimal; die versprochene (sure) nimmt einen der Plätze. owned = GameRun.owned_essence_ids (Würfel UND Karten).
 static func roll_soul_cards(card_pack: CardPack, owned: Array[String],
-		rng: RandomNumberGenerator = null) -> Array[Pack]:
+		rng: RandomNumberGenerator = null, paths := {}) -> Array[Pack]:
 	var out: Array[Pack] = []
 	if card_pack == null:
 		return out
-	var taken: Array[String] = owned.duplicate()
 	var chosen: Array[String] = []
 	var floor_rarity := int(Essence.Rarity.RARE) if card_pack.secret else int(Essence.Rarity.COMMON)
-	for rarity in soul_pack_rarities(card_pack, rng):
-		var soul := _soul_for(rarity, floor_rarity, card_pack.secret, taken, chosen, rng)
-		if soul == "":
-			continue
-		chosen.append(soul)
-		if Essence.by_id(soul).unique:
-			taken.append(soul)
+	var rarities := soul_pack_rarities(card_pack, rng)
+	var promised := Essence.by_id(card_pack.sure) if card_pack.sure != "" else null
+	if promised != null and not (promised.unique and owned.has(promised.id)):
+		# Trägt sie nicht die Seltenheit des Pakets, bleibt deren sicherer Platz bestehen.
+		rarities.remove_at(0 if int(promised.rarity) == card_pack.rarity else rarities.size() - 1)
+		chosen.append(promised.id)
+	for rarity in rarities:
+		var soul := _soul_for(rarity, floor_rarity, card_pack.secret, owned, chosen, rng, paths)
+		if soul != "":
+			chosen.append(soul)
+	for soul in chosen:
 		out.append(Pack.essence_card(soul))
 	return CardPack.shuffled(out, rng)
 
@@ -162,7 +165,7 @@ static func roll_tradeable_soul(owned: Array[String], rarity: int,
 
 ## Eine Essenz dieser Seltenheit; leer weicht sie nach unten bis floor, dann nach oben aus.
 static func _soul_for(rarity: int, floor_rarity: int, secret: bool, taken: Array[String],
-		chosen: Array[String], rng: RandomNumberGenerator) -> String:
+		chosen: Array[String], rng: RandomNumberGenerator, paths := {}) -> String:
 	var order: Array[int] = []
 	for r in range(rarity, floor_rarity - 1, -1):
 		order.append(r)
@@ -177,7 +180,8 @@ static func _soul_for(rarity: int, floor_rarity: int, secret: bool, taken: Array
 				continue
 			pool.append(essence)
 		if not pool.is_empty():
-			return pool[mini(int(_unit(rng) * pool.size()), pool.size() - 1)].id
+			var drawn := CardPack.pulled(pool, ItemPath.ESSENCE, paths)
+			return (drawn[mini(int(_unit(rng) * drawn.size()), drawn.size() - 1)] as Essence).id
 	return ""
 
 ## Eine Seltenheit nach ESSENCE_RARITY_WEIGHTS zwischen least und most.

@@ -1,11 +1,11 @@
 extends SceneTree
-## Sichtprobe der drei Akte (docs/plan_drei_akte.md): eine Hand füllt die Menge, eine läuft an der Mitte über fünf Level, eine
-## über sechzig, eine wird übersprungen; dann BEENDEN mit übrigen Händen, der Laden, ein gewonnener und ein verlorener
-## Boss und ein Laufwechsel mitten im Licht. Aufruf:
+## Sichtprobe von Balken, Beute und Ziel-Etappe: eine Hand füllt die Menge, eine läuft an der Mitte über fünf Level, eine
+## über sechzig, eine wird übersprungen; dann BEENDEN mit übrigen Händen, der Laden, ein erreichtes und ein verfehltes
+## Ziel und ein Laufwechsel mitten im Licht. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 20000 --script tools/godot_beute_probe.gd
-## Bilder: E:/Generated Images/Fumble/drei_akte/
+## Bilder: E:/Generated Images/Fumble/Prestige/beute/
 
-const OUT := "E:/Generated Images/Fumble/drei_akte/"
+const OUT := "E:/Generated Images/Fumble/Prestige/beute/"
 const IDLE := 0
 
 var game: Node
@@ -14,6 +14,7 @@ var shots := 0
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
+	load("res://scripts/scene_root.gd").prestige_path = "user://probe_beute.cfg"  # nie die Datei des Spielers
 	game = (load("res://scenes/scene_root.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 	current_scene = game
@@ -104,10 +105,16 @@ func _to_shop(tag: String) -> void:
 	print("PROBE %s nehmen %.1f s (nach %.1f s)" % [tag, _now() - t1, t1 - t0])
 	await _wait(CameraRig.ZOOM_DURATION + 0.6)
 	_shot(tag + "_kasse")
+	Engine.time_scale = 4.0
+	# Module warten auf ihren Platz und ein Angebot auf seine Karte: beides ist hier nicht das Thema.
 	await _until("laden", func() -> bool:
+		run.pending_parts.clear()
+		if bool(game.call("_offer_open")):
+			(game.get("_offer_page") as Dictionary)["declined"] = true
 		(game.get("payout_ledger") as Control).set("cashout_requested", true)
 		return int(game.get("phase")) in [6, 7])
 	await _wait(1.5)
+	Engine.time_scale = 1.0
 	print("PROBE %s laden: phase %d, offen %s, loch %s, rohlinge %s, module %d, faecher %d" % [tag, int(game.get("phase")), run.shop_open(),
 		(game.get("table_screen") as TableScreen).pit_open(TableScreen.PIT_BAR), _blanks(), run.pending_parts.size(), run.secret_bays()])
 
@@ -197,20 +204,20 @@ func _play() -> void:
 	await _wait(0.8)
 	game.call("_on_debug_win_stage")
 	await _to_shop("zwei")
-	# Der Boss fällt in einer Hand.
+	# Das Ziel fällt in einer Hand.
 	await _next_stage()
-	_shot("boss_bereit")
-	print("PROBE boss: aktiv %s, frei zu beenden %s" % [run.stage.boss, run.can_finish_stage()])
-	await _book("boss", Stage.CENTER, run.stage.points_needed(), [1.3, 1.7, 2.0, 2.6, 4.0, 6.0])
+	_shot("ziel_bereit")
+	print("PROBE ziel: aktiv %s, frei zu beenden %s" % [run.stage.goal_stage, run.can_finish_stage()])
+	await _book("ziel", Stage.CENTER, run.stage.points_needed(), [1.3, 1.7, 2.0, 2.6, 4.0, 6.0])
 	await _wait(0.5)
-	_shot("boss_gesichert")
+	_shot("ziel_gesichert")
 	game.call("_on_take_button_pressed")
 	await _wait(0.7)
 	game.call("_on_take_button_pressed")
-	await _to_shop("boss")
+	await _to_shop("ziel")
 	(game.get("camera_rig") as CameraRig).zoom_to(CameraRig.Mode.SHOP)
 	await _wait(2.5)
-	_shot("boss_laden_tresor")
+	_shot("ziel_laden_tresor")
 	# Eine Hand ohne Maß, dann eine Beute, die nicht aufs Glas paßt.
 	await _next_stage()
 	await _book("riese", Stage.CENTER, 1.0e12, [1.5, 4.0, 5.5, 6.5, 8.0, 9.5, 11.0, 12.2])
@@ -230,7 +237,7 @@ func _play() -> void:
 		(game.get("table_screen") as TableScreen).pit_open(TableScreen.PIT_BAR), run.pot.loot.size(),
 		(game.get("pot_loot").get("_pieces") as Dictionary).size(), (game.get("_loot_held") as Array).size(), _blanks()])
 	_shot("neuer_lauf")
-	# Ein verlorener Boss.
+	# Ein verfehltes Ziel.
 	run.stage_number = 3
 	run.stages_won = 2
 	await _next_stage()

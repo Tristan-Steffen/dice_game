@@ -5,7 +5,7 @@ extends Node3D
 ## Änderung komplett neu gesetzt (siehe fill). Führt die Hebebühne draußen einen
 ## Platz (slot_riding), schweigt der Sitz-Takt.
 
-@export var rows: int = 5
+@export var rows: int = 3
 @export var columns: int = 6
 const SPACING := Vector2(2.94, 2.94)
 ## In BLÖCKEN (der Vorrat, Spieler-Wahl „A · Kassette“ 2026-12-07): die sechs Würfel einer Reihe
@@ -208,12 +208,19 @@ func set_veil(share: float) -> void:
 	if not switched:
 		return
 	for i in slot_bodies.size():
+		if slot_face_displays[i].dimmed():
+			continue  # sein eigener Schleier ist dunkler
 		for part: Node in slot_bodies[i].find_children("*", "MeshInstance3D", true, false):
 			if part != slot_face_displays[i].glow_pool:
 				(part as MeshInstance3D).material_overlay = _veil if share > 0.0 else null
 
 func veil_share() -> float:
 	return _veil_share
+
+## Diese Reihen stehen dunkel (hergegebene Blöcke); idempotent, je Bild gerufen.
+func set_dark_rows(dark: Array[int]) -> void:
+	for i in slot_face_displays.size():
+		slot_face_displays[i].set_dimmed(dark.has(i / columns))
 
 ## Leert das Tray (z.B. zu Rundenbeginn).
 func clear() -> void:

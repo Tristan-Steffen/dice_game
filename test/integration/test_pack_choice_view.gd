@@ -239,6 +239,19 @@ func test_a_pick_keeps_its_description_and_the_others_answer() -> void:
 	assert_string_contains(view.info_text(), PackChoiceView.title_of(view.option_pack(1)))
 	assert_eq(view.mark_text(0), "GEWÄHLT")
 
+## Der Ausbau einer Essenz: ihre wirkliche Zahl, und ab zwei Ladungen nennt das Band sie.
+func test_a_mastered_essence_names_its_number_and_charges() -> void:
+	var before := PathText.paths
+	var paths := {"essence:halogen": ItemPath.last("essence:halogen")}
+	var choice := _card_choice(CardPack.SORT_SOUL)
+	choice.options = [Pack.essence_card(Essence.HALOGEN).lift({}, paths), Pack.essence_card(Essence.NEON).lift({}, paths)]
+	PathText.paths = paths
+	var view := _page_view()
+	view.open(choice, CELL, 1, 5, true)
+	assert_eq([view.mark_text(0), view.mark_text(1)], ["2 LADUNGEN", ""])
+	assert_string_contains(PackChoiceView.effect_of(view.option_pack(0)), "+16 Mult")
+	PathText.paths = before
+
 ## NEHMEN ruht ohne Wahl und nennt sonst, was es nimmt; der Preis steht bei der Energie.
 func test_the_keys_take_and_reshuffle() -> void:
 	var view := _page_view()

@@ -85,9 +85,9 @@ func test_done_stands_under_discharge_above_the_info() -> void:
 
 func test_a_block_says_whether_it_can_be_chosen() -> void:
 	assert_true(bool(view.block_state(1)["selected"]), "Block 2 liegt auf")
-	assert_true(bool(view.block_state(3)["enabled"]))
+	assert_true(bool(view.block_state(2)["enabled"]))
 	view.choice_locked = true
-	assert_false(bool(view.block_state(3)["enabled"]), "die Etappe läuft")
+	assert_false(bool(view.block_state(2)["enabled"]), "die Etappe läuft")
 
 func test_done_reports_itself() -> void:
 	var heard := [0]
@@ -536,6 +536,26 @@ func test_the_next_step_says_why_nothing_can_be_stamped() -> void:
 	view.choice_locked = true
 	assert_eq(view.next_step_text(), PressBenchView.STEP_LOCKED, "die Etappe läuft")
 
+func test_the_second_press_shows_on_plate_and_key() -> void:
+	run.perks = {Upgrade.SECOND_PRESS: 1}
+	_card(StampNet.value_cell(1))
+	run.pressed_blocks = [1] as Array[int]
+	assert_true(bool(view.block_state(1)["pressed"]) and bool(view.block_state(1)["second"]))
+	assert_false(bool(view.block_state(2)["second"]), "der ist noch gar nicht geprägt")
+	assert_eq(view.next_step_text(), PressBenchView.STEP_SECOND)
+	assert_eq(view.idle_block(), "")
+	run.pressed_blocks = [1, 1] as Array[int]
+	assert_false(bool(view.block_state(1)["second"]))
+	assert_eq(view.next_step_text(), PressBenchView.STEP_NEXT_BLOCK)
+
+func test_a_reader_names_the_charges_of_an_essence() -> void:
+	run.paths = {ItemPath.essence(Essence.HELIUM): ItemPath.last(ItemPath.essence(Essence.HELIUM))}
+	var soul := run.grant_pack(Pack.essence_card(Essence.HELIUM))
+	view.pick_up(soul.pack_uid)
+	assert_eq(view.reader_state(0)["word"], "2 He")
+	soul.charges = 1
+	assert_eq(view.reader_state(0)["word"], "He")
+
 func test_a_pinned_stamp_reports_its_area_and_ends_the_aim() -> void:
 	var pack := _card(StampNet.value_cell(2))
 	view.pick_up(pack.pack_uid)
@@ -557,16 +577,16 @@ func test_never_both_keys_call() -> void:
 func test_the_matrix_numbers_the_dice_of_its_block() -> void:
 	var matrix := view.get_node("Matrix") as BlockSummaryView
 	assert_eq(matrix.first_number, 7, "Block 2 zeigt die Würfel 7-12")
-	run.bench_block = 3
+	run.bench_block = 2
 	view.sync_rows()
-	assert_eq(matrix.first_number, 19)
+	assert_eq(matrix.first_number, 13)
 
 func test_a_hovered_pool_block_takes_over_the_matrix() -> void:
 	var matrix := view.get_node("Matrix") as BlockSummaryView
-	view.hover_block(4)
-	assert_eq(view.matrix_row(), 4)
-	assert_eq(matrix.first_number, 25)
-	assert_eq(matrix.shown_dice()[0], run.owned_pool[24])
+	view.hover_block(2)
+	assert_eq(view.matrix_row(), 2)
+	assert_eq(matrix.first_number, 13)
+	assert_eq(matrix.shown_dice()[0], run.owned_pool[12])
 	view.hover_block(-1)
 	assert_eq(view.matrix_row(), 1)
 	assert_eq(matrix.first_number, 7)
@@ -625,7 +645,7 @@ func test_a_face_lights_its_matrix_cell() -> void:
 	assert_eq(matrix.hovered_row(), 2)
 	assert_eq(matrix.hovered_digit(), 8)
 	assert_true((view.bay_state(0, 2)["linked"] as Array).is_empty(), "die Platten bleiben ruhig")
-	view.hover_block(4)
+	view.hover_block(2)
 	assert_false(matrix.cell_hovered(), "ein fremder Block in der Matrix hat keine Verbindung")
 	view.hover_block(-1)
 	assert_true(matrix.cell_hovered())

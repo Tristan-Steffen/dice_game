@@ -8,9 +8,11 @@ const TONE_CALM := "calm"
 const TONE_ASK := "ask"
 const TONE_DANGER := "danger"
 const TONE_GOOD := "good"
+## Hinter dem Ziel, aber noch nicht verloren.
+const TONE_BEHIND := "behind"
 
 const LOST_WORD := "LAUF VERLOREN"
-const GOAL_WORD := "BOSS GESCHAFFT"
+const GOAL_WORD := "ZIEL ERREICHT"
 const ASK_BAR := "Klick auf den Balken, der sie bekommt"
 const WORTHLESS := "Zählt an diesem Balken nicht"
 const COUNT_WORDS: Array[String] = ["kein", "ein", "zwei", "drei", "vier", "fünf", "sechs"]
@@ -69,22 +71,24 @@ static func stage_hands() -> int:
 static func running(state: Dictionary) -> bool:
 	return String(state.get("phase", "")) == "running"
 
+## Ist die Zugabe die nächste oder laufende Hand?
+static func encore_open(state: Dictionary) -> bool:
+	return String(state.get("encore", "")) == GameRun.ENCORE_OPEN
+
 ## Die Hände im Kopf des Hubs: [Zahl, Wort, Ton], [] = es läuft keine Etappe. Mit Vorschau stehen sie auf dem Stand
 ## NACH der Hand.
 static func hands_figure(state: Dictionary, preview := {}) -> Array:
 	if not running(state):
 		return []
-	var left := int((preview.get("state", state) as Dictionary).get("hands_left", 0))
-	return [str(left), "Hand" if left == 1 else "Hände",
-		TONE_DANGER if left <= 2 and boss_target(state) > 0 and not boss_beaten(state) else (TONE_CALM if preview.is_empty() else TONE_ASK)]
+	var shown: Dictionary = preview.get("state", state)
+	var left := int(shown.get("hands_left", 0))
+	return [str(left), "Zugabe" if encore_open(shown) else ("Hand" if left == 1 else "Hände"),
+		TONE_DANGER if left <= 2 and goal_target(state) > 0 and not goal_reached(state) else (TONE_CALM if preview.is_empty() else TONE_ASK)]
 
-## „Akt 1 · Etappe 2 von 9“, beim Boss „BOSS · Etappe 3 von 9“.
+## „Etappe 2“, „Ziel-Etappe 3“.
 static func header(state: Dictionary) -> String:
 	var number := int(state.get("number", 1))
-	var count := int(state.get("count", GameRun.STAGE_COUNT))
-	var over := number > count
-	var lead := "BOSS" if Stage.is_boss(number) else ("Endlos" if over else "Akt %d" % Stage.act_of(number))
-	return "%s · Etappe %d" % [lead, number] + ("" if over else " von %d" % count)
+	return "%s %d" % ["Ziel-Etappe" if Stage.is_goal_stage(number) else "Etappe", number]
 
 static func bar_of(state: Dictionary, i: int) -> Dictionary:
 	var bars: Array = state.get("bars", [])
@@ -94,7 +98,7 @@ static func bar_of(state: Dictionary, i: int) -> Dictionary:
 static func bar_name(i: int) -> String:
 	return BAR_NAMES[i]
 
-## Der Titel über dem Balken; die Mitte nennt ihr Level, beim Boss samt seinem.
+## Der Titel über dem Balken; die Mitte nennt ihr Level, in der Ziel-Etappe samt dem Ziel.
 static func bar_title(state: Dictionary, i: int) -> String:
 	if i != Stage.CENTER:
 		return BAR_NAMES[i].to_upper()
@@ -103,19 +107,21 @@ static func bar_title(state: Dictionary, i: int) -> String:
 static func level_of(state: Dictionary) -> int:
 	return int(bar_of(state, Stage.CENTER).get("runs", 0))
 
-## Das Level, das der Boss DIESER Etappe verlangt (0 = sie ist frei). Die Regel liegt noch auf dem gezeigten Balken,
-## wenn der Sieg schon gebucht ist.
-static func boss_target(state: Dictionary) -> int:
-	var fights := bool((state.get("boss", {}) as Dictionary).get("active", false)) \
-		or not (bar_of(state, Stage.CENTER).get("rules", []) as Array).is_empty()
-	return Stage.target_of(int(state.get("number", 1))) if fights else 0
+static func goal_of(state: Dictionary) -> Dictionary:
+	return state.get("goal", {})
 
-## Hat die Mitte erreicht, was der Boss dieser Etappe verlangt?
-static func boss_beaten(state: Dictionary) -> bool:
-	return boss_target(state) > 0 and level_of(state) >= boss_target(state)
+## Das Level, das DIESE Etappe verlangt (0 = sie ist frei oder schon gewonnen).
+static func goal_target(state: Dictionary) -> int:
+	return int(goal_of(state)["target"]) if bool(goal_of(state).get("active", false)) else 0
+
+## Hat die Mitte erreicht, was diese Ziel-Etappe verlangt? Nach dem Sieg nennt der Stand schon das nächste Ziel.
+static func goal_reached(state: Dictionary) -> bool:
+	if String(state.get("phase", "")) == "won":
+		return Stage.is_goal_stage(int(state["number"]))
+	return goal_target(state) > 0 and level_of(state) >= goal_target(state)
 
 static func level_text(state: Dictionary) -> String:
-	var target := boss_target(state)
+	var target := goal_target(state)
 	return "Level %d" % level_of(state) + (" / %d" % target if target > 0 else "")
 
 ## Stücke, die die Menge jedem offenen Abschnitt der sichtbaren Mitte dazulegt; der letzte ist immer offen.
@@ -196,16 +202,16 @@ static func item_body(item: Dictionary) -> String:
 	var tier := Pack.rarity_name(int(item.get("tier", 0))).capitalize()
 	match String(item.get("kind", "")):
 		PotPrize.ITEM_PART:
-			return "%s · Modul\n%s" % [tier, (item["part"] as ComboPart).description]
+			return "%s · Modul\n%s" % [tier, PathText.part_hover(item["part"])]
 		PotPrize.ITEM_CHARM:
-			return "%s · Charm\n%s" % [tier, (item["charm"] as Charm).description]
+			return "%s · Charm\n%s" % [tier, PathText.charm_hover(item["charm"])]
 		PotPrize.ITEM_MONEY, PotPrize.ITEM_ENERGY, PotPrize.ITEM_POWERBANK, PotPrize.ITEM_PROJECTOR:
 			return "%s · %s\n%s" % [tier, PotPrize.KIND_NAMES[item["kind"]], item_effect(item)]
 	var pack: Pack = item.get("pack")
 	if pack == null:
 		return tier
 	# Der Drucktext einer Essenz nennte die Seltenheit ein zweites Mal, mit anderem Wort.
-	return "%s · %s\n%s" % [tier, PotPrize.KIND_NAMES[item["kind"]], pack.description if item["kind"] == PotPrize.ITEM_SOUL else Pack.info_body(pack)]
+	return "%s · %s\n%s" % [tier, PotPrize.KIND_NAMES[item["kind"]], PathText.essence_hover(pack.essence_id) if item["kind"] == PotPrize.ITEM_SOUL else Pack.info_body(pack)]
 
 ## Die Wirkung eines Stücks in einer Zeile.
 static func item_effect(item: Dictionary) -> String:
@@ -228,9 +234,9 @@ static func item_effect(item: Dictionary) -> String:
 static func lost_text(reason: String, state := {}) -> String:
 	if reason != Stage.LOST_NO_GOAL:
 		return ""
-	if boss_target(state) <= 0:
-		return "Das Level des Bosses ist nicht erreicht."
-	return "Der Boss verlangte Level %d, erreicht ist Level %d." % [boss_target(state), level_of(state)]
+	if goal_target(state) <= 0:
+		return "Das Ziel ist nicht erreicht."
+	return "Das Ziel war Level %d, erreicht ist Level %d." % [goal_target(state), level_of(state)]
 
 static func loses(preview: Dictionary) -> bool:
 	return String(preview.get("lost_reason", "")) != ""
@@ -268,7 +274,7 @@ static func gain_text(state: Dictionary, i: int, preview: Dictionary) -> String:
 			return "%s, %s → %s" % [_full_word(receipt), percent(float(state["rise_chance"])), percent(float(receipt["rise_chance"]))] if completed else ""
 	var loot := int(receipt.get("loot_count", 0))
 	if bool(receipt.get("secures", false)):
-		return "Boss geschafft, " + pieces(loot)
+		return "Ziel erreicht, " + pieces(loot)
 	if completed:
 		return "+%d Level, %s" % [int(receipt["level_after"]) - int(receipt["level_before"]), pieces(loot)]
 	return pieces(loot) if loot > 0 else ""
@@ -351,6 +357,8 @@ static func finish_card(state: Dictionary) -> Dictionary:
 	var left := int(state.get("hands_left", 0))
 	if not bool(state.get("can_finish", false)) or left <= 0:
 		return {}
+	if encore_open(state):
+		return {"headline": "ETAPPE BEENDEN?", "tone": TONE_ASK, "question": "Die Zugabe verfällt ohne Energie"}
 	return {"headline": "ETAPPE BEENDEN?", "tone": TONE_ASK, "question": "%s: +%d Energie" % [
 		"1 Hand bleibt" if left == 1 else "%d Hände bleiben" % left, int(state.get("finish_energy", left))]}
 
@@ -359,7 +367,7 @@ static func win_text(win: Dictionary) -> String:
 	if win.is_empty():
 		return ""
 	var number := int(win["number"])
-	var out := "%s · Level %d" % ["Boss %d besiegt" % Stage.act_of(number) if bool(win["boss"]) else "Etappe %d" % number, int(win["level"])]
+	var out := "%s · Level %d" % ["Ziel %d erreicht" % Stage.goal_index(number) if bool(win["goal_stage"]) else "Etappe %d" % number, int(win["level"])]
 	if int(win["levels"]) > 0:
 		out += " · +%d in dieser Etappe" % int(win["levels"])
 	var spare := int(win["hands"])
@@ -429,35 +437,72 @@ static func locked_text(rule: Dictionary) -> String:
 		return ""
 	return "Gesperrt: %s." % ", ".join(combos.map(func(key: String) -> String: return DiceScoring.label_for(key)))
 
-## Der laufende, sonst der nächste Boss: {goal („4/10“, mit Vorschau NACH der Hand), group, rule (Kurzform), tone};
-## {} = es gibt keinen.
-static func boss_card(state: Dictionary, preview := {}) -> Dictionary:
-	var boss: Dictionary = state.get("boss", {})
-	if boss.is_empty():
+## Das laufende, sonst das nächste Ziel: {goal („4/10“, mit Vorschau NACH der Hand), lead („3 Level zurück“), due („Ziel
+## in Etappe 3“), tone, lead_tone}; {} = der Stand kennt keines.
+static func goal_card(state: Dictionary, preview := {}) -> Dictionary:
+	var goal := goal_of(state)
+	if goal.is_empty():
 		return {}
-	var rule: Dictionary = boss["rule"]
-	var level := level_of(preview.get("state", state))
+	var shown: Dictionary = preview.get("state", state)
+	var level := level_of(shown)
+	var ahead := level - int(goal["target"])
 	var tone := TONE_CALM
-	if bool(boss["active"]):
-		tone = TONE_GOOD if level >= int(boss["target"]) else TONE_ASK
-	return {"goal": "%d/%d" % [level, int(boss["target"])], "group": rule.get("group", ""),
-		"rule": capital(rule_short(rule)) if not rule.is_empty() else "", "tone": tone}
+	if bool(goal["active"]):
+		tone = TONE_GOOD if ahead >= 0 else TONE_ASK
+	return {"goal": "%d/%d" % [level, int(goal["target"])], "tone": tone, "lead": lead_text(ahead),
+		"due": "Ziel in dieser Etappe" if bool(goal["active"]) else "Ziel in Etappe %d" % int(goal["number"]),
+		"lead_tone": lead_tone(ahead, goal, int(shown.get("hands_left", 0)))}
 
-## Der Boss unter dem Zeiger: was er verlangt und seine Regel als ganzer Satz.
-static func peek_boss(state: Dictionary) -> Dictionary:
-	var boss: Dictionary = state.get("boss", {})
-	if boss.is_empty():
+## „7 Level voraus“, „3 Level zurück“, „genau am Ziel“.
+static func lead_text(ahead: int) -> String:
+	if ahead == 0:
+		return "Genau am Ziel"
+	return "%d Level %s" % [absi(ahead), "voraus" if ahead > 0 else "zurück"]
+
+## Rot erst, wenn das Ziel fällig wird: eine Etappe davor mit mehr als einem Drittel Rückstand, in ihr mit den letzten Händen.
+static func lead_tone(ahead: int, goal: Dictionary, hands_left: int) -> String:
+	if ahead >= 0:
+		return TONE_GOOD
+	var late := hands_left <= 2 if bool(goal["active"]) else int(goal["away"]) <= 1 and -ahead > Stage.LEVELS_PER_GOAL / 3
+	return TONE_DANGER if late else TONE_BEHIND
+
+## Das Ziel unter dem Zeiger: was es verlangt und was noch fehlt.
+static func peek_goal(state: Dictionary) -> Dictionary:
+	var goal := goal_of(state)
+	if goal.is_empty():
 		return {}
-	var rule: Dictionary = boss["rule"]
-	var out := {"line": "Etappe %d verlangt Level %d, sonst verloren." % [int(boss["number"]), int(boss["target"])],
-		"hint": "", "tone": TONE_ASK}
-	if not rule.is_empty():
-		var locked := locked_text(rule)
-		out["hint"] = "%s: %s" % [rule["name"], rule["text"]] + ("" if locked == "" else " " + locked)
 	var need := float(state.get("points_needed", 0.0))
-	if need > 0.0:
-		out["hint"] = ("Noch %s. " % points_words(need) + String(out["hint"])).strip_edges()
-	return out
+	return {"line": "Etappe %d verlangt Level %d, sonst endet der Lauf." % [int(goal["number"]), int(goal["target"])],
+		"hint": "Noch %s. Danach alle %d Etappen ein höheres Ziel." % [points_words(need), Stage.STAGES_PER_GOAL] if need > 0.0 \
+			else "Schon erreicht. Danach alle %d Etappen ein höheres Ziel." % Stage.STAGES_PER_GOAL, "tone": TONE_ASK}
+
+## Was der Lauf jetzt wert ist: {value, bonus („×2,5“, "" = keiner), pending ("" = kein Angebot wartet)}; {} = unbekannt.
+static func prestige_card(state: Dictionary) -> Dictionary:
+	var prestige: Dictionary = state.get("prestige", {})
+	if prestige.is_empty():
+		return {}
+	var bonus := Prestige.step_bonus(int(prestige["step"])) * Prestige.deal_bonus(int(prestige["deals"]))
+	return {"value": BigNumber.short(float(prestige["worth"])), "bonus": BigNumber.factor(bonus, 2) if bonus > 1.0 else "",
+		"pending": "%s mit Level %d" % [BigNumber.factor(Prestige.deal_bonus(1)), int(goal_of(state).get("target", 0))] if bool(prestige["pending"]) else ""}
+
+## Der Wert des Laufs unter dem Zeiger; vor dem ersten Ziel zahlt Aufgeben nichts.
+static func peek_prestige(state: Dictionary) -> Dictionary:
+	var prestige: Dictionary = state.get("prestige", {})
+	if prestige.is_empty():
+		return {}
+	var parts: Array[String] = []
+	if int(prestige["step"]) > 0:
+		parts.append("Startkosten %s" % BigNumber.factor(Prestige.step_bonus(int(prestige["step"]))))
+	if int(prestige["deals"]) > 0:
+		parts.append("Angebote %s" % BigNumber.factor(Prestige.deal_bonus(int(prestige["deals"]))))
+	var hint := "Darin: %s. " % ", ".join(parts) if not parts.is_empty() else ""
+	if bool(prestige["pending"]):
+		hint += "Mit dem nächsten Ziel %s." % BigNumber.factor(Prestige.deal_bonus(1))
+	if float(prestige["now"]) <= 0.0:
+		return {"line": "Aufgeben zahlt erst ab dem ersten Ziel.", "tone": TONE_CALM,
+			"hint": hint.strip_edges() if hint != "" else "Jedes Level macht den Lauf mehr wert."}
+	return {"line": "Endet der Lauf jetzt: %s Prestige" % BigNumber.short(float(prestige["now"])), "tone": TONE_ASK,
+		"hint": hint.strip_edges() if hint != "" else "Jedes Level macht ihn mehr wert."}
 
 ## Der Preis des Fumbles unter dem Zeiger. cost: RerollPanelView.fumble_line.
 static func peek_fumble(cost: String) -> Dictionary:
@@ -480,7 +525,7 @@ static func hand_lines(state: Dictionary, preview: Dictionary, i: int) -> Dictio
 	elif boot_mult(preview) > 0.0:
 		out["hint"] = "Keine Punkte: %s für jede weitere Hand der Etappe." % boot_text(preview)
 	elif hand_points(preview) <= 0.0:
-		out["hint"] = "Unter der Regel des Bosses bleibt keine Kombination."
+		out["hint"] = "Unter der Regel bleibt keine Kombination."
 	elif bool(receipt.get("completed", false)):
 		out["hint"] = _full_hint(state, i, receipt)
 	else:
@@ -500,7 +545,7 @@ static func _full_hint(state: Dictionary, i: int, receipt: Dictionary) -> String
 	if i == Stage.CENTER:
 		var text := "Level %d → %d, %s Beute." % [int(receipt["level_before"]), int(receipt["level_after"]), pieces(int(receipt["loot_count"]))]
 		if bool(receipt.get("secures", false)):
-			text += " Der Boss ist geschafft%s." % (", die Etappe gewonnen" if bool(receipt.get("won", false)) else "")
+			text += " Das Ziel ist erreicht%s." % (", die Etappe gewonnen" if bool(receipt.get("won", false)) else "")
 		return text
 	var raised := int(receipt.get("raised", 0))
 	var full := capital(_full_word(receipt))
@@ -511,30 +556,32 @@ static func _full_hint(state: Dictionary, i: int, receipt: Dictionary) -> String
 	return said + (" %s verfallen." % points_words(wasted) if wasted >= 1.0 else "")
 
 ## Die HANDLEISTE: {hands (jede verbrauchte Hand: {points, fumble}), ghost (Punkte der gezeigten Hand, −1 = keine), left (Hände,
-## die danach bleiben), need (was jede Hand bis zum Boss bringen muß, mit Vorschau NACH der Hand), need_text, average, tone}.
-## Nach dem Sieg steht noch die gewonnene Etappe. Alarm schlägt der Schnitt nur, wenn der Boss läuft.
+## die danach bleiben), need (was jede Hand bis zum Ziel bringen muß, mit Vorschau NACH der Hand), need_text, average, tone,
+## columns (Hände einer Etappe), encore (GameRun.ENCORE_…, "" = keine Zugabe)}. Nach dem Sieg steht noch die gewonnene Etappe. Alarm schlägt der Schnitt nur in der Ziel-Etappe.
 static func log_card(state: Dictionary, preview := {}) -> Dictionary:
 	var shown: Dictionary = preview.get("state", state)
 	var average := float(state.get("average_hand", 0.0))
-	var fights := bool((state.get("boss", {}) as Dictionary).get("active", false))
+	var due := bool(goal_of(state).get("active", false))
 	var tone: String = {GameRun.MARGIN_SHORT: TONE_DANGER, GameRun.MARGIN_TIGHT: TONE_ASK,
-		GameRun.MARGIN_GOOD: TONE_GOOD}.get(String(shown.get("margin", "")) if fights else "", TONE_CALM)
+		GameRun.MARGIN_GOOD: TONE_GOOD}.get(String(shown.get("margin", "")) if due else "", TONE_CALM)
 	var beaten := float(shown.get("points_needed", 0.0)) <= 0.0
 	var need := 0.0 if beaten else float(shown.get("needed_per_hand", 0.0))
 	return {"hands": state.get("hand_log", []), "ghost": hand_points(preview) if not preview.is_empty() else -1.0,
 		"left": int(shown.get("hands_left", 0)) if running(state) else 0, "need": need,
-		"need_text": "Level erreicht" if beaten else "%s nötig je Hand" % points(need),
-		"average": "Schnitt %s" % points(average) if average > 0.0 else "", "tone": tone}
+		"need_text": "Ziel erreicht" if beaten else "%s nötig je Hand" % points(need),
+		"average": "Schnitt %s" % points(average) if average > 0.0 else "", "tone": tone,
+		"columns": int(state.get("hands_per_stage", stage_hands())), "encore": String(shown.get("encore", ""))}
 
 ## Das Feld unten: in der Etappe die Beute in der Grube und der Preis des Fumbles, sonst die Blöcke, die noch eine
-## Prägung annehmen: {title, side, side_tone, pieces: [{kind, tier}], more (weitere Stücke), blocks: [bool]}.
+## Prägung annehmen: {title, side, side_tone, pieces: [{kind, tier}], more (weitere Stücke), blocks: [bool], gone (hergegebene)}.
 const STAKE_PIECES := 8
 static func stake_card(state: Dictionary, loot: Array, fumble := "") -> Dictionary:
-	var out := {"title": "Beute", "side": "", "side_tone": TONE_DANGER, "pieces": [], "more": 0, "blocks": []}
+	var out := {"title": "Beute", "side": "", "side_tone": TONE_DANGER, "pieces": [], "more": 0, "blocks": [], "gone": []}
 	if not running(state):
 		var free := int(state.get("presses_left", 0))
 		out.merge({"title": "Prägen", "side": "%d frei" % free if free > 0 else "fertig",
-			"side_tone": TONE_ASK if free > 0 else TONE_CALM, "blocks": state.get("pressable", [])}, true)
+			"side_tone": TONE_ASK if free > 0 else TONE_CALM, "blocks": state.get("pressable", []),
+			"gone": state.get("retired", [])}, true)
 		return out
 	if fumble != "" and not loot.is_empty():
 		out["side"] = "Fumble: %s" % fumble
@@ -544,9 +591,9 @@ static func stake_card(state: Dictionary, loot: Array, fumble := "") -> Dictiona
 	out["more"] = loot.size() - fits
 	return out
 
-## Wie weit die Mitte auf dem Weg zum Level des Bosses ist (0 bis 1), jetzt und nach der gezeigten Hand.
+## Wie weit die Mitte auf dem Weg zum Ziel ist (0 bis 1), jetzt und nach der gezeigten Hand.
 static func progress(state: Dictionary, preview := {}) -> Dictionary:
-	var target := maxi(1, int((state.get("boss", {}) as Dictionary).get("target", 1)))
+	var target := maxi(1, int(goal_of(state).get("target", 1)))
 	var now := _reach(state, target)
 	return {"now": now, "after": maxf(now, _reach(preview.get("state", state), target)), "target": target}
 
@@ -556,23 +603,16 @@ static func _reach(state: Dictionary, target: int) -> float:
 		return 0.0
 	return clampf((float(level_of(state)) + clampf(float(bar["points"]) / maxf(1.0, float(bar["goal"])), 0.0, 1.0)) / float(target), 0.0, 1.0)
 
-## Der Weg: {now (die Etappen des laufenden Akts), run (alle des Laufs, endlos die laufenden neun)}, jede Etappe {number,
-## boss, target (Level des Bosses), state ("done", "now", "ahead")}. Nach einem besiegten Boss läuft schon der nächste Akt.
-static func path(state: Dictionary) -> Dictionary:
+## Der Weg zum laufenden Ziel: seine Etappen, je {number, goal (die Ziel-Etappe), target, state ("done", "now", "ahead")}.
+## Nach einem erreichten Ziel steht schon der Weg zum nächsten.
+static func path(state: Dictionary) -> Array[Dictionary]:
 	var number := maxi(1, int(state.get("number", 1)))
 	var won := String(state.get("phase", "")) == "won"
-	var act := Stage.act_of(int((state.get("boss", {}) as Dictionary).get("number", number)))
-	var acts := GameRun.STAGE_COUNT / Stage.STAGES_PER_ACT
-	var first := (act - 1) / acts * acts + 1
-	var all: Array[Dictionary] = []
-	for each in range(first, first + acts):
-		all.append_array(_act_stops(each, number, won))
-	return {"now": _act_stops(act, number, won), "run": all}
-
-static func _act_stops(act: int, number: int, won: bool) -> Array[Dictionary]:
+	var goal := goal_of(state)
+	var due := int(goal.get("number", Stage.goal_index(number) * Stage.STAGES_PER_GOAL))
 	var out: Array[Dictionary] = []
-	for n in range((act - 1) * Stage.STAGES_PER_ACT + 1, act * Stage.STAGES_PER_ACT + 1):
-		out.append({"number": n, "boss": Stage.is_boss(n), "target": Stage.target_of(n),
+	for n in range(due - Stage.STAGES_PER_GOAL + 1, due + 1):
+		out.append({"number": n, "goal": n == due, "target": int(goal.get("target", 0)),
 			"state": "done" if n < number or (n == number and won) else ("now" if n == number else "ahead")})
 	return out
 
@@ -584,4 +624,6 @@ static func tone_color(tone: String) -> Color:
 			return StageBarsView.RED
 		TONE_GOOD:
 			return StageBarsView.GREEN
+		TONE_BEHIND:
+			return StageBarsView.ORANGE
 	return StageBarsView.INK

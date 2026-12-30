@@ -117,7 +117,6 @@ func test_shader_runtime_and_recursion_need_their_material() -> void:
 			assert_false(id in [Expansion.SHADER, Expansion.RUNTIME, Expansion.RECURSION],
 				"ohne Material, Quarz oder erneute Auslösung liegt %s nicht aus" % id)
 		run.stages_won = 0
-		run.endless = false
 	run.owned_pool[0].set_face_material(0, DieMaterial.RUBY)
 	run.owned_pool[1].set_face_material(0, DieMaterial.QUARTZ)
 	var facts := run.expansion_facts()
@@ -368,12 +367,12 @@ func test_loop_counter_fires_the_whole_hand_on_a_hot_swap() -> void:
 
 # --- Ein ganzer Lauf ---
 
-func test_a_whole_run_of_nine_stages() -> void:
+func test_a_long_run_goes_on_past_every_goal() -> void:
 	seed(31)
 	_fixed_pool(600)
-	for n in GameRun.STAGE_COUNT:
+	for n in 10:
 		assert_true(engine.begin_stage(), "Etappe %d" % (n + 1))
-		Drive.strip(run)  # die festen Würfel brächen manche Regel immer
+		Drive.strip(run)
 		if run.call_pending():
 			assert_true(run.announce(DiceScoring.HAND_PRIORITY.slice(0, run.call_needed())))
 		if run.monochrome_pending():
@@ -381,7 +380,7 @@ func test_a_whole_run_of_nine_stages() -> void:
 		var guard := 0
 		while not engine.stage_over() and guard < 40:
 			guard += 1
-			if run.stage.boss and engine.finish_stage():
+			if run.stage.goal_stage and engine.finish_stage():
 				break
 			_hand(Stage.CENTER)
 		var finished := engine.finish()
@@ -398,7 +397,7 @@ func test_a_whole_run_of_nine_stages() -> void:
 					break
 			var target := run.rig.get_expansion(run.firmware_offers[pick].expansion)
 			assert_true(run.take_firmware(pick, 0 if target.is_full() else -1))
-	assert_true(run.run_won())
-	assert_true(run.victory_pending())
-	assert_false(engine.begin_stage(), "der Sieg wartet auf die Wahl")
+		engine.take_pot()
+	assert_eq(run.stages_won, 10)
+	assert_true(engine.begin_stage(), "kein Sieg hält ihn an")
 	assert_eq(run.rig.owned.size(), ExpansionRig.MAX_OWNED)

@@ -23,7 +23,7 @@ func test_a_fumble_costs_the_hand_but_never_bar_points() -> void:
 	assert_eq(run.hands_left(), GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK - 1)
 	assert_eq(String(r["lost"]), "")
 
-func test_the_last_fumble_below_the_level_of_the_boss_loses_the_run() -> void:
+func test_the_last_fumble_below_the_goal_loses_the_run() -> void:
 	run = GameRun.new_run()
 	Drive.skip_to(run, 3)
 	Drive.begin(run)

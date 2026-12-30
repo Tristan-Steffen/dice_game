@@ -1,6 +1,9 @@
 extends GutTest
 ## BarRule: Katalog, Stufen, Texte.
 
+func test_the_rules_are_parked() -> void:
+	assert_false(BarRule.ENABLED)
+
 func test_five_groups_hold_the_whole_catalogue() -> void:
 	assert_eq(BarRule.GROUPS.size(), 5)
 	var seen := 0

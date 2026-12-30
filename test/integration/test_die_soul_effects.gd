@@ -119,7 +119,7 @@ func test_a_downgraded_die_loses_its_motes_and_its_flow() -> void:
 # --- Takt ---------------------------------------------------------------------
 
 func test_flow_and_lamps_run_on_the_dies_own_phase() -> void:
-	# 30 Tray-Würfel fließen nie im Gleichschritt.
+	# 18 Tray-Würfel fließen nie im Gleichschritt.
 	var display := _display()
 	display.apply_definition(_def(Essence.SOLAR_WIND))
 	for material: ShaderMaterial in [display.beam_material, display.cap_material]:

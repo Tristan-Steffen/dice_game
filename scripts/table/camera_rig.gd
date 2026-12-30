@@ -80,6 +80,11 @@ var combos_half := Vector2.ZERO
 const COMBOS_MARGIN := 1.1
 const COMBOS_NEAREST := 10.0
 var pit_target := Vector3.ZERO
+## Der enge Ausschnitt der Grube (die WAHLEN nach dem Lauf): der ganze Schacht samt Kopfzeile füllt das Bild, der Modus bleibt PIT.
+var pit_close_center := Vector3.ZERO
+var pit_close_half := Vector2(14.0, 7.6)
+const PIT_CLOSE_MARGIN := 1.03
+var pit_close := false
 var charms_target := Vector3(24, 0, 0)
 var hub_target := Vector3(-24, 0, 0)
 ## Halbe Hub-Fenstermaße (x = entlang Welt-Z = Bildbreite, y = entlang Welt-X =
@@ -162,6 +167,8 @@ const TITLE_TRAVEL := 1.1
 ## Enthüllung nach "Neues Spiel": lang und ausklingend - das ist der Moment,
 ## in dem sich der Tisch zeigt.
 const REVEAL_DURATION := 2.6
+## Ab dem zweiten Lauf einer Sitzung kennt der Spieler den Tisch.
+const REVEAL_AGAIN_DURATION := 1.2
 
 ## --- Freikamera (WASD + Mausrad) ---------------------------------------------
 ## Zwei Kamera-Systeme schließen einander aus. Die Freikamera ist reines
@@ -321,7 +328,7 @@ func felt_pick_live(station: int) -> bool:
 ## gefallen (Spieler: es erschwert das Arbeiten) - die Nahsicht
 ## bleibt WORKSHOP und steht damit mit still. WASD bleibt: das ist Absicht.
 func _tilt_frozen_mode() -> bool:
-	return mode in [Mode.HUB, Mode.TITLE, Mode.WORKSHOP, Mode.SHOP]
+	return pit_close or mode in [Mode.HUB, Mode.TITLE, Mode.WORKSHOP, Mode.SHOP]
 
 func _process(delta: float) -> void:
 	if is_animating or tilt_locked or _tilt_frozen_mode():
@@ -404,6 +411,11 @@ func configure_combos_target(target: Vector3, half := Vector2.ZERO) -> void:
 
 func configure_pit_target(target: Vector3) -> void:
 	pit_target = target
+
+## Mitte und halbe Maße (x = Welt-Z, y = Welt-X) des Schachts.
+func configure_pit_close(center: Vector3, half: Vector2) -> void:
+	pit_close_center = center
+	pit_close_half = half
 
 ## half = halbe Ausmaße der Laufwerks-Reihe (x = Welt-Z, y = Welt-X); ZERO läßt das
 ## zuletzt gemessene stehen.
@@ -580,6 +592,7 @@ func show_title(instant := false) -> void:
 		active_tween.kill()
 	is_animating = false
 	free_camera = false  # der Sprung ins Titel-HUD geht an _animate_to vorbei
+	pit_close = false
 	global_transform = Transform3D(TITLE_BASIS, target_origin)
 
 ## Der Rückzieher aus dem Titel-HUD auf den ganzen Tisch.
@@ -664,6 +677,14 @@ func zoom_to(target_mode: Mode, duration := ZOOM_DURATION,
 	anchor_origin = target_origin
 	tilt_offset = Vector2.ZERO
 	_animate_to(target_origin, target_basis, duration, ease_mode)
+
+## Fährt von überall in den engen Ausschnitt der Grube; jede gewöhnliche Fahrt verläßt ihn.
+func zoom_pit_close(duration := ZOOM_DURATION) -> void:
+	workshop_close = false
+	mode = Mode.PIT
+	mode_changed.emit(mode)
+	frame_rect(pit_close_center, pit_close_half, PIT_CLOSE_MARGIN, duration)
+	pit_close = true  # nach der Fahrt: _animate_to löscht ihn
 
 ## Zweite Werkbank-Stufe: rahmt die Bank, Vorrat und Lager fallen aus dem
 ## Bild. Der Modus bleibt WORKSHOP - die Nahsicht ist derselbe Arbeitsplatz,
@@ -886,6 +907,7 @@ func _animate_to(target_origin: Vector3, target_basis: Basis,
 	# DER Ausstieg aus der Freikamera: jede gerechnete Fahrt gewinnt, egal wer
 	# sie auslöst. Ein Aufrufer muss daran nie denken.
 	free_camera = false
+	pit_close = false
 	_free_moving = false
 
 	var from_basis := global_transform.basis
@@ -896,6 +918,11 @@ func _animate_to(target_origin: Vector3, target_basis: Basis,
 	active_tween.tween_method(_apply_basis_slerp.bind(from_basis, target_basis), 0.0, 1.0, duration)
 	active_tween.chain().tween_callback(func() -> void:
 		is_animating = false)
+
+## Eine laufende Fahrt springt ans Ziel.
+func settle_flight() -> void:
+	if is_animating and active_tween != null and active_tween.is_valid():
+		active_tween.custom_step(1000.0)
 
 func _apply_basis_slerp(t: float, from_basis: Basis, to_basis: Basis) -> void:
 	global_transform.basis = from_basis.slerp(to_basis, t)

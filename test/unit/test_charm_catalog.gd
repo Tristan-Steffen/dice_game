@@ -762,7 +762,7 @@ func test_stage_end_income_combines_sources_with_caps():
 	var ids := _ids([Charm.INTEREST_PENNY, Charm.HIGH_FLYER])
 	assert_eq(CharmEffects.stage_end_income(80, 37, ids), 3)
 	assert_eq(CharmEffects.stage_end_income(80, 3, ids), 0)
-	assert_eq(CharmEffects.stage_end_income(10000, 10000, ids), CharmEffects.INTEREST_PENNY_CAP)
+	assert_eq(CharmEffects.stage_end_income(10000, 10000, ids), 20)
 
 func test_interest_penny_reads_its_own_basis():
 	# Grundlage ist das Geld am Etappenende, nicht der Stand nach anderen Einnahmen.
@@ -812,8 +812,8 @@ func test_charms_left_of_the_penny_do_not_raise_its_basis():
 func test_the_interest_cap_holds_per_copy():
 	var ids := _ids([Charm.INTEREST_PENNY, Charm.INTEREST_PENNY])
 	var entries := CharmEffects.stage_end_income_entries(10000, 10000, ids)
-	assert_eq(entries[0]["amount"], CharmEffects.INTEREST_PENNY_CAP)
-	assert_eq(entries[1]["amount"], CharmEffects.INTEREST_PENNY_CAP)
+	assert_eq(entries[0]["amount"], 20)
+	assert_eq(entries[1]["amount"], 20)
 
 func test_the_emergency_fund_tops_up_the_running_balance():
 	# Er füllt auf, was NACH den Charms vor ihm noch fehlt - sonst ersetzte er

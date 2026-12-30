@@ -149,6 +149,7 @@ static func disk_font() -> Font:
 		_font = load(FONT_PATH) as Font
 		if _font == null:
 			_font = ThemeDB.fallback_font
+		PathText.give_marks(_font)
 	return _font
 
 static func rarity_tier(rarity: String) -> int:
@@ -199,7 +200,8 @@ func _build() -> void:
 	glass.shader = DISC_GLASS_SHADER
 	_quad(WINDOW, glass, WINDOW_GLASS_LIFT).name = "Fensterglas"
 	# Draußen: die Wirkung in Cyan, so groß wie das Feld erlaubt.
-	desc_label = _label(charm.description, TEXT_LEFT, DESC_TOP, desc_size(charm.description),
+	var text := PathText.charm_text(charm)
+	desc_label = _label(text, TEXT_LEFT, DESC_TOP, desc_size(text),
 		energized(SCREEN_COLOR, SCREEN_ENERGY), VERTICAL_ALIGNMENT_TOP, TEXT_WIDTH * BLENDER_SCALE / PIXEL)
 	_label(String(RARITY_WORDS.get(charm.rarity, "")), TEXT_LEFT, FOOT_Y,
 		int(0.03 * BLENDER_SCALE / PIXEL), energized(SCREEN_COLOR, DIM_SHARE), VERTICAL_ALIGNMENT_CENTER)
@@ -227,9 +229,12 @@ static func desc_size(text: String) -> int:
 
 ## Die Wirkung im Glas folgt dem Exemplar (Glückszahl, Ladungen, Ansage).
 func refresh_text() -> void:
-	if desc_label != null and charm != null and desc_label.text != charm.description:
-		desc_label.text = charm.description
-		desc_label.font_size = desc_size(charm.description)
+	if desc_label == null or charm == null:
+		return
+	var text := PathText.charm_text(charm)
+	if desc_label.text != text:
+		desc_label.text = text
+		desc_label.font_size = desc_size(text)
 
 func _mount_shell() -> void:
 	if _model == null and ResourceLoader.exists(MODEL_PATH):

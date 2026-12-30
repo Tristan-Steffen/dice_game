@@ -28,11 +28,8 @@ const PIP_LAYOUTS := {
 
 var combo_name := ""
 var values: Array = []
-var points := 0
-var mult := 1
-## Der Grundwert ohne Module (-1 = wie die Wertung) - nur gemerkt, nicht gezeigt.
-var base_points := -1
-var base_mult := -1
+var points := 0.0
+var mult := 1.0
 ## Sockel-Modus: über der Zelle steht ihre Zeile im Reihen-Gerät (ComboRowView), das Name,
 ## Wertung, Drossel UND Rampenlicht selbst trägt. Die Zelle zeichnet dann
 ## gar nichts mehr - sie bleibt nur Datenhalter und Pixel-Anker (Zellmitte =
@@ -42,7 +39,7 @@ var socket_mode := false
 var base_scale := Vector2.ONE
 
 ## Befüllt die Zelle; Position/Größe setzt der TableScreen vorher.
-func setup(p_name: String, p_values: Array, p_points: int, p_mult: int) -> void:
+func setup(p_name: String, p_values: Array, p_points: float, p_mult: float) -> void:
 	combo_name = p_name
 	values = p_values
 	points = p_points
@@ -50,13 +47,17 @@ func setup(p_name: String, p_values: Array, p_points: int, p_mult: int) -> void:
 	pivot_offset = size / 2.0  # Highlight skaliert um die Zellenmitte
 	queue_redraw()
 
-## Schreibt Basispunkte + Multiplikator neu (feste Kombi-Teile); base = Wert ohne Module.
-func set_score(p_points: int, p_mult: int, base := Vector2i(-1, -1)) -> void:
+## Schreibt Basispunkte + Multiplikator neu (feste Kombi-Teile).
+func set_score(p_points: float, p_mult: float) -> void:
 	points = p_points
 	mult = p_mult
-	base_points = base.x
-	base_mult = base.y
 	queue_redraw()
+
+func points_text() -> String:
+	return ScoreBreakdown.format_points(points)
+
+func mult_text() -> String:
+	return "×" + ScoreBreakdown.format_add(mult)
 
 func _draw() -> void:
 	if socket_mode:
@@ -92,9 +93,9 @@ func _draw() -> void:
 
 	# Breite der Wertung zuerst - die Würfelreihe darf nie in die (durch
 	# Module wachsenden) Zahlen laufen.
-	var mult_text := "×%d" % mult
-	var mult_text_width := font.get_string_size(mult_text, HORIZONTAL_ALIGNMENT_RIGHT, -1, mult_font).x
-	var points_width := font.get_string_size(str(points), HORIZONTAL_ALIGNMENT_RIGHT, -1, points_font).x
+	var mult_word := mult_text()
+	var mult_text_width := font.get_string_size(mult_word, HORIZONTAL_ALIGNMENT_RIGHT, -1, mult_font).x
+	var points_width := font.get_string_size(points_text(), HORIZONTAL_ALIGNMENT_RIGHT, -1, points_font).x
 	var score_left := body.end.x - pad - mult_text_width - h * 0.12 - points_width
 
 	# Untere Zeile: Würfelreihe links, Wertung rechts.
@@ -119,7 +120,7 @@ func _draw() -> void:
 
 	# "×N" (Gold) ganz außen, Basispunkte (Cyan) links davor, gleiche Grundlinie.
 	var baseline := h - pad * 0.5
-	draw_string(font, Vector2(body.end.x - pad - mult_width, baseline), mult_text,
+	draw_string(font, Vector2(body.end.x - pad - mult_width, baseline), mult_word,
 		HORIZONTAL_ALIGNMENT_RIGHT, mult_width, mult_font, MULT_COLOR)
-	draw_string(font, Vector2(0.0, baseline), str(points),
+	draw_string(font, Vector2(0.0, baseline), points_text(),
 		HORIZONTAL_ALIGNMENT_RIGHT, body.end.x - pad - mult_text_width - h * 0.12, points_font, NEON_PIP)

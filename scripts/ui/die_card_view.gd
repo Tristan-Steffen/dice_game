@@ -189,7 +189,7 @@ func _build_soul_tall(rect: Rect2) -> void:
 	_text(slot, "Name", essence.display_name, Rect2(Vector2(left, pad + side * 0.36),
 		Vector2(beside, side * 0.6)), glow, false, side * 0.42).horizontal_alignment \
 		= HORIZONTAL_ALIGNMENT_LEFT
-	var parts := effect_parts(essence.short)
+	var parts := effect_parts(PathText.essence_short(essence.id))
 	var top := pad * 2.0 + side
 	var plate_rect := Rect2(Vector2(pad, top), Vector2(rect.size.x - pad * 2.0,
 		rect.size.y - top - pad))
@@ -237,7 +237,7 @@ func _build_soul(rect: Rect2) -> void:
 	var name_h := rect.size.y * 0.15
 	_text(slot, "Name", essence.display_name, Rect2(Vector2(pad, pad + side + pad * 0.3),
 		Vector2(rect.size.x - pad * 2.0, name_h)), glow, false, name_h * 0.85) 		.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var parts := effect_parts(essence.short)
+	var parts := effect_parts(PathText.essence_short(essence.id))
 	var plate_top := pad * 1.6 + side + name_h
 	var plate_rect := Rect2(Vector2(pad, plate_top), Vector2(rect.size.x - pad * 2.0,
 		rect.size.y - plate_top - pad))
@@ -302,7 +302,7 @@ func _build_soul_row(rect: Rect2, def: DieDefinition, tag: String, tone: Color,
 		glow if essence != null else Color.WHITE, false, line_h * 0.9).horizontal_alignment 		= HORIZONTAL_ALIGNMENT_LEFT
 	var effect_rect := Rect2(Vector2(pad, pad + line_h * 2.2),
 		Vector2(wide, rect.size.y - pad * 2.0 - line_h * 2.2))
-	_wrapped(slot, "Wirkung", essence.short if essence != null else "ohne Essenz", effect_rect,
+	_wrapped(slot, "Wirkung", PathText.essence_short(essence.id) if essence != null else "ohne Essenz", effect_rect,
 		Color(0.89, 0.9, 0.96), line_h * 0.75).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 ## VERGLEICH: je End-Ziffer, die einer der beiden trägt, die Felder des neuen gefüllt, die

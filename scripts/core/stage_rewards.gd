@@ -1,7 +1,7 @@
 class_name StageRewards
 extends RefCounted
 ## Würfelt, was eine Etappe auslegt und zahlt: die Arten der Mitte zu Beginn eines Durchgangs, Seltenheit und Inhalt
-## erst, wenn der Abschnitt voll ist, dazu die Regel jedes Bosses. Stücke haben die Form von PotPrize.
+## erst, wenn der Abschnitt voll ist, dazu die (geparkte) Regel einer Ziel-Etappe. Stücke haben die Form von PotPrize.
 
 ## Der letzte Abschnitt eines Durchgangs ist der große: so viele Stücke seiner Art, ab selten, Module in Stufe II. [U]
 const BIG_COUNT := 2
@@ -19,7 +19,7 @@ const CHARM_TIERS := {Charm.RARITY_COMMON: Pack.RARITY_COMMON, Charm.RARITY_UNCO
 	Charm.RARITY_RARE: Pack.RARITY_RARE, Charm.RARITY_EPIC: Pack.RARITY_EPIC,
 	Charm.RARITY_LEGENDARY: Pack.RARITY_LEGENDARY}
 
-## Gruppe BLOCK (nur fünf zählende Hände) kommt erst ab diesem Boss.
+## Gruppe BLOCK (nur fünf zählende Hände) kommt erst ab diesem Ziel.
 const BLOCK_RULES_FROM := 2
 ## Biß: so viele aller Seiten des Vorrats muß eine Augen-Regel mindestens und höchstens treffen. [U]
 const BITE_MIN := 0.25
@@ -141,10 +141,10 @@ static func _piece(kind: String, tier: int, level: int, room: Dictionary, fits: 
 				room["energy"] = maxi(0, int(room["energy"]) - amount)
 			return PotPrize.energy_piece(tier)
 		PotPrize.ITEM_SOUL:
-			var souls := PotPrize._souls_of(tier, room)
+			var souls := CardPack.pulled(PotPrize._souls_of(tier, room), ItemPath.ESSENCE, _paths(room))
 			if souls.is_empty():
 				return {}
-			var soul := souls[_index(souls.size(), rng)]
+			var soul: String = souls[_index(souls.size(), rng)]
 			(room["souls"] as Array[String]).append(soul)
 			return {"kind": kind, "tier": tier, "pack": Pack.essence_card(soul)}
 		PotPrize.ITEM_CHARM:
@@ -167,17 +167,21 @@ static func _part(tier: int, level: int, room: Dictionary, fits: bool, rng: Rand
 	var parts := _parts_for(tier, level, room, fits)
 	if parts.is_empty():
 		return {}
-	var picked := ComboPart.pick_weighted(parts, rng).instantiate()
+	var picked := ComboPart.pick_weighted(parts, rng, _paths(room)).instantiate()
 	if not (room["parts"] as Dictionary).is_empty():
 		ComboRows.claim(room["parts"], picked)
 	return {"kind": PotPrize.ITEM_PART, "tier": tier, "part": picked}
 
-## Die Module dieser Seltenheit; level gilt für die, die Stufen kennen.
+## Die Wege des Laufs, für den dieser Platz gerechnet ist.
+static func _paths(room: Dictionary) -> Dictionary:
+	return (room["run"] as GameRun).paths if room["run"] != null else {}
+
+## Die Module dieser Seltenheit; level gilt für die, die Stufen kennen, dazu die Schritte ihres Wegs.
 static func _parts_for(tier: int, level: int, room: Dictionary, fits: bool) -> Array[ComboPart]:
 	var out: Array[ComboPart] = []
 	for part in PotPrize._parts_of(tier):
 		if part.has_levels():
-			part.level = level
+			part.level = part.found_level(level, _paths(room))
 		if not fits or (room["parts"] as Dictionary).is_empty() or ComboRows.fits(room["parts"], part):
 			out.append(part)
 	return out
@@ -211,21 +215,15 @@ static func _tiers_from(tier: int) -> Array[int]:
 
 # --- Regeln ------------------------------------------------------------------------------
 
-## Die Regel des Bosses Nummer boss (1..): eine, die noch nicht dran war, erst wenn alle dran waren wieder eine alte, nie
-## zweimal hintereinander. null = keine beißt.
-static func roll_boss_rule(run: GameRun, boss: int, rng: RandomNumberGenerator = null) -> BarRule:
+## Eine Regel für Ziel Nummer goal (1..), je Ziel schärfer. null = keine beißt.
+static func roll_rule(run: GameRun, goal: int, rng: RandomNumberGenerator = null) -> BarRule:
 	var sight := _sight(run)
 	var open: Array[BarRule] = []
 	for id in BarRule.ids():
-		var rule := _biting(id, boss - 1, sight)
-		if rule != null and (boss >= BLOCK_RULES_FROM or rule.group != BarRule.GROUP_BLOCK):
+		var rule := _biting(id, goal - 1, sight)
+		if rule != null and (goal >= BLOCK_RULES_FROM or rule.group != BarRule.GROUP_BLOCK):
 			open.append(rule)
-	var fresh := open.filter(func(rule: BarRule) -> bool: return not run.boss_rules_seen.has(rule.id))
-	if fresh.is_empty():
-		fresh = open.filter(func(rule: BarRule) -> bool: return rule.id != run.boss_rules_seen.back())
-	if fresh.is_empty():
-		fresh = open
-	return fresh[_index(fresh.size(), rng)] if not fresh.is_empty() else null
+	return open[_index(open.size(), rng)] if not open.is_empty() else null
 
 ## Die Regel in dieser Stufe, sonst in der nächsten passenden: erst schärfer, dann milder (null = keine).
 static func _biting(id: String, step: int, sight: Dictionary) -> BarRule:
@@ -237,7 +235,7 @@ static func _biting(id: String, step: int, sight: Dictionary) -> BarRule:
 			return rule
 	return null
 
-## Was der Filter vom Vorrat sieht: je Block die gezeigten Augen seiner Würfel. Vor dem Boss spielt jeder.
+## Was der Filter vom Vorrat sieht: je Block die gezeigten Augen seiner Würfel.
 static func _sight(run: GameRun) -> Dictionary:
 	var charm_ids := run.charm_ids()
 	var faces: Array = []

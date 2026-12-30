@@ -1,5 +1,5 @@
 extends GutTest
-## StageRewards: Arten, Stücke, Seltenheit, Menge, Regeln der Bosse und ihr Biß-Filter.
+## StageRewards: Arten, Stücke, Seltenheit, Menge, die geparkten Regeln und ihr Biß-Filter.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -196,39 +196,23 @@ func test_one_piece_of_a_given_rarity() -> void:
 		for i in 20:
 			assert_eq(int(StageRewards.roll_piece(run, tier, _rng(i))["tier"]), tier)
 
-# --- Regel des Bosses ---
+# --- Regeln (geparkt) ---
 
-func test_every_boss_brings_a_new_rule_until_all_were_there() -> void:
-	for i in 6:
-		before_each()
-		run.boss_rules_seen.clear()
-		var seen := {}
-		var last := ""
-		for boss in range(1, 12):
-			run._roll_boss_rule(boss, _rng(i * 100 + boss))
-			assert_false(seen.has(run.boss_rule.id), "Boss %d" % boss)
-			seen[run.boss_rule.id] = true
-		for boss in range(12, 40):
-			last = run.boss_rule.id
-			run._roll_boss_rule(boss, _rng(i * 100 + boss))
-			assert_ne(run.boss_rule.id, last, "nie zweimal hintereinander")
-
-func test_the_rule_sharpens_with_its_boss() -> void:
+func test_the_rule_sharpens_with_its_goal() -> void:
 	var sight := StageRewards._sight(run)
-	for boss in range(1, 5):
-		assert_eq(StageRewards._biting(BarRule.SWIFT, boss - 1, sight).step, mini(boss - 1, 2))
-		assert_eq(StageRewards._biting(BarRule.DARING, boss - 1, sight).step, mini(boss - 1, 1))
+	for step in 4:
+		assert_eq(StageRewards._biting(BarRule.SWIFT, step, sight).step, mini(step, 2))
+		assert_eq(StageRewards._biting(BarRule.DARING, step, sight).step, mini(step, 1))
 	assert_eq(StageRewards._biting(BarRule.FLAT, 0, sight).value(), 4, "bei Einsern bis Sechsern kostet erst „über 4“ etwas")
 	assert_eq(StageRewards._biting(BarRule.STEEP, 0, sight).value(), 3)
 	_pool([1, 1, 3, 3, 4, 4])
 	assert_eq(StageRewards._biting(BarRule.STEEP, 2, StageRewards._sight(run)).value(), 4, "über 5 bliebe nichts: eine Stufe milder")
 
-func test_the_first_boss_never_takes_a_block_rule() -> void:
+func test_the_first_goal_never_takes_a_block_rule() -> void:
 	var late := false
 	for i in 80:
-		run.boss_rules_seen.clear()
-		assert_ne(StageRewards.roll_boss_rule(run, 1, _rng(i)).group, BarRule.GROUP_BLOCK)
-		late = late or StageRewards.roll_boss_rule(run, 2, _rng(i)).group == BarRule.GROUP_BLOCK
+		assert_ne(StageRewards.roll_rule(run, 1, _rng(i)).group, BarRule.GROUP_BLOCK)
+		late = late or StageRewards.roll_rule(run, 2, _rng(i)).group == BarRule.GROUP_BLOCK
 	assert_true(late)
 
 func test_a_pip_rule_must_bite_but_not_forbid() -> void:

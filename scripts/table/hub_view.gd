@@ -626,7 +626,7 @@ func set_loot(loot: Array, fumble: String) -> void:
 	if _built:
 		home.set_loot(loot, fumble)
 
-## Der Zeiger in Display-Pixeln: über dem Boss oder der Beute zeigt die Seite die Einzelheiten.
+## Der Zeiger in Display-Pixeln: über Ziel, Beute oder Prestige zeigt die Seite die Einzelheiten.
 func point_at(pixel: Vector2) -> void:
 	if not _built:
 		return

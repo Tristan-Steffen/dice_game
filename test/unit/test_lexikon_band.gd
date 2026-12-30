@@ -20,7 +20,7 @@ func test_zeilen_schliessen_luekenlos_an() -> void:
 		v += float(row["h"])
 	assert_almost_eq(LexikonBand.length(rows), v + LexikonBand.TAIL, 0.001)
 	var chapters := LexikonBand.chapters(rows)
-	assert_eq(chapters.size(), 8)
+	assert_eq(chapters.size(), 7)
 	for i in range(1, chapters.size()):
 		assert_almost_eq(float(chapters[i]["from"]), float(chapters[i - 1]["to"]), 0.001)
 
@@ -59,6 +59,22 @@ func test_koerper_liegen_in_ihrer_zeile() -> void:
 			assert_between(float(spec["v"]), float(row["v"]), float(row["v"]) + float(row["h"]))
 			assert_between(float(spec["u"]), 0.5, LexikonBand.WIDTH - 0.5)
 	assert_true(keys.has("part|part:%s|0" % ComboPart.RELAY))
+
+## Was alle Schritte teilen, steht nur einmal.
+func test_der_weg_nennt_jede_zahl_einmal() -> void:
+	var texts := func(id: String) -> Array: return LexikonBand.path_tokens(id).map(func(t: Dictionary) -> String: return t["text"])
+	assert_eq(texts.call("charm:house_joker"), ["+4", "+8", "+14", "+24", "Mult"])
+	assert_eq(texts.call("part:relay"), ["gefunden in Stufe", "I", "II", "III"])
+	assert_eq(texts.call("charm:echo_chamber"), ["+1 Auslösung", "+2 Auslösungen"])
+	assert_eq(texts.call("essence:krypton"), [])
+
+func test_jeder_weg_bleibt_in_seiner_spalte() -> void:
+	for id in ItemPath.keys():
+		var width := LexikonBand.drawer_width() if ItemPath.kind_of(id) == ItemPath.CHARM else LexikonBand.text_width(id)
+		var plan := LexikonBand.path_layout(id, width)
+		for spec: Dictionary in plan["steps"]:
+			assert_lte((spec["rect"] as Rect2).end.x, width, "%s: %s" % [id, spec["text"]])
+		assert_almost_eq((plan["master"]["rect"] as Rect2).end.y, LexikonBand.path_height(id, width), 0.001, id)
 
 ## Der gemessene Platz reicht für den gesetzten Text.
 func test_kein_text_ist_hoeher_als_sein_platz() -> void:

@@ -26,14 +26,8 @@ const AQUA_FORTIS_PER_GOLD := 1
 ## Grubengas: Basispunkte je Krit, der in dieser Hand VOR seiner Zündung fiel.
 const FIREDAMP_BASE := 20
 
-## Halogen legt seinen Mult additiv auf jede Auslösung.
-const HALOGEN_MULT := 5
-
 ## Photonengas sammelt Licht: Augen je Auslösung, die vor ihm zählte.
 const PHOTON_EYE_PER_TRIGGER := 5
-
-## Helium hebt die obere Seite je Auslösung.
-const HELIUM_GROWTH := 3
 
 ## Strahlungsdruck bläht ALLE Seiten je Auslösung auf - der Druckkessel tauscht
 ## den festen Schritt gegen einen prozentualen (mindestens +1).
@@ -94,17 +88,17 @@ const BACKGROUND_GROWTH := 5
 ## Faktor der WÜRFEL-Achse - die einzige Stelle, an der auf ihr ein Faktor
 ## entsteht. Quecksilberdampf (Charm) legt +1 auf jeden Faktor, der überhaupt
 ## einer ist: das verbannte Material lebt als Verstärker weiter.
-static func activation_factor(essence_id: String, charm_ids: Array[String] = [], under_rule: bool = false) -> int:
+static func activation_factor(essence_id: String, charm_ids: Array[String] = [], at_goal: bool = false, paths: Dictionary = {}) -> int:
 	var factor := 1
 	match essence_id:
 		Essence.ARGON:
-			factor = 2
+			factor = 1 + ItemPath.amount(paths, ItemPath.essence(Essence.ARGON))
 		Essence.MERCURY_VAPOR:
 			factor = 3
 		Essence.ST_ELMOS_FIRE:
 			# Das Sturmglas hält den Sturm über der ganzen Etappe - nur für DIESEN
 			# Würfel, nie global (Klauseln und Konditionen kippten sonst mit).
-			factor = STORM_FACTOR if (under_rule or charm_ids.has(Charm.STORM_GLASS)) else 2
+			factor = STORM_FACTOR if (at_goal or charm_ids.has(Charm.STORM_GLASS)) else 2
 	if factor >= 2 and charm_ids.has(Charm.MERCURY_VAPOR):
 		factor += 1
 	return factor
@@ -119,7 +113,7 @@ static func activation_factor(essence_id: String, charm_ids: Array[String] = [],
 ## (dafür braucht sie values - die GEZEIGTEN Werte, auf denen auch die Reihe sortiert).
 ## order ist die kanonische Reihe (DiceScoring.trigger_order), nie eine physische.
 ## block_hands sind die schon genommenen Hände DIESES Blocks in der Etappe (Mitternachtssonne).
-static func extra_activations(slot: int, order: Array[int], sets: Dictionary, charm_ids: Array[String] = [], values: Array[int] = [], block_hands: int = 0) -> int:
+static func extra_activations(slot: int, order: Array[int], sets: Dictionary, charm_ids: Array[String] = [], values: Array[int] = [], block_hands: int = 0, paths: Dictionary = {}) -> int:
 	var index := order.find(slot)
 	if index < 0:
 		return 0
@@ -134,9 +128,13 @@ static func extra_activations(slot: int, order: Array[int], sets: Dictionary, ch
 	# (Würfel-Achse, additiv - der Faktor 3 der Essenz bleibt unberührt).
 	if charm_ids.has(Charm.AMALGAM) and set_at(sets, slot).has(Essence.MERCURY_VAPOR):
 		extra += AMALGAM_EXTRA
-	# Tarnkappe: der verborgene Würfel tritt einmal mehr an.
-	if charm_ids.has(Charm.CAMOUFLAGE) and set_at(sets, slot).has(Essence.KRYPTON):
+	# Tarnkappe oder Meisterschritt des Kryptons: der verborgene Würfel tritt einmal mehr an, beides stapelt nicht.
+	if set_at(sets, slot).has(Essence.KRYPTON) \
+			and (charm_ids.has(Charm.CAMOUFLAGE) or ItemPath.mastered(paths, ItemPath.essence(Essence.KRYPTON))):
 		extra += 1
+	# Echo-Kammer am Meisterschritt: auch der zweite der Reihe (den ersten zählt MaterialEffects.die_trigger_count).
+	if index == 1 and ItemPath.mastered(paths, ItemPath.charm(Charm.ECHO_CHAMBER)):
+		extra += CharmEffects.echo_retriggers(charm_ids, paths)
 	if set_at(sets, slot).has(Essence.SOLAR_WIND):
 		if charm_ids.has(Charm.SOLAR_SAIL):
 			var seen: Array[String] = []
@@ -242,8 +240,8 @@ static func lens_value(essence_id: String, value: int) -> int:
 	return value
 
 ## Additiver Mult EINER Auslösung: das Halogen leuchtet die Hand aus.
-static func mult_bonus_once(essence_id: String) -> int:
-	return HALOGEN_MULT if essence_id == Essence.HALOGEN else 0
+static func mult_bonus_once(essence_id: String, paths: Dictionary = {}) -> int:
+	return ItemPath.amount(paths, ItemPath.essence(Essence.HALOGEN)) if essence_id == Essence.HALOGEN else 0
 
 ## Photonengas: +5 Augen je Auslösung, die in dieser Hand VOR dieser zählte.
 static func trigger_eye_bonus(essence_id: String, triggers_before: int) -> int:
@@ -373,10 +371,10 @@ static func firedamp_base_of(essence_ids: Array[String], crits_before: int) -> i
 ## Wachstum EINER Seite je Auslösung: Helium hebt die obere, Strahlungsdruck
 ## bläht den ganzen Würfel. value ist der Wert DIESER Seite - der Druckkessel
 ## rechnet prozentual, also braucht das Wachstum die Zahl, auf die es fällt.
-static func face_growth(essence_id: String, charm_ids: Array[String] = [], value: int = 0) -> int:
+static func face_growth(essence_id: String, charm_ids: Array[String] = [], value: int = 0, paths: Dictionary = {}) -> int:
 	match essence_id:
 		Essence.HELIUM:
-			return HELIUM_GROWTH
+			return ItemPath.amount(paths, ItemPath.essence(Essence.HELIUM))
 		Essence.RADIATION_PRESSURE:
 			if charm_ids.has(Charm.PRESSURE_VESSEL):
 				return maxi(1, ceili(float(maxi(0, value)) * PRESSURE_GROWTH_PERCENT / 100.0))
@@ -546,10 +544,10 @@ static func set_at(sets: Dictionary, slot: int) -> Array[String]:
 ## Der EINZIGE Faktor der Würfel-Achse: bei geborgten Essenzen das MAXIMUM, nie
 ## das Produkt - genau ein Faktor je Achse ist der ganze Grund, warum Quecksilber
 ## als Seiten-Material gehen musste.
-static func activation_factor_of(essence_ids: Array[String], charm_ids: Array[String] = [], under_rule: bool = false) -> int:
+static func activation_factor_of(essence_ids: Array[String], charm_ids: Array[String] = [], at_goal: bool = false, paths: Dictionary = {}) -> int:
 	var best := 1
 	for essence_id in essence_ids:
-		best = maxi(best, activation_factor(essence_id, charm_ids, under_rule))
+		best = maxi(best, activation_factor(essence_id, charm_ids, at_goal, paths))
 	return best
 
 ## Augen-Beitrag durch ALLE wirksamen Essenzen nacheinander (Antimaterie kehrt um -
@@ -567,10 +565,10 @@ static func lens_value_of(essence_ids: Array[String], value: int) -> int:
 		result = lens_value(essence_id, result)
 	return result
 
-static func mult_bonus_of(essence_ids: Array[String]) -> int:
+static func mult_bonus_of(essence_ids: Array[String], paths: Dictionary = {}) -> int:
 	var total := 0
 	for essence_id in essence_ids:
-		total += mult_bonus_once(essence_id)
+		total += mult_bonus_once(essence_id, paths)
 	return total
 
 static func trigger_eye_bonus_of(essence_ids: Array[String], triggers_before: int) -> int:
@@ -604,10 +602,10 @@ static func money_of(essence_ids: Array[String], value: int, scored_size: int) -
 		total += money_for(essence_id, value, scored_size)
 	return total
 
-static func face_growth_of(essence_ids: Array[String], charm_ids: Array[String] = [], value: int = 0) -> int:
+static func face_growth_of(essence_ids: Array[String], charm_ids: Array[String] = [], value: int = 0, paths: Dictionary = {}) -> int:
 	var total := 0
 	for essence_id in essence_ids:
-		total += face_growth(essence_id, charm_ids, value)
+		total += face_growth(essence_id, charm_ids, value, paths)
 	return total
 
 static func all_faces_growth_of(essence_ids: Array[String], charm_ids: Array[String] = [], value: int = 0) -> int:

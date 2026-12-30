@@ -1,5 +1,5 @@
 extends GutTest
-## Blöcke zu sechs: Sitz i liegt in Block i / 6, eine Hand spielt einen Block, jeder dreimal je Etappe.
+## Blöcke zu sechs: Sitz i liegt in Block i / 6, eine Hand spielt einen Block, jeder zweimal je Etappe.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -16,8 +16,8 @@ func _fixed_pool(values: Array) -> void:
 		pool.append(DieDefinition.fixed(int(v), "fest %d" % int(v)))
 	run.owned_pool = pool
 
-func test_the_pool_is_five_blocks_of_six() -> void:
-	assert_eq(run.block_count(), 5)
+func test_the_pool_is_three_blocks_of_six() -> void:
+	assert_eq(run.block_count(), 3)
 	assert_eq(GameRun.block_of(0), 0)
 	assert_eq(GameRun.block_of(5), 0)
 	assert_eq(GameRun.block_of(6), 1)
@@ -38,7 +38,7 @@ func test_swap_pool_exchanges_two_dice_and_nothing_else() -> void:
 func test_swap_pool_refuses_foreign_blocks() -> void:
 	var before := run.owned_pool.duplicate()
 	watch_signals(run)
-	assert_false(run.swap_pool(1, 20))
+	assert_false(run.swap_pool(1, 10))
 	assert_signal_emit_count(run, "pool_changed", 0)
 	assert_eq(run.owned_pool, before)
 
@@ -64,7 +64,7 @@ func test_every_block_plays_all_its_uses_in_any_order() -> void:
 	assert_true(engine.throw().is_empty(), "erst den Block wählen")
 	var hands := 0
 	while not engine.stage_over():
-		var block := (hands * 3) % GameRun.BLOCK_COUNT
+		var block := (hands * 2) % GameRun.BLOCK_COUNT
 		assert_true(engine.choose_block(block))
 		assert_false(engine.throw().is_empty())
 		assert_false(engine.choose_block((block + 1) % GameRun.BLOCK_COUNT), "in der Hand steht der Block fest")
@@ -72,20 +72,20 @@ func test_every_block_plays_all_its_uses_in_any_order() -> void:
 			assert_same(engine.active[k], run.owned_pool[block * 6 + k])
 		engine.take(engine.best_selection(), hands % 3)
 		hands += 1
-	assert_eq(hands, 10)
+	assert_eq(hands, 6)
 	assert_eq(hands, GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK)
 	assert_eq(run.stage.phase, Stage.Phase.WON, "eine freie Etappe endet mit der letzten Hand")
 
 func test_a_block_stays_chosen_until_its_uses_are_gone() -> void:
 	_fixed_pool(_sixes(GameRun.POOL_SIZE))
 	_begin()
-	engine.choose_block(3)
+	engine.choose_block(2)
 	for left in range(GameRun.USES_PER_BLOCK - 1, -1, -1):
 		engine.throw()
 		engine.take(engine.best_selection(), 0)
-		assert_eq(run.uses_left(3), left)
-		assert_eq(run.chosen_block, 3 if left > 0 else -1)
-	assert_false(engine.choose_block(3), "aufgebraucht")
+		assert_eq(run.uses_left(2), left)
+		assert_eq(run.chosen_block, 2 if left > 0 else -1)
+	assert_false(engine.choose_block(2), "aufgebraucht")
 	assert_eq(run.hands_left(), (GameRun.BLOCK_COUNT - 1) * GameRun.USES_PER_BLOCK)
 
 func test_playing_a_stage_never_changes_the_pool_order() -> void:

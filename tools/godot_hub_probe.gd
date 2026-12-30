@@ -1,21 +1,22 @@
 extends SceneTree
 ## Sichtprobe der HEIMSEITE des Hubs und der Zähler BASIS und MULT in der Grube: Laden, Etappe ohne Hand, liegender Wurf,
-## Hand am Balken, Boss. Je Lage ein Bild von Grube, Hub und Übersicht. Aufruf (Ordner nach --):
+## Hand am Balken, Ziel-Etappe, wartendes Prestige-Angebot. Je Lage ein Bild von Grube, Hub und Übersicht. Aufruf (Ordner nach --):
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 6000 --script tools/godot_hub_probe.gd -- vorher
-## Bilder: E:/Generated Images/Fumble/hub_rework/<Ordner>/
+## Bilder: E:/Generated Images/Fumble/Prestige/<Ordner>/
 
 const IDLE := 0
 const ASSIGN := 4
 
-var out := "E:/Generated Images/Fumble/hub_rework/nachher/"
+var out := "E:/Generated Images/Fumble/Prestige/hub/"
 var game: Node
 var run: GameRun
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
-		out = "E:/Generated Images/Fumble/hub_rework/%s/" % args[0]
+		out = "E:/Generated Images/Fumble/Prestige/%s/" % args[0]
 	DirAccess.make_dir_recursive_absolute(out)
+	load("res://scripts/scene_root.gd").prestige_path = "user://probe_hub.cfg"  # nie die Datei des Spielers
 	game = (load("res://scenes/scene_root.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 	current_scene = game
@@ -65,6 +66,7 @@ func _hover(part: String, name: String) -> void:
 	var goal: Vector2 = home.get_global_rect().position + (StageHomeView.layout(home.size)[part] as Rect2).get_center()
 	game.set("probe_pointer", _pointer_for(goal))
 	await _wait(0.3)
+	print("PROBE zeiger %s auf %s, trifft '%s'" % [game.get("probe_pointer"), part, home.spot])
 	await _shot(name)
 	game.set("probe_pointer", Vector2(640, 715))
 
@@ -76,11 +78,13 @@ func _throw() -> void:
 	await _until("wurf", func() -> bool: return bool(game.get("has_rolled_current_hand")) and int(game.get("phase")) == IDLE)
 	await _wait(1.0)
 
+## Sucht im ganzen Viewport: er ist größer als das Fenster (Streckung des Projekts).
 func _pointer_for(goal: Vector2) -> Vector2:
+	var view := root.get_visible_rect().size
 	var best := Vector2(640, 40)
 	var near := INF
-	for y in range(4, 720, 8):
-		for x in range(4, 1280, 16):
+	for y in range(4, int(view.y), 8):
+		for x in range(4, int(view.x), 16):
 			var off: float = (game.call("_screen_pixel", Vector2(x, y)) as Vector2).distance_to(goal)
 			if off < near:
 				near = off
@@ -102,7 +106,8 @@ func _play() -> void:
 	run = game.get("run")
 	game.set("probe_pointer", Vector2(640, 715))
 	await _both("1_laden")
-	await _hover("boss", "1_boss_gezeigt_hub")
+	await _hover("goal", "1_ziel_gezeigt_hub")
+	await _hover("worth", "1_prestige_gezeigt_hub")
 	(game.get("table_screen") as TableScreen).hub.settings_button.pressed.emit()
 	await _zoom(CameraRig.Mode.HUB)
 	await _shot("1_menue_hub")
@@ -151,14 +156,35 @@ func _play() -> void:
 	await _throw()
 	await _zoom(CameraRig.Mode.HUB)
 	await _shot("6_wurf_mit_beute_hub")
-	# Der Boss, wie ihn die Heimseite zeigt.
+	# Die Ziel-Etappe, wie sie die Heimseite zeigt.
 	run.hand_log.assign([320.0, 510.0, 0.0, 1380.0, 95.0].map(func(p: float) -> Dictionary: return {"points": p, "fumble": p <= 0.0}))
 	run.hands_taken = 4
 	run.stage_points = 2305.0
-	run.stage.boss = true
-	run.stage.number = Stage.STAGES_PER_ACT
-	run.stage_number = Stage.STAGES_PER_ACT
+	run.stage.goal_stage = true
+	run.stage.number = Stage.STAGES_PER_GOAL
+	run.stage_number = Stage.STAGES_PER_GOAL
 	await _wait(0.5)
-	await _both("7_boss")
+	await _both("7_ziel")
+	# Voraus, mit Bonus, wartendem Angebot und einem hergegebenen Block.
+	run.stage.bars[Stage.CENTER]["runs"] = 17
+	run.cost_step = 1
+	run.prestige_deals = 1
+	run.prestige_pending = true
+	run.retired_blocks.assign([2])
+	await _wait(0.5)
+	game.set("probe_pointer", Vector2(640, 370))
+	await _zoom(CameraRig.Mode.HUB)
+	await _shot("8_voraus_hub")
+	await _hover("worth", "8_prestige_gezeigt_hub")
+	run.stage.bars[Stage.CENTER]["runs"] = 7
+	for b in run.block_uses.size():
+		run.block_uses[b] = 1 if b == 0 else 0
+	await _wait(0.5)
+	game.set("probe_pointer", Vector2(640, 370))
+	await _zoom(CameraRig.Mode.HUB)
+	await _shot("9_knapp_hub")
+	run.stage.phase = Stage.Phase.WON
+	await _wait(0.5)
+	await _shot("9_laden_block_weg_hub")
 	print("PROBE fertig")
 	quit()

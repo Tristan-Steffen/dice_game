@@ -1,8 +1,8 @@
 class_name BlockPickerBody
 extends Node3D
-## Der BLOCK-WÄHLER rechts neben der Grube: je Block eine Taste mit Nummer und Lampen
-## für die Einsätze, die ihr Block noch hat. Gewählt ist gold, leer dunkel; liegt eine Hand oder steht eine Regel
-## zur Wahl, sind sie gesperrt.
+## Der BLOCK-WÄHLER rechts neben der Grube: je Block eine Taste mit Nummer und Lampen für die Einsätze, die ihr Block
+## noch hat; in der Zugabe steht statt der Lampen ihr Wort. Gewählt ist gold, leer dunkel; liegt eine Hand oder steht
+## eine Regel zur Wahl, sind sie gesperrt.
 ## Lokal: Ursprung = Mitte der Säule, +X Bild-oben, +Z Bild-rechts.
 
 const COUNT := GameRun.BLOCK_COUNT
@@ -23,6 +23,8 @@ const LAMP_MID := 4.05
 const LAMP_PITCH := 1.17
 const LAMP_RADIUS := 0.35
 const LAMP_BEZEL := 0.45
+const ENCORE_WORD := "ZUGABE"
+const ENCORE_HIGH := 0.72
 
 const CAP := Color(0.03, 0.035, 0.06)
 const BEZEL := Color(0.22, 0.22, 0.26)
@@ -41,7 +43,7 @@ var half := Vector2.ZERO
 var _keys: Array[Dictionary] = []
 var _shown: Array[Dictionary] = []
 
-## Rein: der Stand der Tasten aus GameRun.stage_state(): [{number, left, chosen, live, tone}].
+## Rein: der Stand der Tasten aus GameRun.stage_state(): [{number, left, chosen, live, tone, encore}].
 ## live = ein Klick wählt sie; tone = "chosen", "ready", "locked" oder "empty".
 static func model(state: Dictionary) -> Array[Dictionary]:
 	var uses: Array = state.get("uses_left", [])
@@ -51,9 +53,12 @@ static func model(state: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i in COUNT:
 		var left := LAMPS if fresh else clampi(int(uses[i]) if i < uses.size() else 0, 0, LAMPS)
+		if (state.get("retired", []) as Array).has(i):
+			left = 0
 		var chosen := running and int(state.get("chosen_block", -1)) == i and (left > 0 or locked)
 		var tone := "chosen" if chosen else ("empty" if left <= 0 else ("locked" if locked else "ready"))
-		out.append({"number": i + 1, "left": left, "chosen": chosen, "live": left > 0 and not locked, "tone": tone})
+		out.append({"number": i + 1, "left": left, "chosen": chosen, "live": left > 0 and not locked, "tone": tone,
+			"encore": left > 0 and String(state.get("encore", "")) == GameRun.ENCORE_OPEN})
 	return out
 
 static func rounded(size: Vector2, radius: float) -> PackedVector2Array:
@@ -97,14 +102,20 @@ func _build_key(i: int) -> Dictionary:
 	var top := BASE_HIGH + CAP_HIGH + 0.012
 	var digit := StationParts.label(root, "Nummer", str(i + 1), Vector3(0.0, top, DIGIT_AT - h.y), digit_height(), DIGIT)
 	digit.font = BetSocketBody.FONT
+	var word := StationParts.label(root, "Zugabe", ENCORE_WORD, Vector3(0.0, top, LAMP_MID - h.y), ENCORE_HIGH, DIGIT)
+	word.font = BetSocketBody.FONT
+	word.visible = false
+	var row := Node3D.new()
+	row.name = "Lampen"
+	root.add_child(row)
 	var lamps: Array[StandardMaterial3D] = []
 	for u in LAMPS:
 		var at := Vector3(0.0, top, LAMP_MID + (u - (LAMPS - 1) * 0.5) * LAMP_PITCH - h.y)
-		StationParts.cyl(root, "Ring", LAMP_BEZEL, 0.02, at, StationParts.lit(BEZEL), 28)
+		StationParts.cyl(row, "Ring", LAMP_BEZEL, 0.02, at, StationParts.lit(BEZEL), 28)
 		var glass := StationParts.lit(LAMP_OFF)
-		StationParts.cyl(root, "Lampe%d" % u, LAMP_RADIUS, 0.04, at + Vector3(0.0, 0.012, 0.0), glass, 28)
+		StationParts.cyl(row, "Lampe%d" % u, LAMP_RADIUS, 0.04, at + Vector3(0.0, 0.012, 0.0), glass, 28)
 		lamps.append(glass)
-	return {"root": root, "edge": edge, "cap": cap, "digit": digit, "lamps": lamps, "press": 0.0}
+	return {"root": root, "edge": edge, "cap": cap, "digit": digit, "word": word, "row": row, "lamps": lamps, "press": 0.0}
 
 func _plate(host: Node3D, part: String, points: PackedVector2Array, y0: float, y1: float, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -133,6 +144,9 @@ func _paint(key: Dictionary, look: Dictionary) -> void:
 	var edge: Color = {"chosen": CHOSEN, "ready": EDGE, "locked": EDGE_LOCKED, "empty": EDGE_EMPTY}[tone]
 	(key["edge"] as StandardMaterial3D).albedo_color = edge.lightened(0.35) if look["hover"] else edge
 	(key["digit"] as Label3D).modulate = {"chosen": CHOSEN, "ready": DIGIT, "locked": DIGIT_LOCKED, "empty": DIGIT_EMPTY}[tone]
+	(key["word"] as Label3D).modulate = (key["digit"] as Label3D).modulate
+	(key["word"] as Label3D).visible = look["encore"]
+	(key["row"] as Node3D).visible = not look["encore"]
 	var rim := RIM_CHOSEN if chosen else RIM
 	var h := key_half()
 	var cap: MeshInstance3D = key["cap"]

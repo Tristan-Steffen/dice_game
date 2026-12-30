@@ -6,7 +6,7 @@ extends RefCounted
 ## ein Lauf ohne Treffer zieht darum exakt dieselben Zufallszahlen wie ohne Sperre.
 
 const KINDS := ["charm", "soul", "module", "condition", "card", "card_pack", "soul_pack",
-	"module_pack", "secret", "expansion", "patch"]
+	"module_pack", "secret", "expansion", "patch", "offer"]
 ## So oft wird nachgewürfelt, bevor ein Platz leer bleibt bzw. die Option fällt.
 const RETRIES := 30
 
@@ -61,23 +61,18 @@ func _hit(what: String) -> void:
 
 # --- Regeln der Balken, Expansions, Patches ------------------------------------------------
 
-## Gesperrte Regel des nächsten Bosses: neu würfeln wie das Spiel, sonst kommt er ohne.
+## Gesperrte Regel auf der Mitte (geparkt, BarRule.ENABLED): neu würfeln wie das Spiel, sonst fällt sie weg.
 func filter_rules(sim) -> void:
 	var run: GameRun = sim.run
-	if run.boss_rule == null or not is_banned("condition", run.boss_rule.id):
-		return
-	run.boss_rules_seen.pop_back()
-	for _t in RETRIES:
-		_hit("rule_reroll")
-		var rule := StageRewards.roll_boss_rule(run, Stage.act_of(run.stages_won + 1))
-		if rule == null:
-			break
-		if not is_banned("condition", rule.id):
-			run.boss_rule = rule
-			run.boss_rules_seen.append(rule.id)
-			return
-	_hit("rule_dropped")
-	run.boss_rule = null
+	var rules: Array = run.stage.bars[Stage.CENTER]["rules"]
+	for i in range(rules.size() - 1, -1, -1):
+		var tries := 0
+		while rules[i] != null and is_banned("condition", (rules[i] as BarRule).id):
+			tries += 1
+			_hit("rule_reroll" if tries <= RETRIES else "rule_dropped")
+			rules[i] = StageRewards.roll_rule(run, Stage.goal_index(run.stage.number)) if tries <= RETRIES else null
+		if rules[i] == null:
+			rules.remove_at(i)
 
 ## Gesperrte Expansion fällt aus der Wahl (bleibt eine übrig).
 func filter_expansions(sim) -> void:
@@ -98,6 +93,17 @@ func filter_patches(sim, spread) -> void:
 			_hit("patch_dropped")
 			spread.patches.remove_at(i)
 			spread.patch_prices.remove_at(i)
+
+## Karte mit gesperrter Essenz: sie fällt weg, ohne Karten auch das Angebot.
+func filter_offer(sim) -> void:
+	var run: GameRun = sim.run
+	var cards: Array = run.offer["cards"]
+	for i in range(cards.size() - 1, -1, -1):
+		if is_banned("offer", String(cards[i]["id"])) or is_banned("soul", String(cards[i]["essence"])):
+			_hit("offer_dropped")
+			cards.remove_at(i)
+	if cards.is_empty():
+		run.decline_offer()
 
 # --- Laden -------------------------------------------------------------------------
 

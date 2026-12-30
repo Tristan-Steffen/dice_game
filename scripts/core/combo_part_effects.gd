@@ -23,6 +23,43 @@ static func row_sockets(combo_parts: Dictionary, row: int) -> Array:
 static func chip(combo_parts: Dictionary, key: String) -> Array:
 	return row_sockets(combo_parts, ComboRows.row_of(key))
 
+## Module, die am Meisterschritt auch in der Reihe darunter zählen (die unterste: in der darüber).
+const NEIGHBOUR_PARTS: Array[String] = [ComboPart.SOLDER_JOINT, ComboPart.SERIES_RESISTOR, ComboPart.COIN_VALIDATOR,
+	ComboPart.RELAY, ComboPart.OUTPUT_STAGE]
+
+static func neighbour_of(row: int) -> int:
+	return row + 1 if row + 1 < ComboRows.ROWS else row - 1
+
+## Wo die GÄSTE einer Reihe wirklich stecken: Vector2i(Reihe, Steckplatz), in der Folge ihrer Gast-Plätze.
+static func guest_homes(combo_parts: Dictionary, row: int, paths: Dictionary) -> Array[Vector2i]:
+	var homes: Array[Vector2i] = []
+	for home in ComboRows.ROWS:
+		if neighbour_of(home) != row:
+			continue
+		var sockets := row_sockets(combo_parts, home)
+		for slot in sockets.size():
+			if sockets[slot] != null and NEIGHBOUR_PARTS.has(sockets[slot].id) \
+					and ItemPath.mastered(paths, ItemPath.part(sockets[slot].id)):
+				homes.append(Vector2i(home, slot))
+	return homes
+
+## Die Belegung, mit der gewertet wird: Gäste hinter den Steckplätzen ihrer Nachbarreihe, als eigene Exemplare
+## (merged_chip stellt jedes auf seine Reihe). Ohne Gast dieselbe Belegung.
+static func with_guests(combo_parts: Dictionary, paths: Dictionary) -> Dictionary:
+	if not NEIGHBOUR_PARTS.any(func(id: String) -> bool: return ItemPath.mastered(paths, ItemPath.part(id))):
+		return combo_parts
+	var out := combo_parts.duplicate()
+	for row in ComboRows.ROWS:
+		var homes := guest_homes(combo_parts, row, paths)
+		if homes.is_empty():
+			continue
+		var sockets := row_sockets(combo_parts, row).duplicate()
+		sockets.resize(ComboRows.SLOTS_PER_ROW)
+		for home in homes:
+			sockets.append((combo_parts[home.x][home.y] as ComboPart).instantiate())
+		out[row] = sockets
+	return out
+
 ## Gesteckte Teile einer Reihe, Körper statt Stufen (Acetylen, Schneidbrenner, Hitzewarnung).
 static func part_count(sockets: Array) -> int:
 	var count := 0
@@ -87,7 +124,7 @@ static func count_of(sockets: Array, part_id: String) -> int:
 	return count
 
 ## Punkte (x) und Mult (y) eines Kombi-Teils, einmal gezählt. sockets = seine eigene Reihe
-## (Reihenklemme), first_hand und combo_dice = erste Hand der Etappe und ihre Kombinationswürfel (Anlasser).
+## (Reihenklemme), first_hand und combo_dice = DiceScoring.starter_fires und die Kombinationswürfel (Anlasser).
 static func combo_values(part: ComboPart, tier: int, sockets: Array = [], first_hand: bool = false, combo_dice: int = 0) -> Vector2i:
 	match part.id:
 		ComboPart.SERIES_TERMINAL:
@@ -132,6 +169,12 @@ static func display_values(combo_parts: Dictionary, key: String) -> Vector2i:
 		points += int(step["points"])
 		mult += int(step["mult"])
 	return Vector2i(points, mult)
+
+## display_values als [Punkte, Mult].
+static func display_score(combo_parts: Dictionary, key: String) -> PackedFloat64Array:
+	var plain := Vector2i(DiceScoring.points_for(key), DiceScoring.mult_for(key))
+	var parts := display_values(combo_parts, key) - plain
+	return PackedFloat64Array([plain.x + float(parts.x), plain.y + float(parts.y)])
 
 ## Kopf (x) und Schluss (y) der KOMBINATION in der Zählreihe (-1 = keine).
 static func combo_ends(order: Array[int], combination: Array[int]) -> Vector2i:
@@ -181,6 +224,11 @@ static func firing_mult(sockets: Array, in_combination: bool) -> float:
 		if part != null and part.id == ComboPart.SOLDER_JOINT:
 			mult += part.value_at(part.level, part.tier)
 	return mult
+
+## [Punkte, Mult], die eine Zündung aus der Wirk-Liste holt: dieselbe Rechnung für Wertung und Anzeige am Modul.
+static func firing_share(sockets: Array, in_combination: bool) -> PackedFloat64Array:
+	return PackedFloat64Array([float(firing_base(sockets, in_combination)),
+		float(firing_mult(sockets, in_combination))])
 
 ## Steckplätze, die an dieser Zündung etwas beitragen - der Blitz am Platz.
 static func firing_slots(sockets: Array, in_combination: bool) -> Array[int]:

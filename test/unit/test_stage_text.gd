@@ -10,9 +10,9 @@ func _run(goal := 600, number := 1) -> GameRun:
 	run.choose_block(0)
 	return run
 
-## Der erste Boss, ein Level vor dem Ziel.
-func _boss(goal := 600) -> GameRun:
-	var run := _run(goal, Stage.STAGES_PER_ACT)
+## Die erste Ziel-Etappe, ein Level vor dem Ziel.
+func _goal(goal := 600) -> GameRun:
+	var run := _run(goal, Stage.STAGES_PER_GOAL)
 	run.stage.bars[Stage.CENTER]["runs"] = run.stage.target - 1
 	return run
 
@@ -27,30 +27,23 @@ func _preview(run: GameRun, i: int, points: float, more := {}) -> Dictionary:
 	out.merge(more, true)
 	return out
 
-func test_the_header_names_act_boss_and_endless() -> void:
-	var state := {"number": 2, "count": 9}
-	assert_eq(StageText.header(state), "Akt 1 · Etappe 2 von 9")
-	state["number"] = 6
-	assert_eq(StageText.header(state), "BOSS · Etappe 6 von 9")
-	state["number"] = 10
-	assert_eq(StageText.header(state), "Endlos · Etappe 10")
-	state["number"] = 12
-	assert_eq(StageText.header(state), "BOSS · Etappe 12")
+func test_the_header_names_the_stage() -> void:
+	assert_eq(StageText.header({"number": 2}), "Etappe 2")
+	assert_eq(StageText.header({"number": 12}), "Ziel-Etappe 12")
 
-func test_the_opening_shop_shows_the_first_boss() -> void:
+func test_the_opening_shop_shows_the_first_goal() -> void:
 	var run := GameRun.new_run()
 	var state := run.stage_state()
 	var card := StageText.log_card(state)
 	assert_eq(card["need_text"], "%s nötig je Hand" % StageText.points(state["needed_per_hand"]))
 	assert_eq([card["hands"], card["left"], card["average"]], [[], 0, ""], "noch keine Hand")
-	assert_eq([StageText.stake_card(state, [])["side"], StageText.stake_card(state, [])["blocks"].size()], ["5 frei", GameRun.BLOCK_COUNT])
-	var boss := StageText.boss_card(state)
-	assert_eq([boss["goal"], boss["tone"]], ["0/10", StageText.TONE_CALM])
-	assert_ne(boss["rule"], "")
-	var peek := StageText.peek_boss(state)
-	assert_eq(peek["line"], "Etappe 3 verlangt Level 10, sonst verloren.")
-	assert_string_contains(peek["hint"], run.boss_rule.display_name)
-	assert_string_contains(peek["hint"], run.boss_rule.text())
+	assert_eq([StageText.stake_card(state, [])["side"], StageText.stake_card(state, [])["blocks"].size()], ["3 frei", GameRun.BLOCK_COUNT])
+	assert_eq(card["columns"], run.hands_per_stage())
+	assert_eq(StageText.goal_card(state), {"goal": "0/10", "tone": StageText.TONE_CALM, "lead": "10 Level zurück",
+		"due": "Ziel in Etappe 3", "lead_tone": StageText.TONE_BEHIND})
+	var peek := StageText.peek_goal(state)
+	assert_eq(peek["line"], "Etappe 3 verlangt Level 10, sonst endet der Lauf.")
+	assert_string_contains(peek["hint"], "Noch %s." % StageText.points_words(state["points_needed"]))
 	assert_eq(StageText.progress(state), {"now": 0.0, "after": 0.0, "target": 10})
 	assert_eq(StageText.hands_figure(state), [])
 
@@ -68,32 +61,61 @@ func test_a_brought_level_is_told() -> void:
 	var run := _run()
 	Drive.fill_center(run, 10)
 	run.hand_open = false
-	assert_eq(StageText.boss_card(run.stage_state())["goal"], "10/10")
-	assert_eq(StageText.log_card(run.stage_state())["need_text"], "Level erreicht")
+	assert_eq(StageText.goal_card(run.stage_state())["goal"], "10/10")
+	assert_eq(StageText.goal_card(run.stage_state())["lead"], "Genau am Ziel")
+	assert_string_contains(StageText.peek_goal(run.stage_state())["hint"], "Schon erreicht.")
+	assert_eq(StageText.log_card(run.stage_state())["need_text"], "Ziel erreicht")
 	assert_eq(StageText.progress(run.stage_state())["now"], 1.0)
 
-func test_the_boss_names_level_points_and_hands() -> void:
-	var run := _boss()
+## Rot wird der Rückstand erst, wenn das Ziel fällig wird.
+func test_the_lead_warns_when_the_goal_is_due() -> void:
+	var tone := func(ahead: int, active: bool, away: int, hands: int) -> String:
+		return StageText.lead_tone(ahead, {"active": active, "away": away}, hands)
+	assert_eq(StageText.lead_text(7), "7 Level voraus")
+	assert_eq(StageText.lead_text(-3), "3 Level zurück")
+	assert_eq(tone.call(7, false, 1, 5), StageText.TONE_GOOD)
+	assert_eq(tone.call(-8, false, 2, 5), StageText.TONE_BEHIND)
+	assert_eq(tone.call(-3, false, 1, 5), StageText.TONE_BEHIND)
+	assert_eq(tone.call(-4, false, 1, 5), StageText.TONE_DANGER)
+	assert_eq(tone.call(-4, true, 0, 5), StageText.TONE_BEHIND)
+	assert_eq(tone.call(-1, true, 0, 2), StageText.TONE_DANGER)
+
+## Vor dem ersten Ziel zahlt Aufgeben nichts, und nur unter dem Zeiger steht das.
+func test_the_prestige_shows_worth_bonus_and_a_waiting_deal() -> void:
+	var state := {"prestige": {"now": 0.0, "worth": 6.0, "step": 0, "deals": 0, "pending": false}, "goal": {"target": 20}}
+	assert_eq(StageText.prestige_card(state), {"value": "6", "bonus": "", "pending": ""})
+	assert_eq(StageText.peek_prestige(state)["line"], "Aufgeben zahlt erst ab dem ersten Ziel.")
+	state["prestige"] = {"now": 889.0, "worth": 889.0, "step": 1, "deals": 1, "pending": true}
+	var card := StageText.prestige_card(state)
+	assert_eq([card["value"], card["bonus"]], ["889", BigNumber.factor(Prestige.step_bonus(1) * Prestige.deal_bonus(1), 2)])
+	assert_eq(card["pending"], "×1,5 mit Level 20")
+	assert_eq(StageText.peek_prestige(state)["line"], "Endet der Lauf jetzt: 889 Prestige")
+	assert_eq(StageText.peek_prestige(state)["hint"], "Darin: Startkosten ×1,4, Angebote ×1,5. Mit dem nächsten Ziel ×1,5.")
+	assert_eq(StageText.prestige_card({}), {})
+
+func test_the_goal_stage_names_level_points_and_hands() -> void:
+	var run := _goal()
 	var state := run.stage_state()
 	assert_eq(StageText.bar_title(state, 1), "LEVEL 9 / 10")
-	assert_eq([StageText.boss_card(state)["goal"], StageText.boss_card(state)["tone"]], ["9/10", StageText.TONE_ASK])
-	assert_eq(StageText.boss_card(state, _preview(run, 1, 600.0))["goal"], "10/10", "nach der gezeigten Hand")
+	assert_eq([StageText.goal_card(state)["goal"], StageText.goal_card(state)["tone"]], ["9/10", StageText.TONE_ASK])
+	assert_eq(StageText.goal_card(state)["due"], "Ziel in dieser Etappe")
+	assert_eq(StageText.goal_card(state, _preview(run, 1, 600.0))["goal"], "10/10", "nach der gezeigten Hand")
 	assert_eq(StageText.finish_card(state), {}, "vor seinem Level kein Beenden")
 	Drive.fill_center(run)
 	state = run.stage_state()
-	assert_true(StageText.boss_beaten(state))
-	assert_eq(StageText.boss_card(state)["tone"], StageText.TONE_GOOD)
+	assert_true(StageText.goal_reached(state))
+	assert_eq(StageText.goal_card(state)["tone"], StageText.TONE_GOOD)
 
-func test_the_last_boss_hand_warns() -> void:
-	var run := _boss()
+func test_the_last_hand_of_a_goal_stage_warns() -> void:
+	var run := _goal()
 	run.block_uses.fill(0)
 	run.block_uses[0] = 1
 	var state := run.stage_state()
 	assert_eq(StageText.hands_figure(state), ["1", "Hand", StageText.TONE_DANGER])
 	var short := _preview(run, 1, 100.0)
 	assert_eq(StageText.bar_foot(state, 1, short), ["100 Punkte: LAUF VERLOREN", StageText.TONE_DANGER])
-	assert_string_contains(StageText.hand_lines(state, short, 1)["hint"], "Der Boss verlangte Level 10, erreicht ist Level 9.")
-	assert_true(StageText.bar_foot(state, 1, _preview(run, 1, 600.0))[0].contains("Boss geschafft"))
+	assert_string_contains(StageText.hand_lines(state, short, 1)["hint"], "Das Ziel war Level 10, erreicht ist Level 9.")
+	assert_true(StageText.bar_foot(state, 1, _preview(run, 1, 600.0))[0].contains("Ziel erreicht"))
 	assert_true(StageText.loses(_preview(run, 0, 600.0)), "auch an der Seite")
 
 func test_the_menge_raises_and_reads_back() -> void:
@@ -137,7 +159,7 @@ func test_a_center_hand_counts_levels_and_pieces() -> void:
 	assert_eq(StageText.bar_foot(state, 0, _preview(run, 0, 270.0))[0], "270 Punkte: noch 330 bis voll")
 
 func test_a_rule_that_costs_points_says_why() -> void:
-	var run := _boss()
+	var run := _goal()
 	Drive.rule(run, 1, [BarRule.FLAT])
 	var state := run.stage_state()
 	var hidden := _preview(run, 1, 105.0, {"free": 270.0, "hidden": 2, "key": DiceScoring.TWO_KIND})
@@ -167,7 +189,7 @@ func test_every_rule_has_a_short_form() -> void:
 func test_finishing_names_the_energy() -> void:
 	var state := _run().stage_state()
 	assert_eq(StageText.finish_card(state)["headline"], "ETAPPE BEENDEN?")
-	assert_eq(StageText.finish_card(state)["question"], "10 Hände bleiben: +10 Energie")
+	assert_eq(StageText.finish_card(state)["question"], "6 Hände bleiben: +6 Energie")
 	state["hands_left"] = 0
 	assert_eq(StageText.finish_card(state), {}, "ohne übrige Hand keine Rückfrage")
 
@@ -175,18 +197,19 @@ func test_a_won_stage_points_to_the_next() -> void:
 	var run := _run(0, 2)
 	Drive.win(run, 2)
 	var state := run.stage_state()
-	assert_eq(StageText.path(state)["now"].map(func(stop: Dictionary) -> String: return stop["state"]), ["done", "done", "ahead"])
+	assert_eq(StageText.path(state).map(func(stop: Dictionary) -> String: return stop["state"]), ["done", "done", "ahead"])
 	assert_eq(StageText.win_text(run.last_win).get_slice("\n", 0), "Etappe 2 · Level 2 · +2 in dieser Etappe")
 	assert_string_contains(StageText.win_text(run.last_win), "Hände ungespielt: +")
 
-func test_a_beaten_boss_shows_the_next_one() -> void:
-	var run := _boss()
+func test_a_reached_goal_shows_the_next_one() -> void:
+	var run := _goal()
 	Drive.win(run)
 	var state := run.stage_state()
-	assert_eq(StageText.boss_card(state)["goal"], "10/20")
-	assert_eq(StageText.path(state)["now"][0]["number"], 4, "der nächste Akt")
+	assert_eq(StageText.goal_card(state)["goal"], "10/20")
+	assert_eq(StageText.path(state)[0]["number"], 4, "der Weg zum nächsten Ziel")
+	assert_true(StageText.goal_reached(state), "der Titel bleibt grün")
 	assert_eq(StageText.bar_title(state, 1), "LEVEL 10")
-	assert_string_contains(StageText.win_text(run.last_win), "Boss 1 besiegt · Level 10")
+	assert_string_contains(StageText.win_text(run.last_win), "Ziel 1 erreicht · Level 10")
 	assert_eq(StageText.win_text({}), "")
 
 ## Vor der Enthüllung steht nur die Art da, danach das Stück.
@@ -211,7 +234,7 @@ func test_a_section_shows_its_kind_until_it_is_revealed() -> void:
 
 ## Riesige Punktzahlen gehen nie durch int64.
 func test_huge_numbers_stay_readable() -> void:
-	var run := _boss()
+	var run := _goal()
 	run.stage.set_kinds(_slots())
 	var state := run.stage_state()
 	for i in Stage.BAR_COUNT:
@@ -221,25 +244,22 @@ func test_huge_numbers_stay_readable() -> void:
 		assert_eq(StageText.log_card(state, preview)["ghost"], 1.0e300 if StageText.hand_points(preview) > 0.0 else 0.0)
 	assert_eq(StageText.pit_number(1.0e300), "1e300 PUNKTE")
 
-## Der Alarm des Schnitts gehört dem laufenden Boss; davor wächst der Spieler noch.
-func test_the_average_warns_only_at_the_boss() -> void:
-	for boss: bool in [false, true]:
-		var run := _boss() if boss else _run()
+## Der Alarm des Schnitts gehört der Ziel-Etappe; davor wächst der Spieler noch.
+func test_the_average_warns_only_at_the_goal() -> void:
+	for due: bool in [false, true]:
+		var run := _goal() if due else _run()
 		run.stage_points = 10.0
 		run.hands_taken = 1
 		var card := StageText.log_card(run.stage_state())
 		assert_eq(card["average"], "Schnitt 10")
-		assert_eq(card["tone"], StageText.TONE_DANGER if boss else StageText.TONE_CALM)
+		assert_eq(card["tone"], StageText.TONE_DANGER if due else StageText.TONE_CALM)
 
-func test_the_path_shows_this_act_and_the_whole_run() -> void:
-	var path := StageText.path({"number": 4, "phase": "running"})
-	assert_eq(path["now"].map(func(stop: Dictionary) -> String: return stop["state"]), ["now", "ahead", "ahead"])
-	assert_eq(path["now"][2]["target"], 20)
-	assert_eq(path["run"].size(), GameRun.STAGE_COUNT)
-	assert_eq(path["run"].filter(func(stop: Dictionary) -> bool: return stop["boss"]).map(func(stop: Dictionary) -> int: return stop["target"]), [10, 20, 30])
-	assert_eq([path["run"][2]["state"], path["run"][3]["state"]], ["done", "now"])
-	assert_eq(StageText.path({"number": 9, "phase": "running"})["run"][0]["number"], 1)
-	assert_eq(StageText.path({"number": 11, "phase": "running"})["run"][0]["number"], 10, "endlos geht es weiter")
+func test_the_path_leads_to_the_goal() -> void:
+	var path := StageText.path({"number": 4, "phase": "running", "goal": {"number": 6, "target": 23}})
+	assert_eq(path.map(func(stop: Dictionary) -> String: return stop["state"]), ["now", "ahead", "ahead"])
+	assert_eq(path.map(func(stop: Dictionary) -> bool: return stop["goal"]), [false, false, true])
+	assert_eq(path[2]["target"], 23)
+	assert_eq(StageText.path({"number": 11, "phase": "running"})[0]["number"], 10)
 
 ## Die Handleiste: jede verbrauchte Hand, auch die verfumbelte; nach dem Sieg bleibt sie stehen, neu beginnt sie leer.
 func test_the_log_keeps_every_hand_of_the_stage() -> void:
@@ -249,11 +269,11 @@ func test_the_log_keeps_every_hand_of_the_stage() -> void:
 	run.book_fumble(false)
 	var state := run.stage_state()
 	assert_eq(StageText.log_card(state)["hands"], [{"points": 120.0, "fumble": false}, {"points": 0.0, "fumble": true}])
-	assert_eq(StageText.log_card(state)["left"], 8)
+	assert_eq(StageText.log_card(state)["left"], 4)
 	assert_eq(state["average_hand"], 120.0, "ein Fumble drückt den Schnitt nicht")
 	run.choose_block(2)
 	var card := StageText.log_card(state, _preview(run, 0, 50.0))
-	assert_eq([card["ghost"], card["left"]], [50.0, 7])
+	assert_eq([card["ghost"], card["left"]], [50.0, 3])
 	run.hand_open = false
 	Drive.win(run)
 	assert_gte(run.stage_state()["hand_log"].size(), 2)
@@ -283,11 +303,11 @@ func test_the_fumble_names_its_price() -> void:
 	assert_eq(StageText.peek_fumble("")["line"], "Fumble: nur die Hand")
 
 func test_dead_words_stay_dead() -> void:
-	var run := _boss()
+	var run := _goal()
 	var said := ""
 	for state: Dictionary in [GameRun.new_run().stage_state(), _run().stage_state(), run.stage_state()]:
-		said += str(StageText.peek_boss(state)) + str(StageText.boss_card(state)) + str(StageText.log_card(state)) + str(StageText.stake_card(state, []))
+		said += str(StageText.peek_goal(state)) + str(StageText.goal_card(state)) + str(StageText.peek_prestige(state)) + str(StageText.log_card(state)) + str(StageText.stake_card(state, []))
 		for i in Stage.BAR_COUNT:
 			said += str(StageText.bar_foot(state, i)) + StageText.bar_title(state, i) + str(StageText.peek(state, i, 0))
-	for word in ["Ziel", "ZIEL", "Durchgang", "Doppel", "neue Regel", "GESICHERT"]:
+	for word in ["Boss", "BOSS", "Akt ", "Endlos", "Sieg", "Durchgang", "Doppel", "neue Regel", "GESICHERT"]:
 		assert_false(said.contains(word), word)

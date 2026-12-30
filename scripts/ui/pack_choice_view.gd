@@ -345,6 +345,9 @@ static func effect_of(pack: Pack) -> String:
 	if pack == null:
 		return ""
 	if pack.essence_id != "":
+		var key := ItemPath.essence(pack.essence_id)
+		if PathText.paths.has(key):
+			return ItemPath.text(key, ItemPath.step_in(PathText.paths, key))
 		var short := Essence.by_id(pack.essence_id).short
 		return short.left(1).to_upper() + short.substr(1)
 	var material := DieMaterial.by_id(PackFit.material_of(pack))
@@ -1028,7 +1031,7 @@ func _idle_panel() -> Dictionary:
 ## Was die Karte nicht schon sagt: die Wirkung im vollen Wortlaut, beim Stempel seine Zeile.
 static func detail_lines(pack: Pack) -> Array:
 	if pack.essence_id != "":
-		return [Essence.by_id(pack.essence_id).description]
+		return [PathText.essence_hover(pack.essence_id)]
 	var material := DieMaterial.by_id(PackFit.material_of(pack))
 	if material != null:
 		return [material.description_for(StampStick.level_of(pack)), Pack.stamp_line(pack)]
@@ -1076,12 +1079,12 @@ func _refresh() -> void:
 
 # --- Was der KÖRPER zeigt -----------------------------------------------------------
 
-## Rechts im Band: GEWÄHLT, sonst die Ladungen eines Stempels (eine Essenz hat immer eine).
+## Rechts im Band: GEWÄHLT, sonst die Ladungen; eine Essenz nennt sie erst ab zweien.
 func mark_text(index: int) -> String:
 	if _selected.has(index):
 		return "GEWÄHLT"
 	var pack := option_pack(index)
-	return "" if pack == null or pack.essence_id != "" else Pack.charge_text(pack).to_upper()
+	return "" if pack == null or (pack.essence_id != "" and pack.charges_max <= 1) else Pack.charge_text(pack).to_upper()
 
 ## Der Zustand einer Karte: idle, hover, picked (Gold), rest (eine andere ist gewählt; wählbar bleibt sie).
 func bay_state(index: int) -> String:

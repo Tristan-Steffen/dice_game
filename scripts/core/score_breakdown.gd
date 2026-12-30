@@ -32,7 +32,7 @@ static func format_points(v: float) -> String:
 
 ## Baut die Schrittliste - Parameter wie DiceScoring.score_category.
 ## Ergebnis: key, participating, eye_slots, combo, combo_factor_steps, part_steps,
-## die_steps, part_crit_steps, charm_steps, base,
+## die_steps, part_crit_steps, charm_steps, row_crit_steps, base,
 ## mult, merge_total, post_steps, total (== score_category).
 ## "combo" trägt die PUREN Kategorie-Werte; jede Doppelter-Boden-Kopie ist ein
 ## eigener "combo_factor_step" dahinter - sonst reiste die Verdopplung
@@ -58,6 +58,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	# Das Sicherheitsnetz am Ende braucht den ungezählten ctx: counted_ctx gilt nur einmal je Hand.
 	var given_ctx := ctx
 	ctx = DiceScoring.counted_ctx(ctx, shape["order"], charm_ids)
+	var paths := DiceScoring.paths_in(ctx)
 	var participating: Array[int] = shape["participating"]
 	var scored: Array[int] = shape["scored"]
 	var essences := DiceScoring.essences_in(ctx)
@@ -68,7 +69,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var rig_growth: Vector2 = rig.get("growth", Vector2.ZERO)
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var passed: Dictionary = rig.get("passed", {})
-	var under_rule := bool(ctx.get(DiceScoring.CTX_UNDER_RULE, false))
+	var at_goal := bool(ctx.get(DiceScoring.CTX_AT_GOAL, false))
 	# Parallelschaltungen ziehen ihre Energie zuerst - wie in DiceScoring.
 	var circuit_energy := maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
 	var row := ComboRows.row_of(key)
@@ -127,16 +128,18 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		})
 	# 1b. Kombi-Module, je Steckplatz ein eigener Schritt.
 	var part_steps: Array[Dictionary] = []
-	for step in ComboPartEffects.combo_steps(combo_parts, row, first_hand, participating.size()):
-		base += int(step["points"])
-		mult += float(step["mult"])
+	for step in ComboPartEffects.combo_steps(combo_parts, row, DiceScoring.starter_fires(ctx), participating.size()):
+		var part_base := float(step["points"])
+		var part_mult := float(step["mult"])
+		base += part_base
+		mult += part_mult
 		part_steps.append({
 			"row": int(step["row"]),
 			"slot": int(step["slot"]),
 			"part_id": String(step["id"]),
 			"level": int(step["level"]),
-			"base_add": int(step["points"]),
-			"mult_add": int(step["mult"]),
+			"base_add": part_base,
+			"mult_add": part_mult,
 			"base_after": base,
 			"mult_after": mult,
 		})
@@ -180,11 +183,12 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		var face_count := 1
 		var once_base := 0.0
 		if has_die_bonus:
-			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
-				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, block_hands), eye_slots.size(), tail_slot,
-				in_combination, chip, ends.x, ends.y)
+			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
+				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, block_hands, paths), eye_slots.size(), tail_slot,
+				in_combination, chip, ends.x, ends.y, paths)
 			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
-				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info), charm_ids), essence_ids)
+				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info), charm_ids), essence_ids,
+				paths, CharmEffects.sixes_before(i, eye_slots, dice))
 		# Manometer: wie oft die ESSENZ wirkt - Krit, Wachstum und Glieder.
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, eye_slots, essences, charm_ids)
 		# Röntgenlicht: sein Glied feuert je Würfel-Trigger - wie in DiceScoring.
@@ -193,7 +197,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		var rig_more := int(rig_extra.get(i, 0))
 		# Würfelgebundene Charms dieses Slots: Betrag JE Zündung, weil der laufende
 		# Wert ihn trägt. Die Kopfzeile des Schritts nennt die erste Zündung.
-		var charm_base_once := 0
+		var charm_base_once := 0.0
 		var charm_mult_once := 0.0
 		var die_charm_indices: Array[int] = []
 		var crit_charm_indices: Array[int] = []
@@ -202,7 +206,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		# Linse darüber. Augen, Mult-Material und Material-Krit rechnen je Zündung
 		# neu, alles andere bleibt. Die Kopfzeile trägt die ERSTE Zündung.
 		var eye := EssenceEffects.eye_value_of(essence_ids, dice[i], charm_ids)
-		var once_mult := 0
+		var once_mult := 0.0
 		var step_crit := 1.0
 		var first_firing := true
 		# Gruppen der WÜRFEL-Achse: je Trigger seine Seiten-Zündungen und das Röntgen-Glied.
@@ -217,52 +221,66 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					+ EssenceEffects.discard_eye_bonus_of(essence_ids, discard_values, charm_ids) \
 					+ EssenceEffects.firedamp_base_of(essence_ids, crits)
 				triggers += 1
-				var mult_now := 0
+				var mult_now := 0.0
 				# Bernstein zahlt die laufende Augenzahl, also je Zündung neu.
 				var mat_base_now := 0.0
 				# Material-Krit (Glas): zählt in crit_x mit, bekommt aber
 				# keinen Charm-Index - er kommt vom Würfel, nicht von einem Dock-Pad.
 				var mat_crit_now := 1.0
 				if has_die_bonus:
-					mat_base_now = MaterialEffects.base_bonus_once(i, materials, charm_ids, level, shown)
-					mult_now = MaterialEffects.mult_once_for(face_material, shown, charm_ids, level) \
-						+ EssenceEffects.mult_bonus_of(essence_ids) \
-						+ EssenceEffects.combo_part_mult_of(essence_ids, part_count, charm_ids)
+					mat_base_now = float(MaterialEffects.base_bonus_once(i, materials, charm_ids, level, shown))
+					mult_now = float(MaterialEffects.mult_once_for(face_material, shown, charm_ids, level)) \
+						+ float(EssenceEffects.mult_bonus_of(essence_ids, paths)) \
+						+ float(EssenceEffects.combo_part_mult_of(essence_ids, part_count, charm_ids))
 					mat_crit_now = MaterialEffects.mult_crit_once_for(face_material, shown, charm_ids, level)
+				base += eye_now
+				base += mat_base_now
+				mult += mult_now
+				var base_die := base
+				var mult_die := mult
 				# Der Betrag der würfelgebundenen Charms folgt dem laufenden Wert;
 				# gezielt wird weiter über die liegenden.
-				var charm_base_now := 0
+				var charm_base_now := 0.0
 				var charm_mult_now := 0.0
 				var charm_indices_now: Array[int] = []
 				for j in charm_ids.size():
-					var cb := CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, eye_slots, shown, materials)
-					var cm := CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, shown)
-					cm += CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, shown)
-					if cb != 0 or cm != 0:
+					var cb := float(CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, eye_slots, shown, materials))
+					var cm := float(CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, shown))
+					var ct := float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, shown))
+					base += cb
+					mult += cm
+					mult += ct
+					if cb != 0.0 or cm + ct != 0.0:
 						charm_base_now += cb
-						charm_mult_now += cm
+						charm_mult_now += cm + ct
 						charm_indices_now.append(j)
 				# Würfel-Teile der Reihe reisen im Charm-Anteil, ihre Steckplätze blitzen.
-				charm_base_now += ComboPartEffects.firing_base(chip, in_combination)
-				charm_mult_now += ComboPartEffects.firing_mult(chip, in_combination)
+				var fired := ComboPartEffects.firing_share(chip, in_combination)
+				base += fired[0]
+				mult += fired[1]
+				charm_base_now += fired[0]
+				charm_mult_now += fired[1]
 				var part_slots_now: Array[int] = []
 				for merged_slot in ComboPartEffects.firing_slots(chip, in_combination):
 					part_slots_now.append(merged_slots[merged_slot])
 				# Metronom und Stroboskop hängen an der Hand bzw. am Zündungszähler,
 				# nicht am zustandslosen Hook - ihr Anteil reist trotzdem im Charm-
 				# Anteil dieser Zündung, damit ihr Pad blitzt.
-				var metronome_add := CharmEffects.metronome_base(i, singles, charm_ids)
-				if metronome_add > 0:
+				var metronome_add := float(CharmEffects.metronome_base(i, singles, charm_ids))
+				base += metronome_add
+				if metronome_add > 0.0:
 					charm_base_now += metronome_add
 					_merge_indices(charm_indices_now, CharmEffects.charm_indices_of(Charm.METRONOME, charm_ids))
-				var strobe_add := CharmEffects.strobe_mult(t * face_count + f, charm_ids)
-				if strobe_add > 0:
+				var strobe_add := float(CharmEffects.strobe_mult(t * face_count + f, charm_ids))
+				mult += strobe_add
+				if strobe_add > 0.0:
 					charm_mult_now += strobe_add
 					_merge_indices(charm_indices_now, CharmEffects.charm_indices_of(Charm.STROBE, charm_ids))
 				# Wasserfall hängt an der ganzen Hand, nicht am Würfel - sein Anteil
 				# reist trotzdem im Charm-Anteil dieser Zündung, damit sein Pad blitzt.
-				var cascade_add := CharmEffects.cascade_base(shown, cascade_last, charm_ids)
-				if cascade_add > 0:
+				var cascade_add := float(CharmEffects.cascade_base(shown, cascade_last, charm_ids))
+				base += cascade_add
+				if cascade_add > 0.0:
 					charm_base_now += cascade_add
 					cascade_last = shown
 					_merge_indices(charm_indices_now, CharmEffects.charm_indices_of(Charm.WATERFALL, charm_ids))
@@ -273,19 +291,15 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					charm_base_once = charm_base_now
 					charm_mult_once = charm_mult_now
 					die_charm_indices = charm_indices_now
-				base += eye_now + mat_base_now
-				mult += float(mult_now)
-				mult_earned += float(mult_now) + charm_mult_now
+				mult_earned += mult_now + charm_mult_now
 				var entry := {
 					"value": shown,
 					"base_add": eye_now + mat_base_now, "mult_add": mult_now,
-					"base_after": base, "mult_after": mult,
+					"base_after": base_die, "mult_after": mult_die,
 					"charm_base_add": charm_base_now, "charm_mult_add": charm_mult_now,
 					"die_charm_indices": charm_indices_now,
 					"part_slots": part_slots_now,
 				}
-				base += charm_base_now
-				mult += charm_mult_now
 				entry["charm_base_after"] = base
 				entry["charm_mult_after"] = mult
 				# JEDER Krit ein eigener Schlag - Material, Essenz, dann jede Charm-
@@ -344,7 +358,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				# physischen Bereich, "value" ist die GEZÄHLTE (gezeigte) Zahl.
 				entry["value_before"] = running_values[i]
 				if has_die_bonus:
-					running_values[i] = MaterialEffects.mutate_value_once(running_values[i], face_material, charm_ids, level, essence_ids, essence_repeat)
+					running_values[i] = MaterialEffects.mutate_value_once(running_values[i], face_material, charm_ids, level, essence_ids, essence_repeat, 0, paths)
 					# Ansteckung an derselben Stelle wie in DiceScoring: der Miasma-
 					# Würfel gibt jetzt ab, die Mitwürfel tragen es in ihre nächste Zündung.
 					var spread := MaterialEffects.spread_miasma_once(running_values, i, scored, essence_ids, charm_ids)
@@ -383,41 +397,46 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				var link_eye := link_value
 				triggers += 1
 				var link_base_once := 0.0
-				var link_mult_once := 0
+				var link_mult_once := 0.0
 				var link_mat_crit := 1.0
 				if has_die_bonus:
-					link_base_once = MaterialEffects.base_once_for(link_material, charm_ids, link_level, link_value)
-					link_mult_once = MaterialEffects.mult_once_for(link_material, link_value, charm_ids, link_level)
+					link_base_once = float(MaterialEffects.base_once_for(link_material, charm_ids, link_level, link_value))
+					link_mult_once = float(MaterialEffects.mult_once_for(link_material, link_value, charm_ids, link_level))
 					link_mat_crit = MaterialEffects.mult_crit_once_for(link_material, link_value, charm_ids, link_level)
-				var link_charm_base := 0
-				var link_charm_mult := 0
+				base += link_eye
+				base += link_base_once
+				mult += link_mult_once
+				var base_link := base
+				var mult_link := mult
+				var link_charm_base := 0.0
+				var link_charm_mult := 0.0
 				var link_charm_indices: Array[int] = []
 				if has_die_bonus:
 					for j in charm_ids.size():
-						var lb := CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, eye_slots, link_value, materials)
-						var lm := CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, link_value)
-						lm += CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, link_value)
-						if lb != 0 or lm != 0:
+						var lb := float(CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, eye_slots, link_value, materials))
+						var lm := float(CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, link_value))
+						var lt := float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, link_value))
+						base += lb
+						mult += lm
+						mult += lt
+						if lb != 0.0 or lm + lt != 0.0:
 							link_charm_base += lb
-							link_charm_mult += lm
+							link_charm_mult += lm + lt
 							link_charm_indices.append(j)
-				var link_cascade := CharmEffects.cascade_base(link_value, cascade_last, charm_ids)
-				if link_cascade > 0:
+				var link_cascade := float(CharmEffects.cascade_base(link_value, cascade_last, charm_ids))
+				base += link_cascade
+				if link_cascade > 0.0:
 					link_charm_base += link_cascade
 					cascade_last = link_value
 					_merge_indices(link_charm_indices, CharmEffects.charm_indices_of(Charm.WATERFALL, charm_ids))
-				base += link_eye + link_base_once
-				mult += float(link_mult_once)
-				mult_earned += float(link_mult_once) + float(link_charm_mult)
+				mult_earned += link_mult_once + link_charm_mult
 				var link_entry := {
 					"face": int(link["face"]), "material": link_material,
 					"base_add": link_eye + link_base_once, "mult_add": link_mult_once,
-					"base_after": base, "mult_after": mult,
+					"base_after": base_link, "mult_after": mult_link,
 					"charm_base_add": link_charm_base, "charm_mult_add": link_charm_mult,
 					"die_charm_indices": link_charm_indices,
 				}
-				base += link_charm_base
-				mult += float(link_charm_mult)
 				link_entry["charm_base_after"] = base
 				link_entry["charm_mult_after"] = mult
 				# Krits einzeln wie bei einer Zündung: erst das Material des Glieds,
@@ -455,7 +474,8 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 			"slot": i,
 			"phosphor_add": phosphor,
 			"phosphor_mult_add": phosphor_mult,
-			"base_contribution": base - base_before_die,
+			# Übergelaufen bliebe INF − INF = NaN im Speicher.
+			"base_contribution": base - base_before_die if is_finite(base_before_die) else 0.0,
 			"mult_contribution": mult_earned,
 			"eye_add": eye,
 			"mat_base_add": once_base,
@@ -491,8 +511,8 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	# UND Faktoren der Position j wirken an ihrer Position - nie gesammelt am Ende.
 	var charm_steps: Array[Dictionary] = []
 	for j in charm_ids.size():
-		var base_add := CharmEffects.charm_base_bonus_at(j, key, dice, participating, charm_ids, ctx)
-		var mult_add := float(CharmEffects.mult_bonus_at(j, key, charm_ids) \
+		var base_add := float(CharmEffects.charm_base_bonus_at(j, key, dice, participating, charm_ids, ctx, raw, scored))
+		var mult_add := float(CharmEffects.mult_bonus_at(j, key, charm_ids, paths) \
 			+ CharmEffects.charm_mult_bonus_at(j, key, dice, materials, charm_ids, ctx, participating, scored)) \
 			+ CharmEffects.boot_mult_at(j, charm_ids, ctx)
 		# Krit: eigener Hook, wirkt im Schritt als Mult-Faktor; crit_x bleibt
@@ -504,7 +524,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		# Rampenlicht wertet nicht, braucht aber seinen Schritt: es hebt die
 		# Kombination an SEINER Dock-Position, nicht nach dem Zählen.
 		var spotlight := CharmEffects.spotlight_fires_at(j, key, charm_ids, ctx)
-		if base_add == 0 and mult_add == 0 and is_equal_approx(mult_x, 1.0) and not spotlight:
+		if base_add == 0.0 and mult_add == 0.0 and is_equal_approx(mult_x, 1.0) and not spotlight:
 			continue
 		var base_before := base
 		var mult_before := mult
@@ -526,21 +546,29 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		# trifft (sonst Rückfall auf einen Meteor, nie falsche Zahlen).
 		var pulses := _per_die_pulses(charm_ids[j], dice)
 		if not pulses.is_empty():
-			var sum_base := 0
-			var sum_mult := 0
+			var sum_base := 0.0
+			var sum_mult := 0.0
 			for p in pulses:
-				sum_base += int(p["base"])
-				sum_mult += int(p["mult"])
+				sum_base += float(p["base"])
+				sum_mult += float(p["mult"])
 			if sum_base == base_add and sum_mult == mult_add and is_equal_approx(mult_x, 1.0):
 				var acc_base := base_before
 				var acc_mult := mult_before
 				for p in pulses:
-					acc_base += int(p["base"])
+					acc_base += float(p["base"])
 					acc_mult += float(p["mult"])
 					p["base_after"] = acc_base
 					p["mult_after"] = acc_mult
 				step["pulses"] = pulses
 		charm_steps.append(step)
+
+	# 3a. Krit der Reihe (Aufwertung) hinter allen Charms: höchstens ein Schritt.
+	var row_crit_steps: Array[Dictionary] = []
+	var row_crit := DiceScoring.row_crit_in(ctx, key)
+	if not is_equal_approx(row_crit, 1.0):
+		crits += 1
+		mult *= row_crit
+		row_crit_steps.append({"row": row, "crit_x": row_crit, "base_after": base, "mult_after": mult})
 
 	# 3b. Expansions ganz hinten, je Schritt mit eigenen Ständen.
 	var expansion_steps: Array[Dictionary] = []
@@ -602,6 +630,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		"die_steps": die_steps,
 		"part_crit_steps": part_crit_steps,
 		"charm_steps": charm_steps,
+		"row_crit_steps": row_crit_steps,
 		"base": base,
 		"mult": mult,
 		"merge_total": merge_total,

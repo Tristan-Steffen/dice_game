@@ -262,6 +262,16 @@ const LOG_BAR_HEIGHT := 0.16
 var title_view: TitleView
 var title_prev_mode: CameraRig.Mode = CameraRig.Mode.OVERVIEW
 
+## Der dauerhafte Stand zwischen den Läufen; jede Änderung geht über _change_prestige oder _book_run_end in die Datei.
+var prestige: Prestige
+## Beleg des zuletzt beendeten Laufs (Prestige.book_run) für die Ende-Karte.
+var _run_receipt: Dictionary = {}
+## Der letzte Stand steht noch nicht in der Datei: das Schließen versucht es noch einmal.
+var _prestige_unsaved := false
+## "" = weder lesen noch schreiben, so in kopflosen und Skript-Läufen; wer dort speichern will, setzt vor der Szene eine
+## eigene Datei.
+static var prestige_path := _default_prestige_path()
+
 ## Woher der Spieler ans Lexikon kam: dorthin führt der Rechtsklick.
 var lexikon_prev_mode: CameraRig.Mode = CameraRig.Mode.OVERVIEW
 
@@ -594,6 +604,8 @@ func _ready() -> void:
 	_setup_dice()
 	_setup_table_screen()
 	_setup_camera_targets()
+	prestige = Prestige.load_saved(prestige_path) if prestige_path != "" else Prestige.new()
+	prestige.changed.connect(_show_prestige_state)
 	_setup_panels()
 	_setup_settings_ui()
 	_bake_deck_soon()
@@ -1216,8 +1228,8 @@ func _lexikon_live() -> bool:
 
 ## Was modal steht, sperrt auch das Lexikon.
 func _lexikon_blocked() -> bool:
-	return log_open or _pot_holding or not _slot_pick.is_empty() or not _charm_swap.is_empty() \
-		or _pack_choice_modal() or _part_install_forced() or _install_seating
+	return log_open or _pot_holding or _offer_open() or not _slot_pick.is_empty() or not _charm_pick.is_empty() \
+		or _pack_choice_modal() or _part_install_forced() or _install_seating or _run_choice_open()
 
 func _sync_lexikon() -> void:
 	if lexikon_pit == null or not is_instance_valid(lexikon_pit):
@@ -1409,8 +1421,16 @@ func _setup_panels() -> void:
 		title_view.settings_changed.connect(_on_settings_changed)
 		title_view.new_game_requested.connect(_on_title_new_game)
 		title_view.resume_requested.connect(_on_title_resume)
-		title_view.endless_requested.connect(_on_title_endless)
-		title_view.quit_requested.connect(func() -> void: get_tree().quit())
+		title_view.give_up_requested.connect(_give_up_run)
+		title_view.quit_requested.connect(func() -> void:
+			_book_on_quit()
+			get_tree().quit())
+		title_view.prestige_view.buy_requested.connect(func(id: String) -> void: _change_prestige(prestige.buy(id)))
+		title_view.prestige_view.refund_requested.connect(func() -> void: _change_prestige(prestige.refund_all() > 0.0))
+		title_view.prestige_view.step_requested.connect(func(step: int) -> void: _change_prestige(prestige.choose_step(step)))
+		title_view.prestige_view.start_set_requested.connect(func(id: String) -> void: _change_prestige(prestige.choose_start_set(id)))
+		title_view.choices_requested.connect(_run_choice_hold)
+		_show_prestige_state()
 		camera_rig.configure_title_target(
 			_hub_center(),
 			Vector2(HUB_WIDTH_WORLD * 0.5, _hub_height() * 0.5))
@@ -1422,6 +1442,16 @@ func _setup_panels() -> void:
 		payout_ledger.visible = false
 		table_screen.hub.attach_panel(payout_ledger)
 		payout_ledger.layout()
+		offer_view = OfferView.new()
+		offer_view.visible = false
+		table_screen.hub.attach_panel(offer_view)
+		offer_view.picked.connect(func(index: int, block: int) -> void:
+			if _offer_open():
+				_offer_page["index"] = index
+				_offer_page["block"] = block)
+		offer_view.declined.connect(func() -> void:
+			if _offer_open():
+				_offer_page["declined"] = true)
 		# Die Seite ÖFFNUNG: ein leerer Platzhalter trägt die Eine-Seite-Regel, die Auslage
 		# (pack_choice_view) steht darüber im Hub-Rechteck.
 		opening_page = Control.new()
@@ -1499,6 +1529,8 @@ func _open_title(resumable: bool, instant := false) -> void:
 		return
 	title_prev_mode = camera_rig.mode
 	title_view.set_resumable(resumable)
+	var alive := _run_alive()
+	title_view.set_give_up(alive, float(run.stage_state()["prestige"]["now"]) if alive else 0.0)
 	title_view.show_home()
 	table_screen.hub.fade_page_in(title_view)  # Seitenregel blendet Home aus
 	camera_rig.show_title(instant)
@@ -1546,7 +1578,12 @@ func _on_title_new_game() -> void:
 		_begin_fresh_run()
 
 func _begin_fresh_run() -> void:
+	_book_run_end(true)  # kein Weg hierher verschenkt einen lebenden Lauf
 	_reset_game()
+	if prestige.choices_open() > 0:
+		table_screen.hub.fade_current_in()
+		_run_choice_hold()
+		return
 	# Der Aufbau (alle Würfel neu bauen) kostet ein Fünftel einer Sekunde. Er läuft
 	# im dunklen Moment ab; Einblende und Rückzieher starten erst danach, sonst
 	# fräße der Ruck ihre ersten Bilder.
@@ -1613,8 +1650,8 @@ func _refresh_combo_display(key: String) -> void:
 		return
 	var row: ComboCellView = combo_labels[key]
 	var grown := run.combo_bonus_of(key) + _shader_shown(key)
-	var values := ComboPartEffects.display_values(run.scoring_parts(), key) + grown
-	row.set_score(values.x, values.y, ComboPartEffects.display_values({}, key) + grown)
+	var values := ComboPartEffects.display_score(run.scoring_parts(), key)
+	row.set_score(values[0] + grown.x, values[1] + grown.y)
 	_sync_combo_line(key)
 	_sync_combo_sockets(ComboRows.row_of(key))
 
@@ -2002,6 +2039,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	_skip_pit_row(event)
 	if _assign_running and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_assign_skip = true
+	if phase == Phase.GAME_OVER and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_lost_skip = true
 
 	if tray_drag_index != -1:
 		_handle_tray_drag_input(event)
@@ -2027,12 +2066,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_shell_drag_input(event)
 		return
 
-	# Die Wahl der weichenden Kachel ist modal, ebenso die Wahl nach der Etappe.
+	# Modal: die Wahl der weichenden Kachel oder des weichenden Charms, das Angebot, die Wahl nach der Etappe.
 	if not _slot_pick.is_empty():
 		_handle_slot_pick_input(event)
 		return
-	if not _charm_swap.is_empty():
-		_handle_charm_swap_input(event)
+	if not _charm_pick.is_empty():
+		_handle_charm_pick_input(event)
+		return
+	if _offer_open():
+		_handle_offer_input(event)
+		return
+	if _run_choice_open():
+		_handle_run_choice_input(event)
 		return
 	if _rig_choice_open():
 		_handle_rig_choice_input(event)
@@ -2239,6 +2284,7 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 		for faces: DieFaceDisplay in dice.face_displays:
 			faces.set_pool_clip(socket.global_position, well_half, ChipFrameView.WELL_RADIUS)
 	_pit_screen_px = well
+	camera_rig.configure_pit_close(socket.global_position, Vector2(well_half.y, well_half.x))
 	table_screen.set_pit_backing(well)
 	table_screen.place_pit_counters(well)
 	pot_floor.global_position = socket.global_position + Vector3.UP * DicePit.FLOOR_TOP
@@ -3846,16 +3892,19 @@ func _sync_pool_feeder(hard := false) -> void:
 	pool_feeder_sled.set_travel((pool_tray_view.global_position.x - _pool_tray_home.x)
 		/ DiceTrayView.SPACING.x, front)
 	var lamps: Array = (state["lamps"] as Array).duplicate()
-	# Im Laden steht ein schon geprägter Block dunkel.
+	# Dunkel stehen hergegebene Blöcke immer, im Laden auch geprägte ohne freien Zweiten Druck.
+	var dark: Array[int] = run.retired_blocks.duplicate() if run != null else ([] as Array[int])
+	pool_tray_view.set_dark_rows(dark)
 	if run != null and run.shop_open():
-		for row in run.pressed_blocks:
-			if row < lamps.size():
-				lamps[row] = PoolFeederSled.LEER
+		dark.append_array(run.pressed_blocks.filter(func(k: int) -> bool: return not run.block_pressable(k)))
+	for row in dark:
+		if row < lamps.size():
+			lamps[row] = PoolFeederSled.LEER
 	var marked: Array[int] = [chosen]
 	if chosen < 0:
 		marked = _block_shown_rows()
 	for row in marked:
-		if row >= 0 and row < lamps.size():
+		if row >= 0 and row < lamps.size() and not run.retired_blocks.has(row):
 			lamps[row] = PoolFeederSled.GEWAEHLT
 	# Überspannung: der aussetzende Block steht rot; Treffer neben der Bank blitzen.
 	var out_row := _sitting_out_row()
@@ -4303,7 +4352,7 @@ func _shop_item_under_pointer() -> Dictionary:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return {}
-	var mouse := get_viewport().get_mouse_position()
+	var mouse := _part_pointer()
 	var pixel := _shop_key_pixel(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
 	if pixel.x < 0.0:
 		return {}
@@ -5603,7 +5652,7 @@ func _on_bench_soul_struck(bay: int, essence_id: String) -> void:
 		if int(bloom.get_meta("bay", -1)) == bay:
 			bloom.pour(PressBenchBody.IGNITE_TIME)
 	for stick: StampStick in _bench_stamps.values():
-		if is_instance_valid(stick) and stick.pack != null and stick.pack.essence_id == essence_id:
+		if is_instance_valid(stick) and stick.pack != null and stick.pack.essence_id == essence_id and stick.pack.charges <= 0:
 			stick.drain(PressBenchBody.IGNITE_TIME)
 	_sfx(&"pack_confirm")
 
@@ -6315,44 +6364,58 @@ func _update_charm_hover() -> void:
 		return
 	if not _table_operable() or charm_is_dragging or charm_row.dragging():
 		return
-	var mouse := get_viewport().get_mouse_position()
-	var index := charm_row.charm_index_at_screen_pos(camera_rig, mouse)
+	var index := charm_row.charm_index_at_screen_pos(camera_rig, _part_pointer())
 	if index < 0 or index >= run.owned_charms.size():
 		charm_row.set_sale(-1, "")
 		return
-	if not _charm_swap.is_empty():
-		charm_row.set_sale(index, "TAUSCH " + _swap_price_text(index)
-			if charm_shop.can_swap(int(_charm_swap["index"]), index) else "ZU TEUER")
+	if not _charm_pick.is_empty():
+		charm_row.set_sale(index, _charm_pick["hover"].call(index) if int(_charm_pick["result"]) == -2 else "")
 		return
 	charm_row.set_sale(index, "VERKAUF $%d" % run.charm_sell_value(index))
 
-# --- TAUSCH am vollen Dock ---
+# --- Ein Charm WEICHT: Tausch am vollen Dock, ein Angebot nimmt einen Projektor ---
 
-## So lange bleibt die Kamera nach dem Tausch an der Reihe: Auswurf und Flug der Disketten.
+## So lange bleibt die Kamera danach an der Reihe: Auswurf und Flug der Disketten.
 const CHARM_SWAP_HOLD := 1.4
-## {index: Platz im Regal, result: −2 wartet, −1 Abbruch, sonst der Charm, der weicht} oder {}.
-var _charm_swap: Dictionary = {}
+## Die Wahl des weichenden Charms: {result: −2 wartet, −1 Abbruch, sonst sein Platz; price, hover (Platz -> Text);
+## allowed (Platz -> bool)} oder {}. Sie steht, bis _end_charm_pick sie räumt.
+var _charm_pick: Dictionary = {}
+
+## Fährt an die Reihe und wartet, bis der Spieler einen Charm wählt; −1 = Abbruch oder Laufwechsel. Bucht nichts.
+func _pick_leaving_charm(price: Callable, hover: Callable, allowed: Callable) -> int:
+	var launched := run
+	_charm_pick = {"result": -2, "price": price, "hover": hover, "allowed": allowed}
+	var offers := {}
+	for i in run.owned_charms.size():
+		offers[i] = price.call(i)
+	charm_row.set_offers(offers)
+	if camera_rig.mode != CameraRig.Mode.CHARMS or camera_rig.free_camera:
+		camera_rig.zoom_to(CameraRig.Mode.CHARMS)
+	while run == launched and not _charm_pick.is_empty() and int(_charm_pick["result"]) == -2:
+		await get_tree().process_frame
+	var leaves := int(_charm_pick.get("result", -1)) if run == launched else -1
+	charm_row.set_offers({})
+	charm_row.set_sale(-1, "")
+	return leaves
+
+## Die Wahl ist vorbei: zurück an home, woher der Spieler kam.
+func _end_charm_pick(home: CameraRig.Mode) -> void:
+	_charm_pick = {}
+	if home != CameraRig.Mode.CHARMS and camera_rig.mode == CameraRig.Mode.CHARMS:
+		camera_rig.zoom_to(home)
 
 ## Alle Projektoren belegt: der Spieler wählt an der Reihe, welcher Charm weicht (Abbruch bucht
 ## nichts). Gebucht wird zuerst, dann springt die alte Diskette heraus und die neue fliegt herüber.
 func _on_shop_charm_swap(index: int) -> void:
-	if run == null or charm_row == null or not _shop_selling() or not _charm_swap.is_empty():
+	if run == null or charm_row == null or not _shop_selling() or not _charm_pick.is_empty():
 		return
 	var launched := run
 	var home := camera_rig.mode
 	var charm := charm_shop.charm_options[index]
-	_charm_swap = {"index": index, "result": -2}
-	var offers := {}
-	for i in run.owned_charms.size():
-		offers[i] = _swap_price_text(i)
-	charm_row.set_offers(offers)
-	if home != CameraRig.Mode.CHARMS:
-		camera_rig.zoom_to(CameraRig.Mode.CHARMS)
-	while run == launched and not _charm_swap.is_empty() and int(_charm_swap["result"]) == -2:
-		await get_tree().process_frame
-	var leaves := int(_charm_swap.get("result", -1)) if run == launched else -1
-	charm_row.set_offers({})
-	charm_row.set_sale(-1, "")
+	var price := _swap_price_text.bind(index)
+	var allowed := func(i: int) -> bool: return charm_shop.can_swap(index, i)
+	var leaves: int = await _pick_leaving_charm(price,
+		func(i: int) -> String: return "TAUSCH " + _swap_price_text(i, index) if charm_shop.can_swap(index, i) else "ZU TEUER", allowed)
 	if run != launched:
 		return
 	if leaves >= 0 and charm_shop.charm_options[index] == charm and charm_shop.can_swap(index, leaves):
@@ -6366,30 +6429,28 @@ func _on_shop_charm_swap(index: int) -> void:
 		await get_tree().create_timer(CHARM_SWAP_HOLD).timeout
 		if run != launched:
 			return
-	_charm_swap = {}
-	if home != CameraRig.Mode.CHARMS and camera_rig.mode == CameraRig.Mode.CHARMS:
-		camera_rig.zoom_to(home)
+	_end_charm_pick(home)
 
 ## Was der Tausch gegen Platz i kostet; bringt er Geld, steht ein Plus davor.
-func _swap_price_text(i: int) -> String:
-	var cost := charm_shop.swap_cost(int(_charm_swap["index"]), i)
+func _swap_price_text(i: int, index: int) -> String:
+	var cost := charm_shop.swap_cost(index, i)
 	return "$%d" % cost if cost >= 0 else "+$%d" % -cost
 
 ## Modal, solange gewählt wird: Linksklick auf einen Projektor wählt, Rechtsklick oder Escape bricht ab.
-func _handle_charm_swap_input(event: InputEvent) -> void:
-	if int(_charm_swap["result"]) != -2:
+func _handle_charm_pick_input(event: InputEvent) -> void:
+	if int(_charm_pick["result"]) != -2:
 		return
 	var button := event as InputEventMouseButton
 	if event.is_action_pressed("ui_cancel") or (button != null and button.pressed
 			and button.button_index == MOUSE_BUTTON_RIGHT):
-		_charm_swap["result"] = -1
+		_charm_pick["result"] = -1
 		return
 	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT \
 			or camera_rig.is_animating:
 		return
 	var i := charm_row.charm_index_at_screen_pos(camera_rig, button.position)
-	if charm_shop.can_swap(int(_charm_swap["index"]), i):
-		_charm_swap["result"] = i
+	if i >= 0 and i < run.owned_charms.size() and _charm_pick["allowed"].call(i):
+		_charm_pick["result"] = i
 	else:
 		_sfx(&"ui_denied")
 
@@ -6917,6 +6978,9 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	# Die PAKET-AUSWAHL nimmt allein ihre Seite im Hub - von jeder Station aus.
 	if _pack_choice_modal():
 		return _pack_choice_hit(pixel)
+	# Ebenso die Wahlen nach dem Lauf.
+	if _run_choice_open():
+		return run_choice_view.visible and Rect2(run_choice_view.position, run_choice_view.size).has_point(pixel)
 	# Die Wahl nach der Etappe nimmt allein ihr Feld auf dem Grubenboden.
 	if _rig_choice_open():
 		return rig_choice_view != null and rig_choice_view.visible \
@@ -6924,8 +6988,10 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	# Das Nehmen der Beute ist modal.
 	if _pot_holding:
 		return false
-	if not _slot_pick.is_empty() or not _charm_swap.is_empty():
+	if not _slot_pick.is_empty() or not _charm_pick.is_empty():
 		return false
+	if _offer_open():
+		return hub != null and hub.get_rect().has_point(pixel)
 	var flying := camera_rig.is_animating
 	# Die GLAS-ANSICHT wird VOR dieser Kette bedient (_forward_screen_mouse reicht sie
 	# in ihren eigenen Viewport) - hier taucht sie darum nicht mehr auf.
@@ -7146,8 +7212,8 @@ func _free_camera_allowed() -> bool:
 	# Werkstatt-Kamera bewegt sich wie die Übersicht).
 	if camera_rig.mode == CameraRig.Mode.TITLE:
 		return false
-	if _part_install_forced() or _install_seating or _pack_choice_modal():
-		return false  # der Einbau hält die Kamera an den Reihen, die Öffnung am Hub
+	if _part_install_forced() or _install_seating or _pack_choice_modal() or _offer_open() or _run_choice_open():
+		return false  # der Einbau hält die Kamera an den Reihen, Öffnung und Angebot am Hub, die Wahlen an der Grube
 	return part_drag_row < 0 and tray_drag_index == -1 and pit_drag_index == -1 \
 		and charm_drag_index == -1 and not shell_drag_active
 
@@ -7187,6 +7253,7 @@ func _process(delta: float) -> void:
 	_sync_chip_dress()  # und die Fassung des Chip-Trays folgt seinen Schritten
 	_sync_expansion_field()
 	_sync_rig_choice()  # die Wahl nach der Etappe folgt dem Zeiger
+	_sync_run_choice()  # und die Wahlen nach dem Lauf
 	_sync_rig_marks()  # Ansage-Marken, ZURÜCK-Taste, Schulden-Schild, Tooltip des Felds
 	_sync_pit_row()  # und die Würfelreihe weicht dem Blatt bzw. der Karte nach oben
 	_sync_stage()  # Balken, Hub-Seite, Vorschau und Block-Wähler
@@ -7457,7 +7524,7 @@ func _sync_screen_action_buttons() -> void:
 		return
 	# Hier - nicht an den Setz-Stellen -, weil diese Funktion je Frame läuft und damit
 	# auch zurücknimmt, was update_pit_score/_refresh_ui nebenher wieder einschalten.
-	var choosing := _rig_choice_open()
+	var choosing := _pit_choice_open()
 	var show := gameplay_ui_state_visible and is_pit_focused and not choosing
 	# Das Datenblatt des Felds nimmt den Boden unter der Würfelreihe, solange der Zeiger auf dem Feld liegt.
 	var captions := show and not _sheet_hides_pit()
@@ -7490,9 +7557,9 @@ const PIT_RULE_COLOR := Color("f6efdd")
 
 ## Was die Kombination selbst bringt: Grundwert × Mult wie an der Zeile (Module und Stufe, ohne Augen,
 ## Charms, Materialien und Expansions); 0 ohne Zeile.
-func _combo_value(key: String) -> int:
+func _combo_value(key: String) -> float:
 	var cell: ComboCellView = combo_labels.get(key)
-	return cell.points * cell.mult if cell != null else 0
+	return cell.points * cell.mult if cell != null else 0.0
 
 ## „Nehmen · 112“: der Wert der Kombination, nie die genaue Punktzahl der Hand. Ohne Namen, denn ab
 ## „Drilling“ ragte der Knopf über die Grube (gemessen, tools/godot_pit_decision_probe.gd).
@@ -7838,7 +7905,7 @@ func _score_ctx() -> Dictionary:
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),  # Stufen der Seiten
 		DiceScoring.CTX_ESSENCES: _slot_essences(),  # Essenz je Würfel
 		DiceScoring.CTX_EQUAL_FACES: RoundEngine.equal_face_values(dice.slot_defs, dice.count()),  # Gleichschliff
-		DiceScoring.CTX_UNDER_RULE: false,  # setzt erst der gewählte Balken (run.bar_score_ctx)
+		DiceScoring.CTX_AT_GOAL: false,  # setzt erst der gewählte Balken (run.bar_score_ctx)
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),  # Speicherlicht
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),  # Speicherlicht + Leuchtstoffröhre
 		# Zähler desselben Blocks in der Etappe.
@@ -8265,7 +8332,7 @@ func _pit_row_x() -> float:
 	return pit_row.row_x()
 
 func _pit_row_floor_wanted() -> bool:
-	return _sheet_hides_pit() or _rig_choice_open()
+	return _sheet_hides_pit() or _pit_choice_open()
 
 ## Wurf und Zählung führen die Würfel selbst; nur in Ruhe darf die Reihe wandern.
 func _pit_row_shiftable() -> bool:
@@ -8568,11 +8635,14 @@ func _on_farkle() -> void:
 		_stage_held = before
 		_play_assignments(eased, win, String(booking["lost"]), false)
 
-## Ein Charm hat den Fumble abgefangen (gebucht): die Würfel bleiben liegen, die Hand läuft weiter.
+## Ein Charm oder der Freiwurf hat den Fumble abgefangen (gebucht): die Würfel bleiben liegen, die Hand läuft weiter.
 func _continue_forgiven(forgiven: Dictionary, ids: Array[String]) -> void:
 	var by := String(forgiven["by"])
 	hand_note = String(FORGIVEN_NOTES[by])
 	_flash_charm_and_pad(ids.find(by))
+	if by == Upgrade.FREE_THROW:  # kein Charm blitzt: das Wort steigt aus der Grube
+		table_screen.spawn_gain_number(table_screen.pit_window.position + table_screen.pit_window.size * 0.5, "FREIWURF",
+			PrestigeView.PRESTIGE_COLOR, 1.2, true)
 	if by == Charm.PHOENIX_FEATHER:
 		first_hand_after_farkle = true
 	if int(forgiven["energy"]) > 0:
@@ -8583,6 +8653,7 @@ func _continue_forgiven(forgiven: Dictionary, ids: Array[String]) -> void:
 
 const FORGIVEN_NOTES := {
 	Charm.CHIMNEY_SWEEP: "Schornsteinfeger: Der erste Fumble dieses Blocks ist vergeben.",
+	Upgrade.FREE_THROW: "Freiwurf: Das war kein Fumble, die Hand läuft weiter.",
 	Charm.PHOENIX_FEATHER: "Phönixfeder: $5 bezahlt, die Hand läuft weiter.",
 	Charm.PATCHWORK_RUG: "Flickenteppich: Der Fumble ist vergeben.",
 }
@@ -8608,7 +8679,7 @@ func _take_hand(bar: int) -> void:
 		_take_nothing(bar, facts)
 		return
 	var first := run.first_hand(bar)
-	var under_rule := run.under_rule(bar)
+	var at_goal := run.at_goal(bar)
 	var ids := run.charm_ids()
 	var materials := _rolled_materials()
 	var sel_values: Array[int] = []
@@ -8645,9 +8716,9 @@ func _take_hand(bar: int) -> void:
 	ScoreBreakdown.attach_activation_money(breakdown, MaterialEffects.plan_activation_money(
 		_selected_defs(slots), _selected_faces(slots), sel_materials, sel_scored, ids,
 		int(sel_shape["echo_slot"]), DiceScoring.counted_essences(sel_ctx, sel_order, ids), sel_order,
-		under_rule, run.block_mark(GameRun.MARK_HANDS),
+		at_goal, run.block_mark(GameRun.MARK_HANDS),
 		sel_participating,
-		run.scoring_chip(String(hand["key"])), breakdown.get("rig", {}), 0))
+		run.scoring_chip(String(hand["key"])), breakdown.get("rig", {}), 0, run.paths))
 	RoundEngine.remap_breakdown_to_slots(breakdown, slots)
 	# Die Chronik hält den Zug fest, BEVOR irgendetwas gebucht wird: die Zerlegung
 	# ist fertig und die Grube liegt noch so da, wie sie gezählt wurde.
@@ -8656,6 +8727,7 @@ func _take_hand(bar: int) -> void:
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
 		scored_slots.append(slots[p])
+	run.measure_hand(String(hand["key"]), sel_values, sel_materials, sel_ctx, float(breakdown["total"]))
 	# Module der Reihe: Zählwerk wächst, Münzprüfer zahlt, Stromabnehmer lädt -
 	# alles vor dem Licht.
 	var take_parts := run.scoring_chip(String(hand["key"]))
@@ -8692,9 +8764,9 @@ func _take_hand(bar: int) -> void:
 	var report := MaterialEffects.apply_take_effects(active_kinds, dice.face_indices, materials, participating,
 		ids, echo_slot, EssenceEffects.effective_sets(_slot_essences(), take_order,
 			EssenceEffects.borrows_whole_hand(ids)), take_order,
-		under_rule, _visible_pit_slots(),
+		at_goal, _visible_pit_slots(),
 		run.block_mark(GameRun.MARK_HANDS), run.block_mark(GameRun.MARK_BARE), discarded_dice, combination,
-		0, take_parts, breakdown.get("rig", {}))
+		0, take_parts, breakdown.get("rig", {}), run.paths)
 	# Trinkgeldglas: nur die Bilanz - die Zeremonie hat jedes Paket längst an
 	# seinem Krit losgeschickt, gebucht wird bei Ankunft.
 	report.tip_money = ScoreBreakdown.tip_money_total(breakdown)
@@ -8911,7 +8983,7 @@ func _play_take_animation(breakdown: Dictionary, clears_goal: bool) -> void:
 			return
 	_play_part_scored_beat(part_row)
 
-	# Straßenmusiker zahlt PRO ausgelöstem Würfel: je Dock-Position ein $1-Paket,
+	# Straßenmusiker zahlt PRO ausgelöstem Würfel: je Dock-Position ein Chip-Paket,
 	# im Moment des Würfel-Triggers (nicht gebündelt am Ende).
 	var musician_indices: Array[int] = []
 	var cids := run.charm_ids()
@@ -8981,6 +9053,12 @@ func _play_take_animation(breakdown: Dictionary, clears_goal: bool) -> void:
 		if not await _score_arrival_gap(charm_travel):
 			return
 
+	# 4a) Krit der Reihe: der heiße Komet kommt aus der Zeile der Kombination.
+	for step: Dictionary in breakdown.get("row_crit_steps", []):
+		_glow_combo_line(key, 1.0)
+		if not await _play_hot_crit(_combo_line_px(key), "combos", step):
+			return
+
 	# 4b) Expansions ganz hinten: je Schritt blitzt die Maschine, ihr Licht fährt in Basis und Mult.
 	for step: Dictionary in breakdown.get("expansion_steps", []):
 		if not await _play_rig_step(step):
@@ -9018,13 +9096,14 @@ func _play_take_animation(breakdown: Dictionary, clears_goal: bool) -> void:
 	# 7) Die Gesamtzahl bleibt liegen, bis ein Balken sie bekommt (_play_assignments).
 	_cleanup_take_animation(true)
 
-## Straßenmusiker: je besessenem Exemplar ein $1-Chip-Paket vom Dock-Pad zur
+## Straßenmusiker: je besessenem Exemplar ein Chip-Paket vom Dock-Pad zur
 ## Bank, gebucht bei Ankunft (Phase SCORING trägt die Zähl-Animation). Feuert
 ## einmal pro ausgelöstem Würfel - der stetige Zufluss folgt dem Zählen.
 func _pay_street_musician(musician_indices: Array[int]) -> void:
 	for j in musician_indices:
 		_flash_charm_and_pad(j)
-		_fire_charm_money_packet(_charm_trail_source_px([j]), 1, Phase.SCORING)
+		_fire_charm_money_packet(_charm_trail_source_px([j]), CharmEffects.musician_income(run.paths), Phase.SCORING,
+			func(value: int) -> void: run.note_path_paid(Charm.STREET_MUSICIAN, value))
 
 ## Würfel-Schritt: jede Auslösung als eigene Kette Würfel-Puls (Augen+Material)
 ## -> Charm-Anteil (würfelgebundene Charms, Komet vom Dock-Pad) -> Krit-Schläge
@@ -9102,7 +9181,7 @@ func _play_die_pulse(pulse: Dictionary, slot: int, die_px: Vector2, gain_px: Vec
 		var pcharm_px := _charm_trail_source_px(die_charm_indices)
 		if die_charm_indices.is_empty() and not part_slots.is_empty():
 			pcharm_px = _part_socket_px(part_row, int(part_slots[0]))
-		_spawn_score_gains(pcharm_px, pc_base - by_parts.x, snappedf(pc_mult - by_parts.y, 0.001))
+		_spawn_score_gains(pcharm_px, _rest_of(pc_base, by_parts[0]), _rest_of(pc_mult, by_parts[1]))
 		var ctravel := _fire_score_light(pcharm_px, "charm", pctargets,
 			func() -> void: table_screen.update_pit_score(pca_base, pca_mult))
 		if not await _score_arrival_gap(ctravel):
@@ -9359,14 +9438,18 @@ func _play_crit_step(step: Dictionary) -> bool:
 	var source_px := _charm_trail_source_px(step["charm_indices"])
 	# Trinkgeldglas: auch der statische Krit zahlt bar, aus seinem Dock-Pad.
 	_fire_die_money(source_px, int(step.get("tip_money", 0)))
-	var cbase: float = step["base_after"]
-	var cmult: float = step["mult_after"]
-	var crit_x: float = step["crit_x"]
 	var firedamp_add := int(step.get("firedamp_add", 0))
 	if firedamp_add != 0:
 		table_screen.spawn_gain_number(source_px, "+%d" % firedamp_add, table_screen.TRAIL_BASE_COLOR)
+	return await _play_hot_crit(source_px, "charm", step)
+
+## Der Krit-Komet eines Schritts aus source_px über die Leiste lane in den Mult. false = Abbruch (Reset).
+func _play_hot_crit(source_px: Vector2, lane: String, step: Dictionary) -> bool:
+	var cbase: float = step["base_after"]
+	var cmult: float = step["mult_after"]
+	var crit_x: float = step["crit_x"]
 	table_screen.spawn_gain_number(source_px, ScoreBreakdown.format_mult(crit_x), TableScreen.CRIT_COLOR, 1.2)
-	var travel := _fire_score_light(source_px, "charm", ["mult"],
+	var travel := _fire_score_light(source_px, lane, ["mult"],
 		func() -> void: table_screen.crit_pit_mult(cbase, cmult, crit_x),
 		TableScreen.CRIT_COLOR)
 	if not await _score_arrival_gap(travel):
@@ -9442,19 +9525,27 @@ func _play_part_scored_beat(row: int) -> void:
 	_part_energy_shown = 0
 	_release_part_growth()
 
-## Zeigt den Anteil jedes Moduls an einer Zündung an seinem Platz; liefert die Summe (Punkte, Mult).
-func _play_firing_parts(row: int, slots: Array) -> Vector2:
-	var sum := Vector2.ZERO
+## Zeigt den Anteil jedes Moduls an einer Zündung an seinem Platz; liefert die Summe [Punkte, Mult].
+func _play_firing_parts(row: int, slots: Array) -> PackedFloat64Array:
+	var sum := PackedFloat64Array([0.0, 0.0])
 	var shares := {}
+	var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
 	for slot: int in slots:
-		var fired := ComboPartEffects.merged_chip([run.parts_of(row)[slot]], ComboRows.tier_of(row))
-		var share := Vector2(ComboPartEffects.firing_base(fired, true), ComboPartEffects.firing_mult(fired, true))
-		shares[slot] = shares.get(slot, Vector2.ZERO) + share
-		sum += share
+		var fired := ComboPartEffects.merged_chip([sockets[slot]], ComboRows.tier_of(row))
+		var share := ComboPartEffects.firing_share(fired, true)
+		var before: PackedFloat64Array = shares.get(slot, PackedFloat64Array([0.0, 0.0]))
+		shares[slot] = PackedFloat64Array([before[0] + share[0], before[1] + share[1]])
+		sum[0] += share[0]
+		sum[1] += share[1]
 	for slot: int in shares:
 		_flash_part_socket(row, slot)
-		_show_part_gains(row, slot, shares[slot].x, shares[slot].y)
+		_show_part_gains(row, slot, shares[slot][0], shares[slot][1])
 	return sum
+
+## Was nach Abzug der Module den Charms bleibt; ein Rest aus Rundung ist keiner.
+func _rest_of(all: float, by_parts: float) -> float:
+	var rest := all - by_parts
+	return 0.0 if absf(rest) <= maxf(0.001, absf(all) * 1.0e-9) else rest
 
 ## Relais, Endstufe, Parallelschaltung und Nebenschluss blitzen mit dem Würfel, den sie öfter auslösen.
 func _flash_retrigger_parts(breakdown: Dictionary, step_index: int) -> void:
@@ -9489,9 +9580,10 @@ func _release_crit_parts(row: int) -> void:
 			_show_part_gain(row, slot, "×+" + ComboPart.number(tenths * 0.1), TableScreen.CRIT_COLOR, 1)
 
 func _show_part_gain(row: int, slot: int, text: String, color: Color, lane := 0) -> void:
-	var view := _row_view(row)
+	var home := run.socket_home(row, slot)
+	var view := _row_view(home.x)
 	if view != null:
-		view.show_gain(slot, text, color, lane)
+		view.show_gain(home.y, text, color, lane)
 
 ## Punkte und Mult eines Moduls; bringt es beides, stehen sie übereinander.
 func _show_part_gains(row: int, slot: int, base_add: float, mult_add: float) -> void:
@@ -9545,11 +9637,13 @@ func _release_part_growth() -> void:
 	for key in held:
 		_refresh_combo_display(key)
 
-## Wo ein Steckplatz im Display liegt; ohne Platz die Mitte der Grube.
+## Wo ein Steckplatz im Display liegt; ohne Platz die Mitte der Grube. Ein Gast der Nachbarreihe leuchtet an
+## seinem echten Platz.
 func _part_socket_px(row: int, slot: int) -> Vector2:
-	var view := _row_view(row)
-	if view != null and slot >= 0 and slot < view.socket_count():
-		return table_screen.world_to_pixel(view.slot_world(slot))
+	var home := run.socket_home(row, slot)
+	var view := _row_view(home.x)
+	if view != null and home.y >= 0 and home.y < view.socket_count():
+		return table_screen.world_to_pixel(view.slot_world(home.y))
 	return table_screen.world_to_pixel(DicePit.PIT_CENTER)
 
 ## Wo die Zeile einer Kombination im Display liegt.
@@ -9558,9 +9652,10 @@ func _combo_line_px(key: String) -> Vector2:
 	return cell.position + cell.size / 2.0 if cell != null else table_screen.world_to_pixel(DicePit.PIT_CENTER)
 
 func _flash_part_socket(row: int, slot: int, strength := 1.0) -> void:
-	var view := _row_view(row)
+	var home := run.socket_home(row, slot)
+	var view := _row_view(home.x)
 	if view != null:
-		view.flash_socket(slot, strength)
+		view.flash_socket(home.y, strength)
 
 ## Spielt einen pro-Würfel-Charm-Schritt als Folge von Einzel-Meteoren: je Puls
 ## blitzt der Charm UND sein auslösender Würfel, ein Komet fliegt vom Dock-Pad in
@@ -9933,9 +10028,82 @@ func _combination_in(slots: Array[int]) -> Dictionary:
 		result.append(slots[p])
 	return {"key": hand["key"], "participating": result}
 
+## NEUES SPIEL im Hub: wie im Titel erst die Rückfrage, sonst gleich die Prestige-Karte.
 func _on_reset_button_pressed() -> void:
-	_reset_game()
-	_open_shop()
+	if title_view == null:
+		_book_run_end(true)
+		_reset_game()
+		_open_shop()
+		return
+	if not _can_open_title():
+		_sfx(&"ui_denied")
+		return
+	if prestige.choices_open() > 0:
+		_run_choice_hold()
+		return
+	_open_title(true)
+	title_view.show_card(TitleView.Card.GIVE_UP if _run_alive() else TitleView.Card.PRESTIGE)
+
+# --- Das Ende des Laufs und sein Prestige (docs/plan_ziele_angebote_prestige.md, 1.3) ---
+
+## Kopflos oder mit --script spielt niemand: solche Läufe fassen die Datei des Spielers nie an.
+static func _default_prestige_path() -> String:
+	if DisplayServer.get_name() == "headless":
+		return ""
+	for arg in OS.get_cmdline_args():
+		if arg in ["--script", "-s"]:
+			return ""
+	return Prestige.PATH
+
+## Ein begonnener Lauf, der noch nicht ausgezahlt hat. Vor der ersten Etappe ist nichts geschehen: das zählt nicht.
+func _run_alive() -> bool:
+	return run != null and run.stage != null and not run.prestige_paid
+
+## Bucht das Ende des Laufs genau einmal und speichert sofort, vor jeder Karte. Ein schon verfehltes Ziel bleibt verfehlt.
+func _book_run_end(given_up: bool) -> void:
+	if not _run_alive():
+		return
+	_run_receipt = prestige.book_run(run, given_up and not run.run_lost())
+	_save_prestige()
+
+func _save_prestige() -> void:
+	var before := _prestige_unsaved
+	_prestige_unsaved = prestige_path != "" and not prestige.save(prestige_path)
+	if _prestige_unsaved:
+		push_warning("Prestige nicht gespeichert: %s" % prestige_path)
+	if _prestige_unsaved != before:
+		_show_prestige_state()
+
+func _change_prestige(done: bool) -> void:
+	_sfx(&"shop_buy" if done else &"ui_denied")
+	if done:
+		_save_prestige()
+
+func _show_prestige_state() -> void:
+	if title_view != null and title_view.prestige_view != null:
+		title_view.prestige_view.set_state(PrestigeView.state_of(prestige, _prestige_unsaved))
+		title_view.set_choices_open(prestige.choices_open())
+	if Lexikon.set_paths(prestige.paths) and lexikon_pit != null and is_instance_valid(lexikon_pit):
+		lexikon_pit.refresh()
+
+## Fenster zu oder BEENDEN: der lebende Lauf gilt als aufgegeben. Ohne Warten, darum hält es das Ende nie auf.
+func _book_on_quit() -> void:
+	if prestige == null:
+		return
+	_book_run_end(true)
+	if _prestige_unsaved:
+		_save_prestige()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_book_on_quit()
+
+## AUFGEBEN: erst gebucht, dann räumt der Laufwechsel jede Zeremonie hart ab, dann kommen Wahlen oder Ende-Karte.
+func _give_up_run() -> void:
+	if not _run_alive():
+		return
+	_book_run_end(true)
+	_finish_run()
 
 ## Testmodus umschalten: An = zufällige Materialien UND Essenzen auf allen
 ## Würfeln + unbegrenzte Gravuren (KEINE Charms); Aus = beides entfernen.
@@ -9992,7 +10160,9 @@ func _reset_game() -> void:
 	pendulum_acc = 0  # Pendel überlebt Etappen, aber nicht einen neuen Run
 	_pendulum_shown = 0
 	full_reroll_stacks = 0
-	run = GameRun.new_run()
+	run = GameRun.new_run(prestige)
+	PathText.paths = run.paths  # vor den Körpern: Disketten und Karten nennen ihre Zahl
+	_run_receipt = {}
 	_connect_run()
 
 	last_thrown_slots.clear()
@@ -10012,9 +10182,13 @@ func _reset_game() -> void:
 	_set_gameplay_ui_visible(true)
 	if pit_bet_offer_view != null:
 		pit_bet_offer_view.close()
+	_run_choice_hard()
 	_rig_choice_hard()  # ebenso eine Wahl nach der Etappe und die Platzwahl
 	_slot_pick = {}
-	_charm_swap = {}
+	_charm_pick = {}
+	charm_row.set_offers({})
+	charm_row.set_sale(-1, "")
+	_offer_hard()
 	_rig_hard()
 	_pit_row_hard()
 	if log_open:
@@ -10330,7 +10504,7 @@ func _note_hand_for_side_bets(combo_key: String, score: float, hand_dice: int, c
 func _play_stage_end_charms(ids: Array[String], penny_basis: int) -> void:
 	var amounts := {}
 	for entry in CharmEffects.stage_end_income_entries(run.money, penny_basis, ids,
-			run.old_penny_payouts, run.owned_packs.size(), run.stage_fumbles == 0):
+			run.old_penny_payouts, run.owned_packs.size(), run.stage_fumbles == 0, run.paths):
 		amounts[int(entry["charm_index"])] = int(entry["amount"])
 	for j in ids.size():
 		match ids[j]:
@@ -10369,8 +10543,10 @@ func _play_charm_money_payout(index: int, amount: int) -> void:
 	var values := ChipStackView.split_gain(amount)
 	# Die Auszahlungs-Seite hört an DERSELBEN Ankunft, die bucht - keine zweite Uhr.
 	var caption := _charm_name(index)
+	var paid_id := run.charm_ids()[index]
 	var on_book := func(value: int) -> void:
 		_ledger_money("charm_%d" % index, caption, value)
+		run.note_path_paid(paid_id, value)
 	var travel := 0.0
 	for i in values.size():
 		var value: int = values[i]
@@ -10390,9 +10566,9 @@ func _play_charm_money_payout(index: int, amount: int) -> void:
 ## Liefert die Flugzeit.
 func _fire_charm_money_packet(from_px: Vector2, value: int, guard: Phase = Phase.PAYOUT,
 		on_book := Callable()) -> float:
-	var chip_color := ChipStackView.denomination_color(value)
-	var travel: float = table_screen.charm_money_comet(from_px, _money_trail_color(chip_color),
-		ChipTrayView.rank_of(value))
+	var rank := _money_rank(value)
+	var chip_color := ChipStackView.denomination_color(ChipTrayView.VALUES[rank])
+	var travel: float = table_screen.charm_money_comet(from_px, _money_trail_color(chip_color), rank)
 	_book_money_packet_on_arrival(travel, value, chip_color, guard, on_book)
 	return travel
 
@@ -10685,15 +10861,17 @@ func _close_lexikon() -> void:
 ## Spielende auf dem Display: die Ende-Karte des Titel-HUDs übernimmt die
 ## Hub-Fläche, die Kamera fährt in die Nahsicht. Ohne Display bleibt das
 ## 2D-Panel als Rückfall.
-func _show_game_over() -> void:
+func _show_game_over(state: Dictionary, best_hand: float) -> void:
+	phase = Phase.GAME_OVER
 	_set_gameplay_ui_visible(false)
 	_sfx(&"game_over")
-	var state := run.stage_state()
 	if title_view == null:
 		game_over_label.text = "%s\n%s" % [StageText.LOST_WORD, StageText.lost_text(String(state["lost_reason"]), state)]
 		game_over_panel.visible = true
 		return
-	title_view.show_game_over(state, run.best_hand)
+	title_view.show_game_over(state, best_hand, _run_receipt)
+	if _prestige_unsaved:
+		title_view.game_over_round.text += "\n" + PrestigeView.UNSAVED_TEXT
 	table_screen.hub.fade_page_in(title_view)
 	camera_rig.show_title()
 
@@ -10764,7 +10942,7 @@ func _sync_stage() -> void:
 	dice.set_dimmed(dimmed)
 	var spot := bars.part_at(mouse) if _bar_hover < 0 and live and run.stage_running() else StageBarsView.NOTHING
 	var hub_state := [_bar_hover, _stage_previews, spot]
-	# Der Hub verrät den Sieg erst, wenn alles enthüllt ist.
+	# Der Hub verrät das Ergebnis erst, wenn alles enthüllt ist.
 	if _assign_running:
 		_hub_seen = []
 	elif changed or hub_state != _hub_seen:
@@ -10817,7 +10995,8 @@ func _free_total() -> float:
 ## Dürfen Balken und Block-Wähler den Zeiger lesen?
 func _stage_pointer_live() -> bool:
 	return camera_rig != null and camera_rig.mode != CameraRig.Mode.TITLE and not log_open \
-		and not _part_install_forced() and not _pack_choice_modal() and not _pot_holding and not _rig_choice_open()
+		and not _part_install_forced() and not _pack_choice_modal() and not _pot_holding and not _pit_choice_open() \
+		and not _offer_open()
 
 func _picker_key_at(screen_pos: Vector2) -> int:
 	if block_picker == null:
@@ -11028,8 +11207,8 @@ func _play_assignments(receipts: Array[Dictionary], win: Dictionary, lost: Strin
 	for event in events.slice(next):
 		if not _assign_skip:
 			_play_assign_event(event)
-		elif event["do"] == AssignTimeline.BOSS:
-			_shout_boss()
+		elif event["do"] == AssignTimeline.GOAL:
+			_shout_goal()
 	for receipt in receipts:
 		var flyers: Array[Dictionary] = []
 		flyers.assign(receipt["flyer"])
@@ -11061,8 +11240,8 @@ func _play_assign_event(event: Dictionary) -> void:
 			_sync_bar_ware()
 			if bool(event["full"]) or not (event["due"] as Array).is_empty():
 				score_audio.on_level(int(event["nth"]))
-		AssignTimeline.BOSS:
-			_shout_boss()
+		AssignTimeline.GOAL:
+			_shout_goal()
 		AssignTimeline.RAISE:
 			table_screen.stage_bars.flash_bar(Stage.AMOUNT)
 			_sfx(&"round_commit")
@@ -11099,16 +11278,16 @@ func _withhold_booked(receipts: Array[Dictionary]) -> void:
 			_loot_held.append(piece["item"])
 	_loot_secret = _loot_held.duplicate()
 
-## Der Boss ist geschafft (gebucht): ein Wort über der Grube, die Fuge glüht golden.
-func _shout_boss() -> void:
+## Das Ziel ist erreicht (gebucht): ein Wort über der Grube, die Fuge glüht golden.
+func _shout_goal() -> void:
 	table_screen.spawn_word(table_screen.pit_window.position + table_screen.pit_window.size * Vector2(0.5, 0.45),
-		StageText.GOAL_WORD, CasinoStyle.GOLD_INTENSE, BOSS_WORD_SCALE, AssignTimeline.BOSS_HOLD)
+		StageText.GOAL_WORD, CasinoStyle.GOLD_INTENSE, GOAL_WORD_SCALE, AssignTimeline.GOAL_HOLD)
 	table_screen.hub.flash_frame(CasinoStyle.GOLD_INTENSE)
 	if table_body != null:
 		table_body.celebrate(1.0)
 	_sfx(&"round_won")
 
-const BOSS_WORD_SCALE := 1.7
+const GOAL_WORD_SCALE := 1.7
 const RARITY_WORD_SCALE := 0.9
 const RARITY_WORD_HOLD := 0.75
 const RARITY_WORD_LIFT := 1.3
@@ -11204,17 +11383,26 @@ func _finish_hand(win: Dictionary, lost: String) -> void:
 		_on_stage_won(win)
 		return
 	phase = Phase.IDLE
+	if run.encore_open:
+		hand_note = "Zugabe: noch eine Hand, mit einem Block deiner Wahl."
 	_preselect_block()
 	_refresh_ui()
 
-## Die Niederlage steht erst am Balken, dann übernimmt der Titel.
+var _lost_skip := false
+
+## Die Niederlage steht erst am Balken, dann übernehmen Wahlen oder Ende-Karte.
 func _on_run_lost() -> void:
 	phase = Phase.GAME_OVER
+	_book_run_end(false)
 	_sync_editing_lock()
 	var launched := run
-	await get_tree().create_timer(LOST_HOLD).timeout
+	_lost_skip = false
+	var left := LOST_HOLD
+	while left > 0.0 and not _lost_skip and run == launched:
+		await get_tree().process_frame
+		left -= get_process_delta_time()
 	if run == launched and phase == Phase.GAME_OVER:
-		_show_game_over()
+		_finish_run()
 
 ## Der harte Weg der Etappe (Laufwechsel): kein Licht, keine Frage, alles auf dem gebuchten Stand.
 func _stage_hard() -> void:
@@ -11260,7 +11448,7 @@ func _on_stage_won(win: Dictionary) -> void:
 			return
 	var ids := run.charm_ids()
 	if table_body != null:
-		table_body.celebrate(1.0 if bool(win["boss"]) else 0.6)
+		table_body.celebrate(1.0 if bool(win["goal_stage"]) else 0.6)
 	camera_rig.zoom_out()
 	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
 	if not _payout_alive(launched):
@@ -11288,10 +11476,11 @@ func _on_stage_won(win: Dictionary) -> void:
 	await _cash_out(launched)
 	if not _payout_alive(launched):
 		return
-	if run.victory_pending():
-		_show_run_won()
-		return
-	await _stage_choice_hold()
+	if ExpansionRig.ENABLED:
+		await _stage_choice_hold()
+		if not _payout_alive(launched):
+			return
+	await _offer_hold(launched)
 	if _payout_alive(launched):
 		_open_shop()
 
@@ -11330,7 +11519,115 @@ func _cash_out(launched: GameRun) -> void:
 	payout_ledger.visible = false
 	payout_ledger.modulate.a = 1.0
 
-## Der Laden öffnet: vor Etappe 1 und nach jedem Sieg.
+# --- Das ANGEBOT nach dem Kassieren ---
+
+var offer_view: OfferView
+## Was der Spieler auf der Seite gedrückt hat: {index (−1 = nichts), block, declined}, dazu booked nach der Buchung;
+## {} = kein Angebot steht offen.
+var _offer_page: Dictionary = {}
+## So lange steht der Tisch nach der Buchung: Essenz, Stempel oder Geld reisen noch.
+const OFFER_LINGER := 1.0
+
+func _offer_open() -> bool:
+	return not _offer_page.is_empty()
+
+func _offer_alive(launched: GameRun) -> bool:
+	return _payout_alive(launched) and _offer_open()
+
+## Die Seite steht modal, bis eine Karte gebucht oder abgelehnt ist; gepollt wie _cash_out.
+func _offer_hold(launched: GameRun) -> void:
+	if run.offer.is_empty():
+		return
+	if offer_view == null:
+		run.decline_offer()
+		return
+	_offer_page = {"index": -1, "block": -1, "declined": false}
+	offer_view.set_offer(run.offer, {"blocks": range(run.block_count()).map(run.block_givable)})
+	table_screen.hub.fade_page_in(offer_view)
+	if camera_rig.mode != CameraRig.Mode.HUB or camera_rig.free_camera:
+		camera_rig.zoom_to(CameraRig.Mode.HUB)
+	while _offer_alive(launched):
+		if bool(_offer_page["declined"]):
+			_sfx(&"ui_click")
+			run.decline_offer()
+			break
+		var index := int(_offer_page["index"])
+		if index < 0:
+			await get_tree().process_frame
+			continue
+		_offer_page["index"] = -1
+		if await _take_offer(index, int(_offer_page["block"]), launched):
+			break
+	if not _offer_alive(launched):
+		return
+	table_screen.hub.fade_page_out(offer_view)
+	await get_tree().create_timer(HubView.PAGE_FADE + 0.05).timeout
+	if _payout_alive(launched):
+		_offer_hard()
+
+## Nimmt eine Karte; false = Abbruch, gebucht ist nichts und die Seite steht noch.
+func _take_offer(index: int, block: int, launched: GameRun) -> bool:
+	var card: Dictionary = run.offer["cards"][index]
+	var leaves := -1
+	if RunOffer.needs_charm(run, String(card["id"])):
+		var worth := func(i: int) -> String: return "+$%d" % run.charm_sell_value(i)
+		leaves = await _pick_leaving_charm(worth, func(i: int) -> String: return "HERGEBEN " + worth.call(i),
+			func(_i: int) -> bool: return true)
+		if not _offer_alive(launched):
+			return true
+		if leaves < 0:
+			_end_charm_pick(CameraRig.Mode.HUB)
+			return false
+	var disk := charm_row.release_disk(leaves) if leaves >= 0 else null
+	if leaves >= 0:
+		_money_comet_origin = _charm_anchor_px(leaves)
+	var receipt := run.book_offer(index, leaves, block)
+	_money_comet_origin = Vector2.INF
+	if receipt.is_empty():
+		_sfx(&"ui_denied")
+		if disk != null:
+			disk.queue_free()
+			_on_charms_changed()  # die Reihe baut sie wieder auf
+		_end_charm_pick(CameraRig.Mode.HUB)
+		return false
+	_sfx(&"pack_confirm")
+	# Die Heimseite zeigt, was sich ändert; modal bleibt es, bis alles angekommen ist.
+	_offer_page["booked"] = true
+	table_screen.hub.fade_page_out(offer_view)
+	if disk != null:
+		_eject_charm_disk(disk)
+	var uid := int(receipt["uid"])
+	var pack := run.pack_by_uid(uid) if uid >= 0 else null
+	if pack != null:
+		_fly_pack_to_store(table_screen.workshop_window, uid, table_screen.world_to_pixel(_hub_center()), StampStick.tint_of(pack))
+	# Ein Projektor kommt oder geht: das sieht man an der Reihe.
+	var moved := int(receipt["projector"]) != 0
+	if moved and camera_rig.mode != CameraRig.Mode.CHARMS:
+		camera_rig.zoom_to(CameraRig.Mode.CHARMS)
+	await get_tree().create_timer(CHARM_SWAP_HOLD if moved else OFFER_LINGER).timeout
+	if run == launched:
+		_charm_pick = {}
+	return true
+
+## Der harte Weg: die Seite ist zu, keine Wahl steht mehr offen.
+func _offer_hard() -> void:
+	_offer_page = {}
+	if offer_view != null:
+		offer_view.clear()
+		offer_view.visible = false
+		offer_view.modulate.a = 1.0
+
+## Modal: Zeiger und Linksklick gehen an die Seite, der Rechtsklick nur von der Block-Wahl zurück.
+func _handle_offer_input(event: InputEvent) -> void:
+	if _offer_page.has("booked"):
+		return
+	if event is InputEventMouse and _forward_screen_mouse(event):
+		return
+	var button := event as InputEventMouseButton
+	if event.is_action_pressed("ui_cancel") or (button != null and button.pressed and button.button_index == MOUSE_BUTTON_RIGHT):
+		offer_view.back()
+
+## Der Laden öffnet: vor Etappe 1 und nach jeder gewonnenen.
 func _open_shop(travel := CameraRig.ZOOM_DURATION, ease_mode := Tween.EASE_IN_OUT) -> void:
 	phase = Phase.SHOP
 	_sync_editing_lock()
@@ -11343,15 +11640,8 @@ func _open_shop(travel := CameraRig.ZOOM_DURATION, ease_mode := Tween.EASE_IN_OU
 
 ## Ein neuer Lauf beginnt an der Theke: die lange Fahrt aus dem Titel endet am Eröffnungsladen.
 func _reveal_opening_shop() -> void:
-	_open_shop(CameraRig.REVEAL_DURATION, Tween.EASE_OUT)
-
-## ENDLOS WEITER auf der Sieg-Karte: der Lauf geht vom Laden aus weiter.
-func _on_title_endless() -> void:
-	if title_view == null or run == null or not run.enter_endless():
-		return
-	title_view.clear_game_over()
-	table_screen.hub.fade_page_out(title_view)
-	_open_shop(CameraRig.TITLE_TRAVEL, Tween.EASE_OUT)
+	_open_shop(CameraRig.REVEAL_AGAIN_DURATION if _table_revealed else CameraRig.REVEAL_DURATION, Tween.EASE_OUT)
+	_table_revealed = true
 
 ## DER BEGINN der Etappe: Laden und Werkbank schließen, der Vorrat versinkt, die Kamera fährt an die Grube.
 func _start_stage() -> void:
@@ -11366,6 +11656,9 @@ func _start_stage() -> void:
 	if not begun:
 		_sfx(&"ui_denied")
 		return
+	# Die Zusage gilt für EINEN Eröffnungsladen.
+	if run.stages_won == 0 and prestige.redeem_promises():
+		_save_prestige()
 	phase = Phase.IDLE
 	_sfx(&"round_start")
 	_reset_stage_tally()
@@ -11427,7 +11720,7 @@ func _on_debug_fill_bar() -> void:
 			bar = i
 	_book_hand(float(run.stage.bars[bar]["goal"]) - float(run.stage.bars[bar]["points"]), "", bar)
 
-## Debug: beendet die Etappe; beim Boss füllt vorher eine Hand die Mitte bis zu seinem Level.
+## Debug: beendet die Etappe; in der Ziel-Etappe füllt vorher eine Hand die Mitte bis zum Ziel.
 func _on_debug_win_stage() -> void:
 	if run == null or phase != Phase.IDLE or has_rolled_current_hand or not run.stage_running():
 		_sfx(&"ui_denied")
@@ -11472,7 +11765,7 @@ func _pit_screen_rect() -> Rect2:
 
 ## Liegt eine Karte über dem ganzen Schacht? Dann weichen Lampen, Zähler und Tasten.
 func _pit_screen_covered() -> bool:
-	return _rig_choice_open()
+	return _pit_choice_open()
 ## Die Fumble-Lampen auf dem oberen Rahmen.
 var pit_rail: PitRailBody
 var _pot_shown: Dictionary = {}
@@ -11541,12 +11834,12 @@ func _sync_pot() -> void:
 	pot_floor.set_dim(POT_DIM_DICE if dice_lie and not _assign_running else 0.0)
 	pot_floor.set_dice(_dice_over_pit())
 	# Liegt eine Karte oder Wahl auf dem Boden, deckt das Glas ganz: sonst liest sie sich über der Beute nicht.
-	var covered := _rig_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit() or table_screen.pit_total.visible \
+	var covered := _pit_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit() or table_screen.pit_total.visible \
 		or _pit_info_on_glass()
 	pot_floor.set_cover(covered or _part_install_forced())
 	pit_rail.seat(_rail_state())
-	pit_rail.visible = not _pit_screen_covered()
-	table_screen.set_counters_shown(pit_rail.visible and not log_open)
+	pit_rail.visible = not _rig_choice_open()  # die Wahlen nach dem Lauf zählt er selbst
+	table_screen.set_counters_shown(not _pit_screen_covered() and not log_open)
 	# Der Hub nennt nur, was in der Grube schon enthüllt liegt.
 	table_screen.hub.set_loot((_pot_shown.get("loot", []) as Array).filter(func(item: Dictionary) -> bool: return item not in _loot_secret),
 		_fumble_price(_pot_shown.get("next_fumble", {})))
@@ -11555,7 +11848,10 @@ func _sync_pot() -> void:
 		pot_loot.visible = not covered and not _part_install_forced()  # ihre hellen Ziffern stächen sonst durch die Karten
 
 func _rail_state() -> Dictionary:
-	return {"fumbles": _pot_shown.get("fumbles", 0),
+	if _run_choice_open():
+		return {"choices": {"count": prestige.choices.size(), "done": prestige.choices.size() - prestige.choices_open(),
+			"current": prestige.current_choice()}}
+	return {"fumbles": _pot_shown.get("fumbles", 0), "free": run.free_throws_left() if run.stage_running() else -1,
 		"threat": has_rolled_current_hand and phase == Phase.IDLE and not log_open and not _reroll_slots().is_empty() \
 			and run.fumble_shield() == ""}
 
@@ -11883,19 +12179,6 @@ func _play_round_cleared_income(receipt: Dictionary) -> void:
 		_ledger_money("pot_keep", "Wartungsvertrag", int(receipt["money"]))
 		_sfx(&"energy_gain")
 
-## Die letzte Etappe ist gewonnen: das eigene Ende am Titel, wie die Niederlage.
-func _show_run_won() -> void:
-	phase = Phase.GAME_OVER
-	_set_gameplay_ui_visible(false)
-	_sfx(&"round_won")
-	if title_view == null:
-		game_over_label.text = "Lauf gewonnen."
-		game_over_panel.visible = true
-		return
-	title_view.show_run_won(run.best_hand)
-	table_screen.hub.fade_page_in(title_view)
-	camera_rig.show_title()
-
 # --- Die Wahl nach der Etappe: Expansion, seltener Patch oder Firmware (GameRun.stage_choice_kind) ---
 # Die Angebote fahren als echte Körper aus dem Grubenboden; gebucht wird mit EINSTECKEN, dann fliegt
 # der gewählte im Trage-Bogen an seinen Platz im Feld, die übrigen sinken.
@@ -12016,7 +12299,7 @@ func _open_rig_choice() -> void:
 		t.tween_interval(CHOICE_STAGGER * i)
 		t.tween_property(node, "global_position", rest, CHOICE_RISE_TIME) \
 			.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	_sfx(&"pack_open")
+	_sfx(&"shop_flip")
 
 func _expansion_choice_entry(id: String) -> Dictionary:
 	return {"title": Expansion.name_of(id), "text": Expansion.RULES.get(id, "")}
@@ -12156,6 +12439,233 @@ func _sync_rig_choice() -> void:
 		var lift := CHOICE_PICK_LIFT if i == rig_choice_view.picked else (CHOICE_HOVER_LIFT if i == rig_choice_view.hovered else 0.0)
 		var want: Vector3 = (node.get_meta("rest") as Vector3) + Vector3.UP * lift
 		node.global_position = node.global_position.lerp(want, 1.0 - exp(-dt * 10.0))
+
+#region DIE WAHLEN NACH DEM LAUF (docs/plan_aufwertungskarten_prestige.md, 1.6 und 3)
+# Prestige bucht, gespeichert wird vor jeder Fahrt; die Karten lesen nur Prestige.choices, nie den alten Lauf.
+
+const RUN_CHOICE_TRAVEL := 0.8
+const RUN_CHOICE_RISE_TIME := 0.45
+const RUN_CHOICE_STAGGER := 0.08
+const RUN_CHOICE_FADE := 0.25
+const RUN_CHOICE_SINK_TIME := 0.3
+const RUN_CHOICE_LIFT := 2.4
+const RUN_CHOICE_HOVER_LIFT := 0.15
+const RUN_CHOICE_PICK_LIFT := 0.35
+const RUN_CHOICE_LIFT_TIME := 0.35
+const RUN_CHOICE_OUT_TIME := 0.14
+var run_choice_view: RunChoiceView
+## {bodies: Array[Node3D], tweens, picked (Karte, -1 = keine), remix} oder {}.
+var _run_choice: Dictionary = {}
+## Den langen Blick über den Tisch gibt es nur beim ersten Lauf der Sitzung.
+var _table_revealed := false
+
+func _run_choice_open() -> bool:
+	return not _run_choice.is_empty()
+
+## Liegt eine modale Wahl auf dem Grubenboden?
+func _pit_choice_open() -> bool:
+	return _rig_choice_open() or _run_choice_open()
+
+func _run_choice_alive(launched: GameRun) -> bool:
+	return run == launched and _run_choice_open()
+
+## Der gebuchte Lauf räumt den Tisch, dann kommen seine Wahlen; ohne Wahl steht die Ende-Karte.
+func _finish_run() -> void:
+	var state := run.stage_state()
+	var best := run.best_hand
+	var receipt := _run_receipt
+	_reset_game()
+	_run_receipt = receipt
+	if prestige.choices_open() > 0:
+		_run_choice_hold()
+	else:
+		_show_game_over(state, best)
+
+## Alle offenen Wahlen nacheinander, danach die Prestige-Karte. Das Menü schickt jeden Weg in einen Lauf erst hierher.
+func _run_choice_hold() -> void:
+	if _run_choice_open() or prestige.choices_open() == 0:
+		return
+	var launched := run
+	phase = Phase.GAME_OVER
+	_set_gameplay_ui_visible(false)
+	_sync_editing_lock()
+	if title_view != null and title_view.visible:
+		table_screen.hub.fade_page_out(title_view)
+	if run_choice_view == null:
+		run_choice_view = RunChoiceView.new()
+		run_choice_view.name = "RunChoice"
+		table_screen.add_child(run_choice_view)
+		run_choice_view.marked.connect(func(_card: int) -> void: _sfx(&"ui_click"))
+		run_choice_view.picked.connect(func(card: int) -> void:
+			if _run_choice_open():
+				_run_choice["picked"] = card)
+		run_choice_view.remix_requested.connect(func() -> void:
+			if _run_choice_open():
+				_run_choice["remix"] = true)
+	_run_choice = {"bodies": [], "tweens": [], "picked": -1, "remix": false}
+	camera_rig.zoom_pit_close(RUN_CHOICE_TRAVEL)
+	_deal_run_choice(RUN_CHOICE_TRAVEL * 0.5)
+	while _run_choice_alive(launched) and prestige.choices_open() > 0:
+		await get_tree().process_frame
+		if not _run_choice_alive(launched):
+			return
+		var card := int(_run_choice["picked"])
+		var remix := bool(_run_choice["remix"])
+		if card < 0 and not remix:
+			continue
+		_run_choice["picked"] = -1
+		_run_choice["remix"] = false
+		if not (prestige.remix_choice() if remix else prestige.take_choice(card)):
+			_sfx(&"ui_denied")
+			continue
+		_save_prestige()
+		_sfx(&"pack_reshuffle" if remix else &"pack_confirm")
+		await _leave_run_choice(-1 if remix else card, launched)
+		if _run_choice_alive(launched) and prestige.choices_open() > 0:
+			_deal_run_choice(0.0)
+	if not _run_choice_alive(launched):
+		return
+	_run_choice_hard()
+	_open_title(false)
+	title_view.show_card(TitleView.Card.PRESTIGE)
+
+func _run_choice_tween() -> Tween:
+	var t := create_tween()
+	(_run_choice["tweens"] as Array).append(t)
+	return t
+
+func _run_choice_moving() -> bool:
+	return (_run_choice["tweens"] as Array).any(func(t: Tween) -> bool: return t.is_valid() and t.is_running())
+
+## Der Körper eines Dings in seiner EINEN Größe, mittig über seinem Fuß.
+static func _run_choice_body(key: String, step: int) -> Node3D:
+	var id := ItemPath.id_of(key)
+	var holder := Node3D.new()
+	var body: Node3D
+	match ItemPath.kind_of(key):
+		ItemPath.CHARM:
+			body = CharmDiskView.new(RunChoiceView.charm_by(id))
+			holder.add_child(body)
+			var now := PathText.paths
+			PathText.paths = now.merged({key: step}, true)  # die Diskette nennt die Zahl nach dem Ausbau
+			body._ready()  # vor dem Baum gebaut, sonst mißt item_bounds nichts
+			PathText.paths = now
+		ItemPath.PART:
+			body = ComboPartBody.new()
+			holder.add_child(body)
+			body.setup(RunChoiceView.part_of(key, step))
+		_:
+			body = StampStick.new()
+			holder.add_child(body)
+			body.setup(Pack.essence_card(id), true)
+			body.basis = StampStick.basis_across()
+	var box := PotLootBody.item_bounds(holder)
+	body.position -= Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	holder.set_meta("high", box.size.y)
+	return holder
+
+## Legt die offene Wahl aus: die Karten blenden ein, die Körper steigen gestaffelt durchs Glas.
+func _deal_run_choice(delay: float) -> void:
+	_run_choice["tweens"].clear()
+	var pit := _pit_screen_rect()
+	run_choice_view.position = pit.position
+	run_choice_view.size = pit.size
+	run_choice_view.ppw = table_screen.pixels_per_world()
+	run_choice_view.accepting = true
+	run_choice_view.cards_alpha = 0.0
+	run_choice_view.set_state(RunChoiceView.state_of(prestige, _prestige_unsaved))
+	run_choice_view.visible = true
+	var fade := _run_choice_tween()
+	fade.tween_interval(delay)
+	fade.tween_property(run_choice_view, "cards_alpha", 1.0, RUN_CHOICE_FADE)
+	var cards: Array = prestige.choices[prestige.current_choice()]["cards"]
+	for i in cards.size():
+		var node := _run_choice_body(String(cards[i]["key"]), int(cards[i]["to"]))
+		node.name = "RunChoiceBody%d" % i
+		add_child(node)
+		var rest := table_screen.pixel_to_world(run_choice_view.body_center_px(i))
+		rest.y = DicePit.FLOOR_TOP + LiftShaftView.FLOOR_CLEAR
+		# Auf dem Sehstrahl gerückt und gehoben: so bleibt der Körper über seinem Bett, statt in die Zeile darüber zu ragen.
+		var ray := camera_rig.anchor_origin - rest
+		ray /= ray.y
+		rest += Vector3(ray.x, 0.0, ray.z) * float(node.get_meta("high")) * 0.5
+		node.set_meta("rest", rest)
+		node.set_meta("ray", ray)
+		node.visible = false
+		node.global_position = rest - Vector3(0.0, CHOICE_RISE, 0.0)
+		(_run_choice["bodies"] as Array).append(node)
+		var t := _run_choice_tween()
+		t.tween_interval(delay + RUN_CHOICE_STAGGER * i)
+		t.tween_property(node, "global_position", rest, RUN_CHOICE_RISE_TIME).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_sfx(&"shop_flip")
+
+## Die genommene steigt und erlischt, die übrigen sinken (card -1 = alle).
+func _leave_run_choice(card: int, launched: GameRun) -> void:
+	run_choice_view.accepting = false
+	for t: Tween in _run_choice["tweens"]:
+		t.kill()
+	_run_choice["tweens"].clear()
+	var bodies: Array = _run_choice["bodies"]
+	for i in bodies.size():
+		var node: Node3D = bodies[i]
+		var rest: Vector3 = node.get_meta("rest")
+		var t := _run_choice_tween()
+		if i == card:
+			t.tween_property(node, "global_position", rest + (node.get_meta("ray") as Vector3) * RUN_CHOICE_LIFT, RUN_CHOICE_LIFT_TIME) \
+				.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+			t.tween_property(node, "scale", Vector3.ONE * 0.02, RUN_CHOICE_OUT_TIME).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		else:
+			t.tween_property(node, "global_position", rest - Vector3(0.0, CHOICE_RISE, 0.0), RUN_CHOICE_SINK_TIME) \
+				.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+	_run_choice_tween().tween_property(run_choice_view, "cards_alpha", 0.0, RUN_CHOICE_FADE)
+	while _run_choice_alive(launched) and _run_choice_moving():
+		await get_tree().process_frame
+	if _run_choice_alive(launched):
+		_drop_run_choice_bodies()
+
+func _drop_run_choice_bodies() -> void:
+	for node: Node3D in _run_choice["bodies"]:
+		node.queue_free()
+	(_run_choice["bodies"] as Array).clear()
+
+## Der harte Weg (auch beim Laufwechsel): Karten zu, Körper fort. Was genommen ist, steht längst in der Datei.
+func _run_choice_hard() -> void:
+	if _run_choice_open():
+		for t: Tween in _run_choice["tweens"]:
+			t.kill()
+		_drop_run_choice_bodies()
+	_run_choice = {}
+	if run_choice_view != null:
+		run_choice_view.visible = false
+
+## Modal: alles geht an die Karten; ein Klick beendet dabei jede Fahrt.
+func _handle_run_choice_input(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+		camera_rig.settle_flight()
+		for t: Tween in _run_choice["tweens"]:
+			if t.is_valid() and t.is_running():
+				t.custom_step(60.0)
+	if event is InputEventMouse:
+		_forward_screen_mouse(event)
+
+## Je Bild: der Zeiger über den Karten; die überfahrene hebt sich etwas, die angewählte mehr. Unter dem Glas ist ein Körper
+## unsichtbar: seine Leuchtschrift schiene sonst hindurch.
+func _sync_run_choice() -> void:
+	if not _run_choice_open():
+		return
+	run_choice_view.hover_at(_screen_pixel(_part_pointer()))
+	var bodies: Array = _run_choice["bodies"]
+	for node: Node3D in bodies:
+		node.visible = node.global_position.y + float(node.get_meta("high")) > 0.0
+	if _run_choice_moving():
+		return
+	var share := 1.0 - exp(-get_process_delta_time() * 10.0)
+	for i in bodies.size():
+		var lift := RUN_CHOICE_PICK_LIFT if i == run_choice_view.chosen else (RUN_CHOICE_HOVER_LIFT if i == run_choice_view.hovered else 0.0)
+		var node: Node3D = bodies[i]
+		node.global_position = node.global_position.lerp((node.get_meta("rest") as Vector3) + (node.get_meta("ray") as Vector3) * lift, share)
+#endregion
 
 # --- Expansions am Tisch: Ansage, Marken, ZURÜCK, Schulden, Tooltip, Zeremonien ---
 
@@ -12333,9 +12843,9 @@ func _sync_debt_sign() -> void:
 func _sync_expansion_sheet() -> void:
 	var data := {}
 	var key := ""
-	if expansion_field != null and table_screen.pit_window != null and _rig_choice.is_empty() \
+	if expansion_field != null and table_screen.pit_window != null and not _pit_choice_open() \
 			and not camera_rig.is_animating and camera_rig.mode != CameraRig.Mode.TITLE and not log_open \
-			and not _part_install_forced() and not _pack_choice_modal() and not _pot_holding:
+			and not _part_install_forced() and not _pack_choice_modal() and not _pot_holding and not _offer_open():
 		var hit := {}
 		var mouse := probe_pointer if probe_pointer.x >= 0.0 else get_viewport().get_mouse_position()
 		var point = _mouse_on_plane(mouse, PatchTileBody.HEIGHT)
@@ -12964,8 +13474,8 @@ func _log_apply_display(state: Dictionary) -> void:
 	var parts: Dictionary = state.get("combo_parts", {})
 	for key: String in combo_labels:
 		var row: ComboCellView = combo_labels[key]
-		var values := ComboPartEffects.display_values(parts, key)
-		row.set_score(values.x, values.y, ComboPartEffects.display_values({}, key))
+		var values := ComboPartEffects.display_score(parts, key)
+		row.set_score(values[0], values[1])
 		_sync_combo_line(key)
 	var sockets: Dictionary = state.get("sockets", {})
 	var layout: Dictionary = sockets.get("layout", {})
@@ -13116,23 +13626,23 @@ func _sync_combo_sockets(row: int) -> void:
 	if run == null or view == null or log_open:
 		return  # der Rückblick malt die aufgezeichnete Belegung
 	view.set_sockets(run.parts_of(row))
-	_sync_part_state(row, run.first_hand())
+	_sync_part_state(row, run.starter_fires())
 
 ## Was die Module am Körper zeigen und nur der Lauf weiß: erste Hand der Etappe (Anlasser),
 ## was die Kopplung verdoppelt (ihr Feld leuchtet in der Farbe des ersten anderen Moduls).
-func _sync_part_state(row: int, first_hand: bool) -> void:
+func _sync_part_state(row: int, starter_live: bool) -> void:
 	var copy: ComboPart = null
 	for part in ComboPartEffects.row_sockets(run.scoring_parts(), row):
 		if part != null and part.id != ComboPart.COUPLING:
 			copy = part
 			break
-	combo_rows[row].set_part_context({"first_hand": first_hand, "copy": copy})
+	combo_rows[row].set_part_context({"first_hand": starter_live, "copy": copy})
 
 func _sync_part_states() -> void:
 	if run == null or log_open:
 		return
 	for row in combo_rows.size():
-		_sync_part_state(row, run.first_hand())
+		_sync_part_state(row, run.starter_fires())
 
 ## Das Bearbeitungs-Fenster der Module: das der Würfel und der Einbau am Etappenende.
 func _part_editing_locked() -> bool:
@@ -13337,7 +13847,7 @@ var _pit_card_place := []
 func _pit_card_stays() -> bool:
 	return not _pit_card.is_empty() and pit_module_info != null and pit_module_info.visible and _table_operable() \
 		and _pit_card_place == [camera_rig.mode, _pit_dice_lie()] and not camera_rig.is_animating \
-		and not part_dragging and not log_open and not _pot_holding and _pot_take.is_empty() \
+		and not part_dragging and not log_open and not _pot_holding and not _offer_open() and _pot_take.is_empty() \
 		and not _pit_screen_covered() and not _pit_bet_offer_open() and not _pack_choice_modal()
 
 func _pit_card_pointed() -> bool:
@@ -13346,7 +13856,7 @@ func _pit_card_pointed() -> bool:
 ## Das Stück, der gesäumte Platz oder das wartende Modul unter dem Zeiger: {title, body, accent, board} ({} = nichts).
 func _pit_card_under_pointer() -> Dictionary:
 	var item := {}
-	if pot_loot != null and run != null and _pot_take.is_empty() and not _pot_holding and not log_open \
+	if pot_loot != null and run != null and _pot_take.is_empty() and not _pot_holding and not _offer_open() and not log_open \
 			and not _pit_dice_lie() and not _pit_screen_covered() and not _pit_bet_offer_open() \
 			and not _pack_choice_modal() and camera_rig != null and not camera_rig.is_animating \
 			and camera_rig.mode != CameraRig.Mode.TITLE:
@@ -14115,7 +14625,7 @@ func _sync_module_bag(forced: bool) -> void:
 		return
 	if not forced or not _pit_install_mode():
 		# Beute-Module warten liegend; unter einer Karte auf dem Grubenboden sind sie fort.
-		var shown := not _rig_choice_open()
+		var shown := not _pit_choice_open()
 		for part: ComboPart in _pit_part_bodies:
 			var waiting: ComboPartBody = _pit_part_bodies[part]
 			if is_instance_valid(waiting):

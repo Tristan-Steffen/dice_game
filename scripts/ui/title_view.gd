@@ -2,23 +2,26 @@ class_name TitleView
 extends Control
 ## Das Titel-HUD: Startbildschirm, Pausenmenü UND Ende-Bildschirm, gezeigt als
 ## Seite des Hubs (siehe HubView.attach_panel). Karten auf derselben Fläche -
-## Menü, Einstellungen, Credits, Spielende; sichtbar ist immer genau eine.
-## Nach einer verlorenen Partie ist die Ende-Karte die HEIMAT-Karte: der
-## Rückweg endet dort, nicht im Menü.
+## Menü, Einstellungen, Credits, Spielende, Prestige, Rückfrage; sichtbar ist
+## immer genau eine. Nach dem Ende eines Laufs ist die Ende-Karte die HEIMAT-Karte:
+## der Rückweg endet dort, nicht im Menü.
 ##
 ## Die Titelkamera zeigt das ganze Hub-Fenster; der Inhalt sitzt mittig darin
 ## und lässt oben und unten Luft - der Rahmen soll als Rahmen lesbar bleiben.
 
+## STARTEN auf der Prestige-Karte.
 signal new_game_requested
 signal resume_requested
-## Nach dem Sieg: der Lauf geht endlos weiter.
-signal endless_requested
+## AUFGEBEN ist bestätigt (auch über „Neues Spiel“ mitten im Lauf).
+signal give_up_requested
 signal quit_requested
 ## Ein Regler wurde bewegt; anwenden und sichern tut scene_root (die Ansicht
 ## selbst fasst weder Engine noch Dateisystem an).
 signal settings_changed
+## Wahlen stehen offen: jeder Weg in einen Lauf führt erst zu ihnen.
+signal choices_requested
 
-enum Card { MENU, SETTINGS, CREDITS, GAME_OVER }
+enum Card { MENU, SETTINGS, CREDITS, GAME_OVER, PRESTIGE, GIVE_UP }
 
 const TITLE_GLOW := Color(1.7, 1.8, 2.0)   # überhelles Weiß (blüht)
 const ACCENT := Color("#8be9fd")
@@ -26,9 +29,24 @@ const PINK := Color("#ff79c6")
 const TEXT_COLOR := Color(1.2, 1.2, 1.18)
 const LOSS := Color(1.7, 0.5, 0.42)  # überhelles Rot (blüht)
 
+const LOST_HEADING := "ZIEL VERFEHLT"
+const GIVEN_UP_HEADING := "AUFGEGEBEN"
+const BEST_WORD := "NEUER BESTWERT"
+const NO_GOAL_LINE := "Kein Ziel erreicht: kein Prestige"
+
+## Der Beleg der Ende-Karte in u.
+const RECEIPT_WIDE := 74.0
+const RECEIPT_ROW := 5.6
+const RECEIPT_TOTAL := 12.0
+const RECEIPT_PAD := 2.4
+const MAX_RECEIPT_LINES := 4
+
 var settings: GameSettings = GameSettings.new()
 
 var resume_button: Button
+## „2 WAHLEN OFFEN“, nur solange welche offen sind.
+var choices_button: Button
+var new_game_button: Button
 var volume_slider: HSlider
 var volume_value: Label
 var music_slider: HSlider
@@ -39,15 +57,31 @@ var fullscreen_check: BaseButton
 var speed_slider: HSlider
 var speed_value: Label
 var game_over_heading: Label
+var game_over_button: Button
 var game_over_result: Label
 var game_over_round: Label
-var endless_button: Button
+var game_over_level: Label
+var game_over_best: Label
+var receipt_total: Label
+var prestige_view: PrestigeView
+var give_up_button: Button
+var give_up_amount: Label
+var give_up_confirm: Button
 
 var _cards := {}  # Card -> Control
 var _card: Card = Card.MENU
 ## Karte, auf die der Rückweg führt - nach einer verlorenen Partie das Ende.
 var _home_card: Card = Card.MENU
 var _built := false
+var _receipt: Control
+var _receipt_lines: Array[Dictionary] = []  # {name, value}
+var _receipt_rule: ColorRect
+var _receipt_mark: PrestigeView.Mark
+## Ein Lauf lebt und ließe sich aufgeben; amount = was er jetzt zahlte.
+var _run_alive := false
+var _give_up_worth := 0.0
+## Offene Wahlen des letzten Laufs.
+var _choices_open := 0
 
 ## Baut die Karten passend zur (vom Hub gesetzten) Größe - einmalig.
 func layout() -> void:
@@ -60,6 +94,8 @@ func layout() -> void:
 	_cards[Card.SETTINGS] = _build_settings(u)
 	_cards[Card.CREDITS] = _build_credits(u)
 	_cards[Card.GAME_OVER] = _build_game_over(u)
+	_cards[Card.PRESTIGE] = _build_prestige()
+	_cards[Card.GIVE_UP] = _build_give_up(u)
 	show_card(Card.MENU)
 
 ## Übernimmt die geladenen Einstellungen (Regler/Schalter folgen den Werten).
@@ -102,37 +138,77 @@ func go_back() -> bool:
 	show_home()
 	return true
 
-const LOST_HEADING := "LAUF VERLOREN"
-const WON_HEADING := "LAUF GEWONNEN"
+## Die Karte zwischen den Läufen; ihren Stand schreibt scene_root in prestige_view.
+func show_prestige() -> void:
+	show_card(Card.PRESTIGE)
 
-## Partie verloren: die Ende-Karte wird zur Heimat, "Weiterspielen" fällt weg.
-## state = GameRun.stage_state(): was fehlte, wie weit der Lauf kam.
-func show_game_over(state: Dictionary, best_hand := 0.0) -> void:
-	game_over_heading.text = LOST_HEADING
-	game_over_heading.modulate = LOSS
-	game_over_result.text = StageText.lost_text(String(state.get("lost_reason", "")), state)
-	game_over_round.text = "%s · beste Hand %s" % [StageText.header(state), StageText.points(best_hand)]
-	endless_button.visible = false
-	_end_run()
+## AUFGEBEN steht nur, solange ein Lauf lebt. amount = GameRun.stage_state()["prestige"]["now"], 0 = zahlt nichts.
+func set_give_up(on: bool, amount: float) -> void:
+	_run_alive = on
+	_give_up_worth = amount
+	if give_up_button == null:
+		return
+	give_up_button.visible = on
+	give_up_amount.text = give_up_text(amount)
+	give_up_amount.modulate = PrestigeView.PRESTIGE_COLOR if amount > 0.0 else TEXT_COLOR
+	if not on and _card == Card.GIVE_UP:
+		show_home()
 
-## Der letzte Boss ist besiegt: das eigene Ende, wie die Niederlage die neue Heimat.
-func show_run_won(best_hand: float) -> void:
-	game_over_heading.text = WON_HEADING
-	game_over_heading.modulate = CasinoStyle.GOLD
-	game_over_result.text = "Alle %d Bosse besiegt" % Stage.act_of(GameRun.STAGE_COUNT)
-	game_over_round.text = "beste Hand %s" % StageText.points(best_hand)
-	endless_button.visible = true
+## Offene Wahlen des letzten Laufs (Prestige.choices_open).
+func set_choices_open(n: int) -> void:
+	_choices_open = maxi(0, n)
+	if choices_button != null:
+		choices_button.visible = _choices_open > 0
+		choices_button.text = choices_text(_choices_open)
+
+static func choices_text(n: int) -> String:
+	return "1 WAHL OFFEN" if n == 1 else "%d WAHLEN OFFEN" % n
+
+## Führt way in den Lauf, außer es stehen Wahlen offen: dann erst zu ihnen.
+func _into_run(way: Signal) -> void:
+	if _choices_open > 0:
+		choices_requested.emit()
+	else:
+		way.emit()
+
+static func give_up_text(amount: float) -> String:
+	if amount <= 0.0:
+		return "Noch kein Ziel erreicht:\nder Lauf zahlt kein Prestige."
+	return "Aufgeben: +%s Prestige" % BigNumber.short(amount)
+
+## „Neues Spiel“: mitten im Lauf erst die Rückfrage, sonst zur Prestige-Karte.
+func _on_new_game() -> void:
+	if _choices_open > 0:
+		choices_requested.emit()
+	elif _run_alive:
+		show_card(Card.GIVE_UP)
+	else:
+		show_prestige()
+
+## Der Lauf ist zu Ende: die Ende-Karte wird zur Heimat, "Weiterspielen" fällt weg.
+## state = GameRun.stage_state(), payout = der Beleg aus Prestige.book_run ({} = ohne Rechnung).
+func show_game_over(state: Dictionary, best_hand := 0.0, payout: Dictionary = {}) -> void:
+	var given_up := bool(payout.get("given_up", false))
+	game_over_heading.text = GIVEN_UP_HEADING if given_up else LOST_HEADING
+	game_over_heading.modulate = ACCENT if given_up else LOSS
+	game_over_level.text = "LEVEL %d" % int(payout.get("level", StageText.level_of(state)))
+	game_over_best.visible = bool(payout.get("best", false))
+	game_over_result.text = "" if given_up else StageText.lost_text(String(state.get("lost_reason", "")), state)
+	game_over_result.visible = game_over_result.text != ""
+	game_over_round.text = "Etappe %d · beste Hand %s" % [int(state.get("number", 1)), StageText.points(best_hand)]
+	_write_receipt(payout)
 	_end_run()
 
 func _end_run() -> void:
 	set_resumable(false)
+	set_give_up(false, 0.0)
 	_home_card = Card.GAME_OVER
 	show_card(Card.GAME_OVER)
 
 ## Frischer Lauf: das Ende ist keine Heimat mehr.
 func clear_game_over() -> void:
 	_home_card = Card.MENU
-	if _card == Card.GAME_OVER:
+	if _card in [Card.GAME_OVER, Card.PRESTIGE, Card.GIVE_UP]:
 		show_card(Card.MENU)
 
 # --- Karten ------------------------------------------------------------------
@@ -173,15 +249,20 @@ func _build_menu(u: float) -> Control:
 
 	column.add_child(_make_gap(u * 3.5))
 
+	choices_button = _make_button(column, "", PrestigeView.PRESTIGE_COLOR, PrestigeView.PRESTIGE_COLOR.darkened(0.6), u,
+		func() -> void: choices_requested.emit())
+	choices_button.visible = false
 	resume_button = _make_button(column, "Weiterspielen", CasinoStyle.GREEN, CasinoStyle.GREEN_DARK, u,
-		func() -> void: resume_requested.emit())
+		func() -> void: _into_run(resume_requested))
 	resume_button.visible = false
-	_make_button(column, "Neues Spiel", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u,
-		func() -> void: new_game_requested.emit())
+	new_game_button = _make_button(column, "Neues Spiel", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u, _on_new_game)
 	_make_button(column, "Einstellungen", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, u,
 		func() -> void: show_card(Card.SETTINGS))
 	_make_button(column, "Credits", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK, u,
 		func() -> void: show_card(Card.CREDITS))
+	give_up_button = _make_button(column, "Aufgeben", CasinoStyle.DISABLED_FILL.lightened(0.12), CasinoStyle.DISABLED_BORDER.lightened(0.15), u,
+		func() -> void: show_card(Card.GIVE_UP))
+	give_up_button.visible = false
 	_make_button(column, "Beenden", CasinoStyle.RED, CasinoStyle.RED_DARK, u,
 		func() -> void: quit_requested.emit())
 	return column.get_parent()
@@ -235,14 +316,26 @@ func _build_game_over(u: float) -> Control:
 	game_over_heading = Label.new()
 	game_over_heading.text = LOST_HEADING
 	game_over_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	game_over_heading.add_theme_font_size_override("font_size", int(u * 8.5))
+	game_over_heading.add_theme_font_size_override("font_size", int(u * 6.4))
 	game_over_heading.modulate = LOSS
 	game_over_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(game_over_heading)
 
+	var figures := HBoxContainer.new()
+	figures.alignment = BoxContainer.ALIGNMENT_CENTER
+	figures.add_theme_constant_override("separation", int(u * 3.0))
+	figures.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(figures)
+	game_over_level = CasinoStyle.label("", u * 9.5, TITLE_GLOW)
+	figures.add_child(game_over_level)
+	game_over_best = CasinoStyle.label(BEST_WORD, u * 3.4, CasinoStyle.GOLD)
+	game_over_best.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	game_over_best.visible = false
+	figures.add_child(game_over_best)
+
 	game_over_result = Label.new()
 	game_over_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	game_over_result.add_theme_font_size_override("font_size", int(u * 4.2))
+	game_over_result.add_theme_font_size_override("font_size", int(u * 3.6))
 	game_over_result.modulate = TEXT_COLOR
 	game_over_result.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(game_over_result)
@@ -254,13 +347,101 @@ func _build_game_over(u: float) -> Control:
 	game_over_round.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(game_over_round)
 
-	column.add_child(_make_gap(u * 3.5))
-	endless_button = _make_button(column, "Endlos weiter", CasinoStyle.GREEN, CasinoStyle.GREEN_DARK, u,
-		func() -> void: endless_requested.emit())
-	endless_button.visible = false
-	_make_button(column, "Neues Spiel", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u,
-		func() -> void: new_game_requested.emit())
+	_receipt = _build_receipt(u)
+	column.add_child(_receipt)
+
+	column.add_child(_make_gap(u * 1.5))
+	game_over_button = _make_button(column, "Prestige und neues Spiel", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u, show_prestige)
+	game_over_button.custom_minimum_size.x = u * 58.0
 	_make_button(column, "Menü", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, u,
+		func() -> void: show_card(Card.MENU))
+	return column.get_parent()
+
+func _build_receipt(u: float) -> Control:
+	var host := Control.new()
+	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var ground := PrestigeView.put_panel(host, Rect2(), u * 0.1, Color(PrestigeView.PRESTIGE_COLOR, 0.55))
+	ground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var inner := (RECEIPT_WIDE - RECEIPT_PAD * 2.0) * u
+	for i in MAX_RECEIPT_LINES:
+		var y := (RECEIPT_PAD * 0.6 + RECEIPT_ROW * i) * u
+		_receipt_lines.append({
+			"name": PrestigeView.put_label(host, Rect2(RECEIPT_PAD * u, y, inner * 0.62, RECEIPT_ROW * u), "", u * 3.6, TEXT_COLOR),
+			"value": PrestigeView.put_label(host, Rect2(RECEIPT_PAD * u + inner * 0.62, y, inner * 0.38, RECEIPT_ROW * u), "", u * 3.8,
+				TEXT_COLOR, HORIZONTAL_ALIGNMENT_RIGHT)})
+	_receipt_rule = ColorRect.new()
+	_receipt_rule.color = Color(PrestigeView.PRESTIGE_COLOR, 0.4)
+	_receipt_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_receipt_rule.size = Vector2(inner, maxf(1.0, u * 0.25))
+	host.add_child(_receipt_rule)
+	receipt_total = PrestigeView.put_label(host, Rect2(RECEIPT_PAD * u, 0.0, inner, RECEIPT_TOTAL * u), "", u * 9.0,
+		PrestigeView.PRESTIGE_COLOR, HORIZONTAL_ALIGNMENT_CENTER)
+	_receipt_mark = PrestigeView.put_mark(host, Rect2(0.0, 0.0, u * 6.4, u * 6.4), PrestigeView.Mark.PRESTIGE, PrestigeView.PRESTIGE_COLOR)
+	return host
+
+## Die Rechnung der Auszahlung, nur Zeilen, die etwas ändern: [{name, value}].
+static func receipt_lines(payout: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if payout.is_empty():
+		return out
+	if float(payout["total"]) <= 0.0:
+		return [{"name": NO_GOAL_LINE, "value": ""}]
+	var plain := float(payout["step_bonus"]) <= 1.0 and float(payout["deal_bonus"]) <= 1.0
+	var base := float(payout["base"])
+	# Ohne Faktoren ist die Basis das Ergebnis und rundet wie dieses auf; sonst zeigt eine kleine ihre Nachkommastelle.
+	var shown := BigNumber.short(ceilf(base - 1.0e-9)) if plain or base >= 100.0 else BigNumber.decimal(base, 1)
+	out.append({"name": "Level %d² / 10" % int(payout["level"]), "value": "= " + shown})
+	if float(payout["step_bonus"]) > 1.0:
+		out.append({"name": "Startkosten", "value": PrestigeView.bonus_text(float(payout["step_bonus"]))})
+	if float(payout["deal_bonus"]) > 1.0:
+		out.append({"name": "Angebote", "value": PrestigeView.bonus_text(float(payout["deal_bonus"]))})
+	if bool(payout.get("first", false)):
+		out.append({"name": "Allererster Lauf", "value": "mindestens " + BigNumber.short(float(payout["total"]))})
+	return out
+
+func _write_receipt(payout: Dictionary) -> void:
+	_receipt.visible = not payout.is_empty()
+	if payout.is_empty():
+		return
+	var u := size.x / 100.0
+	var lines := receipt_lines(payout)
+	for i in _receipt_lines.size():
+		var row := _receipt_lines[i]
+		var alone: bool = i < lines.size() and lines[i]["value"] == ""
+		row["name"].size.x = (RECEIPT_WIDE - RECEIPT_PAD * 2.0) * u * (1.0 if alone else 0.62)
+		PrestigeView.write(row["name"], String(lines[i]["name"]) if i < lines.size() else "")
+		PrestigeView.write(row["value"], String(lines[i]["value"]) if i < lines.size() else "")
+	var y := (RECEIPT_PAD * 1.2 + RECEIPT_ROW * lines.size()) * u
+	_receipt_rule.position = Vector2(RECEIPT_PAD * u, y)
+	var total := float(payout["total"])
+	PrestigeView.write(receipt_total, ("+" if total > 0.0 else "") + BigNumber.short(total))
+	var mark := _receipt_mark.size.x
+	receipt_total.position = Vector2(RECEIPT_PAD * u + mark * 0.6, y + u * 0.6)
+	_receipt_mark.position = Vector2(receipt_total.position.x + (receipt_total.size.x - PrestigeView.text_size(receipt_total).x) * 0.5 - mark * 1.2,
+		receipt_total.position.y + (receipt_total.size.y - mark) * 0.5)
+	_receipt.custom_minimum_size = Vector2(RECEIPT_WIDE * u, y + (RECEIPT_TOTAL + RECEIPT_PAD * 0.6) * u)
+
+func _build_prestige() -> Control:
+	prestige_view = PrestigeView.new()
+	add_child(prestige_view)
+	prestige_view.size = size
+	prestige_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	prestige_view.layout()
+	prestige_view.start_requested.connect(func() -> void: _into_run(new_game_requested))
+	prestige_view.back_requested.connect(func() -> void: show_card(Card.MENU))
+	return prestige_view
+
+func _build_give_up(u: float) -> Control:
+	var column := _make_card(u)
+	column.add_child(_make_heading("Lauf aufgeben?", u))
+	column.add_child(_make_gap(u * 1.0))
+	give_up_amount = CasinoStyle.label("", u * 4.6, TEXT_COLOR, HORIZONTAL_ALIGNMENT_CENTER)
+	column.add_child(give_up_amount)
+	column.add_child(_make_gap(u * 2.5))
+	give_up_confirm = _make_button(column, "Aufgeben", CasinoStyle.RED, CasinoStyle.RED_DARK, u,
+		func() -> void: give_up_requested.emit())
+	_make_button(column, "Zurück", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, u,
 		func() -> void: show_card(Card.MENU))
 	return column.get_parent()
 

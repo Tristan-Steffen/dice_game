@@ -227,9 +227,9 @@ func test_the_pressure_gauge_doubles_the_face_growth_in_sim_and_def():
 	var ids := _ids([Charm.PRESSURE_GAUGE])
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6], "", Essence.HELIUM)]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([""]), _p([0]), ids, -1, sets, _p([0]))
-	assert_eq(defs[0].faces[0], 5 + 2 * EssenceEffects.HELIUM_GROWTH)
+	assert_eq(defs[0].faces[0], 5 + 2 * 3)
 	assert_eq(MaterialEffects.mutate_value_once(5, "", ids, 1, _ids([Essence.HELIUM]), 2),
-		5 + 2 * EssenceEffects.HELIUM_GROWTH, "dieselbe Rechnung wie die Simulation")
+		5 + 2 * 3, "dieselbe Rechnung wie die Simulation")
 
 # --- Lichtsäule & Eisspiegel: die Gleichzahlen ------------------------------------
 

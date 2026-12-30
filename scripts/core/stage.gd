@@ -1,8 +1,8 @@
 class_name Stage
 extends RefCounted
-## EINE Etappe (docs/plan_drei_akte.md): drei Balken, die Kosten, Punkte und Stand den ganzen Lauf behalten; eine Etappe
-## reicht sie an die nächste weiter. Jede dritte ist ein BOSS: er verlangt ein LEVEL der Mitte und legt ihr eine Regel auf.
-## Rein: kennt GameRun nicht; Regel und Arten der Stücke bekommt sie fertig gereicht (StageRewards).
+## EINE Etappe: drei Balken, die Kosten, Punkte und Stand den ganzen Lauf behalten; eine Etappe reicht sie an die nächste
+## weiter. Jede dritte ist eine ZIEL-ETAPPE: bis zu ihrer letzten Hand muß die Mitte ein LEVEL erreicht haben.
+## Rein: kennt GameRun nicht; Ziel, Maßstab der Kosten und Arten der Stücke bekommt sie fertig gereicht.
 
 enum Phase { RUNNING, WON, LOST }
 
@@ -11,9 +11,9 @@ const CENTER := 1
 const RARITY := 2
 const BAR_COUNT := 3
 
-const STAGES_PER_ACT := 3
-## So viele Level der Mitte verlangt jeder Boss mehr als der vorige.
-const LEVELS_PER_BOSS := 10
+const STAGES_PER_GOAL := 3
+## So viele Level der Mitte verlangt jedes Ziel mehr als das vorige.
+const LEVELS_PER_GOAL := 10
 
 ## Kosten je Balken: das Vorige mal Faktor, und der Faktor wächst mit jedem Mal um den Schritt. Gerundet wird nur das
 ## Ergebnis. [U]
@@ -34,13 +34,15 @@ const LEVELS_PER_SECTION := 3
 const ODDS_GAP := 0.8
 const ODDS_DECAY := 0.93
 
-## Grund einer Niederlage (lost_reason): keine Hand mehr und das Level des Bosses nicht erreicht.
+## Grund einer Niederlage (lost_reason): keine Hand mehr und das Ziel nicht erreicht.
 const LOST_NO_GOAL := "no_goal"
 
 var number: int
-var boss: bool
-## Level des laufenden bzw. nächsten Bosses.
+var goal_stage: bool
+## Level der Mitte, das die laufende bzw. nächste Ziel-Etappe verlangt.
 var target: int
+## So viel mal teurer sind alle drei Balken (Startkosten).
+var cost_scale := 1.0
 ## Level der Mitte beim Etappenbeginn.
 var start_level := 0
 var phase: int = Phase.RUNNING
@@ -56,20 +58,20 @@ var side_passes := 1
 var _lost := ""
 var _start_total := 0
 
-func _init(stage_number: int = 1, from: Stage = null, rule: BarRule = null) -> void:
+## goal: verlangtes Level (-1 = ohne Hebung und Nachlaß). scale gilt immer, auch für Balken aus from.
+func _init(stage_number := 1, from: Stage = null, goal := -1, scale := 1.0) -> void:
 	number = maxi(1, stage_number)
-	boss = rule != null or is_boss(number)
-	target = target_of(number)
+	goal_stage = is_goal_stage(number)
+	target = goal if goal >= 0 else LEVELS_PER_GOAL * goal_index(number)
+	cost_scale = scale
 	for i in BAR_COUNT:
-		var bar := _snapshot(from.bars[i]) if from != null else {"goal": cost_of(i, 0), "points": 0.0,
+		var bar := _snapshot(from.bars[i]) if from != null else {"goal": cost_of(i, 0, cost_scale), "points": 0.0,
 			"sections": sections_of(i, 0), "filled": 0, "total": 0, "runs": 0, "kinds": [] as Array[Dictionary], "earned": []}
 		bar["rules"] = [] as Array[BarRule]
 		bar["hands"] = 0
 		bar["combos"] = [] as Array[String]
 		bar["blocks"] = [] as Array[int]
 		bars.append(bar)
-	if rule != null:
-		bars[CENTER]["rules"].append(rule)
 	start_level = level()
 	_start_total = _total()
 
@@ -82,9 +84,7 @@ static func _snapshot(bar: Dictionary) -> Dictionary:
 
 ## Unabhängige Kopie für Vorschauen; Stücke und Regeln bleiben dieselben Exemplare.
 func copy() -> Stage:
-	var out := Stage.new(number)
-	out.boss = boss
-	out.target = target
+	var out := Stage.new(number, null, target, cost_scale)
 	out.start_level = start_level
 	out.phase = phase
 	out.side_passes = side_passes
@@ -97,34 +97,31 @@ func copy() -> Stage:
 func is_running() -> bool:
 	return phase == Phase.RUNNING
 
-# --- Kosten, Abschnitte, Akte ---------------------------------------------------------
+# --- Kosten, Abschnitte, Ziele ---------------------------------------------------------
 
-## Ungerundete Kosten je Balken und Durchgang, so weit sie schon gebraucht wurden.
+## Ungerundete Kosten je Balken und Durchgang beim Maßstab 1, so weit sie schon gebraucht wurden.
 static var _costs: Array = [[COST_START], [COST_START], [COST_START]]
 
 ## So viel mal teurer wird Balken i, wenn er nach so vielen vollen das nächste Mal voll ist.
 static func growth_of(i: int, runs: int) -> float:
 	return COST_FACTOR[i] + COST_STEP[i] * runs
 
-## Kosten des Durchgangs, der auf so viele volle folgt.
-static func cost_of(i: int, runs: int) -> float:
+## Kosten des Durchgangs, der auf so viele volle folgt; gerundet wird erst das Ergebnis mal scale.
+static func cost_of(i: int, runs: int, scale := 1.0) -> float:
 	var known: Array = _costs[i]
 	while known.size() <= runs:
 		known.append(float(known.back()) * growth_of(i, known.size() - 1))
-	return roundf(float(known[maxi(0, runs)]) / COST_ROUNDING) * COST_ROUNDING
+	return roundf(float(known[maxi(0, runs)]) * scale / COST_ROUNDING) * COST_ROUNDING
 
 static func sections_of(i: int, runs: int) -> int:
 	return mini(START_SECTIONS + runs / LEVELS_PER_SECTION, MAX_SECTIONS) if i == CENTER else 1
 
-## Akt der Etappe, zugleich die Nummer seines Bosses (1..).
-static func act_of(stage_number: int) -> int:
-	return (maxi(1, stage_number) - 1) / STAGES_PER_ACT + 1
+## Nummer des laufenden bzw. nächsten Ziels (1..).
+static func goal_index(stage_number: int) -> int:
+	return (maxi(1, stage_number) - 1) / STAGES_PER_GOAL + 1
 
-static func is_boss(stage_number: int) -> bool:
-	return stage_number > 0 and stage_number % STAGES_PER_ACT == 0
-
-static func target_of(stage_number: int) -> int:
-	return LEVELS_PER_BOSS * act_of(stage_number)
+static func is_goal_stage(stage_number: int) -> bool:
+	return stage_number > 0 and stage_number % STAGES_PER_GOAL == 0
 
 ## Volle Abschnitte bei points; der letzte steht genau am Ende des Balkens.
 static func sections_at(bar_goal: float, sections: int, points: float) -> int:
@@ -187,9 +184,9 @@ static func shares(q: float, from: int) -> Dictionary:
 func odds() -> Dictionary:
 	return odds_at(int(bars[RARITY]["runs"]))
 
-## Trägt dieser Balken eine Regel?
-func under_rule(i: int) -> bool:
-	return i >= 0 and i < bars.size() and not (bars[i]["rules"] as Array).is_empty()
+## Ist das die Mitte einer laufenden Ziel-Etappe?
+func at_goal(i: int) -> bool:
+	return i == CENTER and goal_stage and is_running()
 
 ## Legt die Arten des sichtbaren Durchgangs der Mitte aus.
 func set_kinds(kinds: Array[Dictionary]) -> void:
@@ -220,7 +217,7 @@ func preview(i: int, points: float) -> Dictionary:
 	return copy().assign(i, points)
 
 ## Bucht points auf Balken i. facts {combo, block}: was die Hand spielte. lay() -> Array[Dictionary] legt nach jedem
-## vollen Durchgang der Mitte die nächsten Arten aus. Beleg: docs/plan_drei_akte.md, Abschnitt 2.
+## vollen Durchgang der Mitte die nächsten Arten aus. Der Beleg nennt in target das Ziel, in secures, ob er es erreicht.
 func assign(i: int, points: float, facts := {}, lay := Callable()) -> Dictionary:
 	if not can_take(i) or is_nan(points) or points < 0.0:
 		return {}
@@ -297,7 +294,7 @@ func _pour(i: int, points: float, lay: Callable) -> Dictionary:
 	return {"bar": i, "points": points, "added": maxf(0.0, points - wasted), "wasted": wasted,
 		"before": before, "after": float(steps.back()["to"]), "level_before": level_before, "level_after": int(bar["runs"]),
 		"completed": int(bar["runs"]) > level_before,
-		"secures": boss and i == CENTER and level_before < target and int(bar["runs"]) >= target,
+		"secures": goal_stage and i == CENTER and level_before < target and int(bar["runs"]) >= target, "target": target,
 		"raised": raised, "rise_chance": rise_chance(), "odds": odds(), "sections": fresh, "loot_count": pieces,
 		"steps": steps}
 
@@ -310,12 +307,12 @@ func _restart(i: int) -> void:
 	bar["runs"] += 1
 	bar["points"] = 0.0
 	bar["filled"] = 0
-	bar["goal"] = cost_of(i, int(bar["runs"]))
+	bar["goal"] = cost_of(i, int(bar["runs"]), cost_scale)
 	bar["sections"] = sections_of(i, int(bar["runs"]))
 	if i == CENTER:
 		set_kinds([] as Array[Dictionary])
 
-# --- Regeln ------------------------------------------------------------------------
+# --- Regeln (geparkt, BarRule.ENABLED) ------------------------------------------------------------------------
 
 func rule_of(i: int, rule_id: String) -> BarRule:
 	for rule: BarRule in bars[i]["rules"]:
@@ -380,9 +377,9 @@ static func ctx_of(rules: Array, usual_combos: Array[String] = [], played: Array
 
 # --- Aussicht und Ende ---------------------------------------------------------------
 
-## Kann diese Etappe nicht mehr verloren gehen? Freie nie, der Boss ab seinem Level.
+## Kann diese Etappe nicht mehr verloren gehen? Freie nie, die Ziel-Etappe ab dem Ziel.
 func secured() -> bool:
-	return not boss or level() >= target
+	return not goal_stage or level() >= target
 
 func can_finish() -> bool:
 	return is_running() and secured()
@@ -394,13 +391,13 @@ func finish() -> bool:
 	_win()
 	return true
 
-## Die Regel des Bosses fällt mit ihm.
+## Regeln gelten nur für ihre Etappe.
 func _win() -> void:
 	phase = Phase.WON
 	for bar in bars:
 		bar["rules"] = [] as Array[BarRule]
 
-## Punkte bis zum Level des Bosses (0 = erreicht).
+## Punkte bis zum Ziel (0 = erreicht).
 func points_needed() -> float:
 	return points_to(target)
 
@@ -409,7 +406,7 @@ func points_to(goal_level: int) -> float:
 		return 0.0
 	var need := float(bars[CENTER]["goal"]) - float(bars[CENTER]["points"])
 	for n in range(level() + 1, goal_level):
-		need += cost_of(CENTER, n)
+		need += cost_of(CENTER, n, cost_scale)
 	return need
 
 ## Warum die Etappe mit so vielen übrigen Händen verloren ist ("" = sie ist es nicht).

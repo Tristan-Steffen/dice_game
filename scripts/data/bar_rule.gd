@@ -1,6 +1,9 @@
 class_name BarRule
 extends Resource
-## Die Regel eines Bosses, sie liegt auf der Mitte: Daten und Texte. Was sie bewirkt, rechnet Stage über die id.
+## Eine Regel auf der Mitte einer Ziel-Etappe: Daten und Texte. Was sie bewirkt, rechnet Stage über die id.
+
+## GEPARKT: kein Lauf legt eine Regel aus. static, damit Tests den Weg weiter gehen können.
+static var ENABLED := false
 
 const GROUP_PIPS := "pips"
 const GROUP_DICE := "dice"

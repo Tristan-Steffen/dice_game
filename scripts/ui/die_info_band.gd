@@ -66,13 +66,14 @@ func _init() -> void:
 static func die_data(def: DieDefinition) -> Dictionary:
 	if def == null or def.essence_id == "":
 		return NO_DATA
-	if not _soul_cache.has(def.essence_id):
+	var key := "%s|%d" % [def.essence_id, PathText.step_of(ItemPath.essence(def.essence_id))]
+	if not _soul_cache.has(key):
 		var essence := Essence.by_id(def.essence_id)
-		_soul_cache[def.essence_id] = NO_DATA if essence == null else {
-			"mode": "die", "name": essence.display_name,
+		_soul_cache[key] = NO_DATA if essence == null else {
+			"mode": "die", "name": ("%s %s" % [essence.display_name, PathText.own_marks(ItemPath.essence(essence.id))]).strip_edges(),
 			"tint": ShopController.soul_tint(def.essence_id),
-			"text": essence.description, "short": essence.short}
-	return _soul_cache[def.essence_id]
+			"text": PathText.plain_essence(essence.id), "short": PathText.essence_short(essence.id)}
+	return _soul_cache[key]
 
 ## Eine Seite: Augen, Material samt Stufe. Der Essenz-Chip und alles
 ## außerhalb des Kreuzes fallen auf den Würfel zurück.

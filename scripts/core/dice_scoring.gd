@@ -169,7 +169,7 @@ const CTX_BLOCK_CRITS := "block_crits"
 const CTX_BLOCK_HANDS := "block_hands"
 const CTX_BLOCK_FUMBLES := "block_fumbles"
 
-## Die erste genommene Hand der Etappe oder beim Boss die erste an der Mitte (GameRun.first_hand; fehlt = ja).
+## Die erste genommene Hand der Etappe oder in der Ziel-Etappe die erste an der Mitte (GameRun.first_hand; fehlt = ja).
 const CTX_FIRST_HAND := "first_hand"
 
 static func first_hand_in(ctx: Dictionary) -> bool:
@@ -213,8 +213,24 @@ static func equal_faces_for(ctx: Dictionary, slot: int) -> int:
 	var faces: Dictionary = ctx.get(CTX_EQUAL_FACES, {})
 	return int(faces.get(slot, 0))
 
-## Der gewählte Balken trägt die Regel des Bosses (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
-const CTX_UNDER_RULE := "under_rule"
+## Gewertet wird an der Mitte in der Ziel-Etappe (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
+const CTX_AT_GOAL := "at_goal"
+
+## Wege des Laufs (ctx-Schlüssel, ItemPath-Schlüssel -> Schritt), aus GameRun.charm_score_ctx.
+const CTX_PATHS := "paths"
+## Krit je Reihe (Index wie ComboRows -> Faktor), nur gekaufte.
+const CTX_ROW_CRITS := "row_crits"
+
+static func paths_in(ctx: Dictionary) -> Dictionary:
+	return ctx.get(CTX_PATHS, {})
+
+static func row_crit_in(ctx: Dictionary, key: String) -> float:
+	return float((ctx.get(CTX_ROW_CRITS, {}) as Dictionary).get(ComboRows.row_of(key), 1.0))
+
+## Wirkt der Anlasser? In der ersten Hand, am Meisterschritt in der ersten jedes Blocks.
+static func starter_fires(ctx: Dictionary) -> bool:
+	return first_hand_in(ctx) or int(ctx.get(CTX_BLOCK_HANDS, 0)) == 0 \
+		and ItemPath.mastered(paths_in(ctx), ItemPath.part(ComboPart.STARTER))
 
 ## Material-Seiten je Würfel (ctx-Schlüssel, Slot -> Zahl; Inventur), slot-gebunden wie CTX_EQUAL_FACES.
 const CTX_DIE_MATERIALS := "die_materials"
@@ -357,9 +373,9 @@ static func counted_ctx(ctx: Dictionary, order: Array[int], charm_ids: Array[Str
 	return out
 
 ## Gespeicherte Basispunkte des Slots (Phosphoreszenz; 0 = leer).
-static func phosphor_store_for(ctx: Dictionary, slot: int) -> int:
+static func phosphor_store_for(ctx: Dictionary, slot: int) -> float:
 	var store: Dictionary = ctx.get(CTX_PHOSPHOR_STORE, {})
-	return int(store.get(slot, 0))
+	return float(store.get(slot, 0.0))
 
 ## Gespeicherter Mult des Slots (Phosphoreszenz + Leuchtstoffröhre; 0 = leer).
 static func phosphor_mult_for(ctx: Dictionary, slot: int) -> float:
@@ -696,29 +712,31 @@ static func hand_shape(key: String, raw: Array[int], charm_ids: Array[String], c
 ## und auch nur dann.
 static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids: Array[String], ctx: Dictionary, echo_slot: int, tail_slot: int, participating: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}, materials: Array[String] = []) -> Array[int]:
 	var singles: Array[int] = []
+	var paths := paths_in(ctx)
 	var ends := ComboPartEffects.combo_ends(order, participating)
 	var essences := essences_in(ctx)
 	var passed: Dictionary = rig.get("passed", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
-	var under_rule := bool(ctx.get(CTX_UNDER_RULE, false))
+	var at_goal := bool(ctx.get(CTX_AT_GOAL, false))
 	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
 	for i in order:
 		var essence_ids := EssenceEffects.set_at(essences, i)
-		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
-			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(), tail_slot,
-			participating.has(i), chip_parts, ends.x, ends.y)
+		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
+			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands, paths), order.size(), tail_slot,
+			participating.has(i), chip_parts, ends.x, ends.y, paths)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
-			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx, charm_ids), essence_ids)
+			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx, charm_ids), essence_ids, paths, CharmEffects.sixes_before(i, order, dice))
 		if die_triggers * face_triggers + int(rig_extra.get(i, 0)) == 1:
 			singles.append(i)
 	return singles
 
 ## Basis und Mult einer Hand in der festen Trigger-Reihenfolge (dice = die
-## GEZEIGTEN Werte, raw = die physischen Seitenwerte). [int base, float mult] -
+## GEZEIGTEN Werte, raw = die physischen Seitenwerte). [Basis, Mult, Schluß-Faktor] -
 ## mult ungeklemmt und ungerundet; gerundet wird erst beim Verschmelzen.
 static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm_ids: Array[String], materials: Array[String], combo_parts: Dictionary, ctx: Dictionary) -> Array:
 	var shape := hand_shape(key, raw, charm_ids, ctx)
 	ctx = counted_ctx(ctx, shape["order"], charm_ids)
+	var paths := paths_in(ctx)
 	var participating: Array[int] = shape["participating"]
 	var scored: Array[int] = shape["scored"]
 	var echo_slot: int = shape["echo_slot"]
@@ -739,15 +757,15 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var tier := ComboRows.tier_of(ComboRows.row_of(key))
 	var chip := ComboPartEffects.merged_chip(sockets, tier, energy)
 	energy -= ComboPartEffects.circuit_cost(chip)
-	for step in ComboPartEffects.combo_steps(combo_parts, ComboRows.row_of(key), first_hand_in(ctx), participating.size()):
-		base += int(step["points"])
+	for step in ComboPartEffects.combo_steps(combo_parts, ComboRows.row_of(key), starter_fires(ctx), participating.size()):
+		base += float(step["points"])
 		mult += float(step["mult"])
 	# Acetylen und Schneidbrenner zählen die Module der Reihe.
 	var part_count := ComboPartEffects.part_count(sockets)
 	var ends := ComboPartEffects.combo_ends(shape["order"], participating)
 	var essences := essences_in(ctx)
 	var passed: Dictionary = rig.get("passed", {})
-	var under_rule := bool(ctx.get(CTX_UNDER_RULE, false))
+	var at_goal := bool(ctx.get(CTX_AT_GOAL, false))
 	# Krits dieser Hand, laufend gezählt: Ozon wächst mit ihnen, das Grubengas legt
 	# je Krit davor +20 Basis auf SEINE Zündung. Die Gewitterfront startet den
 	# Zähler beim Stand der Etappe statt bei null.
@@ -801,13 +819,14 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		var die_triggers := 1
 		var face_triggers := 1
 		if has_die_bonus:
-			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
-				EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(), tail_slot,
-				in_combination, chip, ends.x, ends.y)
+			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
+				EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands, paths), order.size(), tail_slot,
+				in_combination, chip, ends.x, ends.y, paths)
 			# Quarz (eigenes und weitergegebenes) addiert auf der SEITEN-Achse; die Essenz bleibt
 			# der einzige Faktor der Würfel-Achse.
 			face_triggers = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
-				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info), charm_ids), essence_ids)
+				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info), charm_ids), essence_ids,
+				paths, CharmEffects.sixes_before(i, order, dice))
 		# Manometer: wie oft die ESSENZ wirkt - Krit, Wachstum und Glieder, nie der
 		# Würfel selbst (das bliebe ein zweiter Faktor auf der Würfel-Achse).
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, order, essences, charm_ids)
@@ -838,24 +857,24 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 					+ EssenceEffects.firedamp_base_of(essence_ids, crits)
 				triggers += 1
 				if has_die_bonus:
-					base += MaterialEffects.base_bonus_once(i, materials, charm_ids, level, shown)
+					base += float(MaterialEffects.base_bonus_once(i, materials, charm_ids, level, shown))
 					mult += float(MaterialEffects.mult_once_for(face_material, shown, charm_ids, level)) \
-						+ float(EssenceEffects.mult_bonus_of(essence_ids)) \
+						+ float(EssenceEffects.mult_bonus_of(essence_ids, paths)) \
 						+ float(EssenceEffects.combo_part_mult_of(essence_ids, part_count, charm_ids))
 					# Der BETRAG folgt dem laufenden Wert (shown), das ZIEL bleibt an den
 					# liegenden Werten - eine Zählung darf sich nie selbst umzielen.
 					for j in charm_ids.size():
-						base += CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, order, shown, materials)
+						base += float(CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, order, shown, materials))
 						mult += float(CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, shown))
 						mult += float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, shown))
 					# Würfel-Teile der Reihe neben den würfelgebundenen Charms.
-					base += ComboPartEffects.firing_base(chip, in_combination)
-					mult += ComboPartEffects.firing_mult(chip, in_combination)
-					base += CharmEffects.metronome_base(i, singles, charm_ids)
+					base += float(ComboPartEffects.firing_base(chip, in_combination))
+					mult += float(ComboPartEffects.firing_mult(chip, in_combination))
+					base += float(CharmEffects.metronome_base(i, singles, charm_ids))
 					mult += float(CharmEffects.strobe_mult(t * face_triggers + f, charm_ids))
 					var cascade_add := CharmEffects.cascade_base(shown, cascade_last, charm_ids)
 					if cascade_add > 0:
-						base += cascade_add
+						base += float(cascade_add)
 						cascade_last = shown
 					# Material-Krit (Glas), dann der Essenz-Krit - beide in der Würfel-Substufe,
 					# VOR den würfelgebundenen Charm-Krits. Ozon liest crits VOR seinem eigenen
@@ -885,7 +904,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 						if not is_equal_approx(die_crit, 1.0):
 							crits += 1
 						mult *= die_crit
-					running_values[i] = MaterialEffects.mutate_value_once(running_values[i], face_material, charm_ids, level, essence_ids, essence_repeat)
+					running_values[i] = MaterialEffects.mutate_value_once(running_values[i], face_material, charm_ids, level, essence_ids, essence_repeat, 0, paths)
 					# Ansteckung: der Miasma-Würfel gibt jetzt die Hälfte seiner Augen an
 					# jeden anderen gewerteten Würfel ab - vor deren Zündung, also zählen
 					# sie den Zuwachs schon mit. Nur die obere Seite steckt an, nie ein Glied.
@@ -905,15 +924,15 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 				triggers += 1
 				if not has_die_bonus:
 					continue
-				base += MaterialEffects.base_once_for(link_material, charm_ids, link_level, link_value)
+				base += float(MaterialEffects.base_once_for(link_material, charm_ids, link_level, link_value))
 				mult += float(MaterialEffects.mult_once_for(link_material, link_value, charm_ids, link_level))
 				for j in charm_ids.size():
-					base += CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, order, link_value, materials)
+					base += float(CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, order, link_value, materials))
 					mult += float(CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, link_value))
 					mult += float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, link_value))
 				var link_cascade := CharmEffects.cascade_base(link_value, cascade_last, charm_ids)
 				if link_cascade > 0:
-					base += link_cascade
+					base += float(link_cascade)
 					cascade_last = link_value
 				var link_crit := MaterialEffects.mult_crit_once_for(link_material, link_value, charm_ids, link_level)
 				for _r in MaterialEffects.payoff_repeats(link_level, charm_ids):
@@ -930,14 +949,19 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		crits += 1
 		mult *= float(step["crit_x"])
 	for j in charm_ids.size():
-		base += CharmEffects.charm_base_bonus_at(j, key, dice, participating, charm_ids, ctx)
-		mult += float(CharmEffects.mult_bonus_at(j, key, charm_ids) \
+		base += float(CharmEffects.charm_base_bonus_at(j, key, dice, participating, charm_ids, ctx, raw, scored))
+		mult += float(CharmEffects.mult_bonus_at(j, key, charm_ids, paths) \
 			+ CharmEffects.charm_mult_bonus_at(j, key, dice, materials, charm_ids, ctx, participating, scored)) \
 			+ CharmEffects.boot_mult_at(j, charm_ids, ctx)
 		var static_crit := CharmEffects.charm_crit_at(j, dice, charm_ids, ctx, participating, key, scored)
 		if not is_equal_approx(static_crit, 1.0):
 			crits += 1
 		mult *= static_crit
+	# Krit der Reihe hinter den Charms, vor den Expansions.
+	var row_crit := row_crit_in(ctx, key)
+	if not is_equal_approx(row_crit, 1.0):
+		crits += 1
+	mult *= row_crit
 	# Expansions ganz hinten: additive Schritte, dann die Schluß-Faktoren auf die ganze Hand.
 	var final_x := 1.0
 	if not rig.is_empty():
@@ -1078,6 +1102,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 	var dice: Array[int] = shape["dice"]
 	var order: Array[int] = shape["order"]
 	var participating: Array[int] = shape["participating"]
+	var paths := paths_in(ctx)
 	var hits: Array = []
 	var passed := {}
 	var rig := rig_of(ctx)
@@ -1089,7 +1114,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 	var chip := ComboPartEffects.merged_chip(ComboPartEffects.chip(combo_parts, key), ComboRows.tier_of(ComboRows.row_of(key)), energy)
 	var ends := ComboPartEffects.combo_ends(order, participating)
 	var essences := essences_in(ctx)
-	var under_rule := bool(ctx.get(CTX_UNDER_RULE, false))
+	var at_goal := bool(ctx.get(CTX_AT_GOAL, false))
 	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
 		or not essences.is_empty() or not passed.is_empty() or ComboPartEffects.has_die_parts(chip)
@@ -1099,11 +1124,11 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 			counts[i] = 1
 			continue
 		var essence_ids := EssenceEffects.set_at(essences, i)
-		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, int(shape["echo_slot"]), essence_ids, under_rule,
-			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(),
-			int(shape["tail_slot"]), participating.has(i), chip, ends.x, ends.y)
+		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, int(shape["echo_slot"]), essence_ids, at_goal,
+			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands, paths), order.size(),
+			int(shape["tail_slot"]), participating.has(i), chip, ends.x, ends.y, paths)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
-			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx, charm_ids), essence_ids)
+			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx, charm_ids), essence_ids, paths, CharmEffects.sixes_before(i, order, dice))
 		counts[i] = die_triggers * face_triggers
 	return {"order": order, "counts": counts, "hits": hits}
 

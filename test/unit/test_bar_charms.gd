@@ -199,14 +199,19 @@ func test_the_valve_sends_half_of_the_overflow() -> void:
 	assert_eq(_points(Stage.CENTER), 300.0)
 	assert_eq(float(out["assignment"]["wasted"]), 300.0, "die andere Hälfte verfällt")
 
-func test_nothing_extra_reaches_the_centre_of_a_boss() -> void:
+func test_valve_and_paper_pour_into_the_centre_of_a_goal_stage() -> void:
 	_own([Charm.relief_valve(), Charm.carbon_paper()])
+	Drive.skip_to(run, 3)
 	_begin(1000)
-	Drive.rule(run, Stage.CENTER, [BarRule.SWIFT])
+	run.stage.bars[Stage.CENTER]["runs"] = 9
+	assert_false(run.can_finish_stage())
 	var out := _book(1600.0, Stage.AMOUNT)
-	assert_eq(_points(Stage.CENTER), 0.0)
-	assert_eq(float(out["assignment"]["wasted"]), 600.0)
+	assert_eq(float(out["assignment"]["wasted"]), 300.0)
 	assert_eq(int(run.stage.bars[Stage.RARITY]["runs"]), 1, "die andere Seite bekommt ihren Durchschlag")
+	var center: Dictionary = (out["flows"] as Array).back()
+	assert_eq([center["bar"], center["points"], center["secures"], center["target"]], [Stage.CENTER, 1600.0 + 600.0, true, 10])
+	assert_eq(center["by"], [Charm.CARBON_PAPER, Charm.RELIEF_VALVE])
+	assert_true(run.can_finish_stage(), "auch weitergeleitete Punkte erreichen das Ziel")
 
 func test_the_perpetual_motion_keeps_the_use_of_a_filling_hand() -> void:
 	_own([Charm.perpetual_motion()])

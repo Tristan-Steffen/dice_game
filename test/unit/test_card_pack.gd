@@ -41,6 +41,24 @@ func test_regular_packs_keep_their_rarity_with_at_most_one_step_up() -> void:
 			else:
 				assert_between(stepped, 5, 45, "rund jedes zehnte Paket")
 
+## Die Aufwertung Stempel hebt nur die CHANCE auf die eine seltenere Option.
+func test_the_step_up_chance_is_a_parameter() -> void:
+	for pack_sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL]:
+		var hits := {0.0: 0, CardPack.STEP_UP_CHANCE: 0, 0.6: 0, 1.0: 0}
+		for chance: float in hits:
+			for seed_value in 200:
+				var higher := 0
+				for card in CardPack.roll_contents(CardPack.make(pack_sort, Pack.RARITY_RARE), _rng(seed_value), chance):
+					higher += int(card.rarity > Pack.RARITY_RARE)
+				assert_lte(higher, 1)
+				hits[chance] += higher
+		assert_eq(hits[0.0], 0)
+		assert_eq(hits[1.0], 200)
+		assert_between(hits[0.6], 95, 145)
+		assert_lt(hits[CardPack.STEP_UP_CHANCE], hits[0.6])
+	for card in CardPack.roll_contents(CardPack.make(CardPack.SORT_NUMBER, Pack.RARITY_LEGENDARY), _rng(1), 1.0):
+		assert_eq(card.rarity, Pack.RARITY_LEGENDARY)
+
 func test_a_number_pack_shows_each_phenotype_once() -> void:
 	for rarity in Pack.RARITIES:
 		for seed_value in 40:

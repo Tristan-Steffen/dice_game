@@ -254,7 +254,7 @@ func test_the_whole_way_from_the_first_hand_to_the_shop() -> void:
 	assert_same(run.pot.loot[0], receipt["pieces"][0]["item"])
 	assert_true(engine.finish().is_empty(), "die Etappe läuft noch")
 	assert_true(run.take_pot().is_empty(), "nie während der Etappe")
-	assert_false(engine.finish_stage(), "erst das Level des Bosses")
+	assert_false(engine.finish_stage(), "erst ab dem Ziel")
 	Drive.strip(run)
 	assert_true(_take(Stage.CENTER)["booking"]["assignment"]["secures"])
 	assert_false(engine.stage_over())

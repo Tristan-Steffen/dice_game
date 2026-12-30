@@ -44,6 +44,6 @@ func test_the_special_chance_climbs_with_the_tier() -> void:
 		assert_lte(chance, 1.0, "eine Chance bleibt eine Chance")
 		previous = chance
 
-## Der Endlos-Modus behält die Spitzen-Chance.
-func test_endless_keeps_the_top_chance() -> void:
+## Ein langer Lauf behält die Spitzen-Chance.
+func test_a_long_run_keeps_the_top_chance() -> void:
 	assert_eq(_after(20).shop_special_chance(), _after(4).shop_special_chance())

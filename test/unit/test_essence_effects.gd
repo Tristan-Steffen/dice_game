@@ -258,7 +258,7 @@ func test_firedamp_scales_with_the_number_of_crits():
 # --- Halogen: Flutlicht, additiv je Auslösung ------------------------------------
 
 func test_halogen_adds_its_mult_per_activation():
-	assert_eq(EssenceEffects.mult_bonus_once(Essence.HALOGEN), EssenceEffects.HALOGEN_MULT)
+	assert_eq(EssenceEffects.mult_bonus_once(Essence.HALOGEN), 5)
 	assert_eq(EssenceEffects.mult_bonus_once(Essence.NEON), 0)
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]),
 		NO_CHARMS, false, NO_MATS, {}, _ctx({0: Essence.HALOGEN}))
@@ -343,9 +343,9 @@ func test_nitrogen_halves_the_glass_shrink():
 	assert_eq(plain, 4, "ohne Stickstoff schrumpft Glas normal")
 
 func test_helium_grows_the_up_face():
-	assert_eq(EssenceEffects.face_growth(Essence.HELIUM), EssenceEffects.HELIUM_GROWTH)
+	assert_eq(EssenceEffects.face_growth(Essence.HELIUM), 3)
 	assert_eq(MaterialEffects.mutate_value_once(3, "", NO_CHARMS, 1, _ids([Essence.HELIUM])),
-		3 + EssenceEffects.HELIUM_GROWTH)
+		3 + 3)
 
 ## Zwei Fünfer plus ein gerader Krypton, der NICHT zur Kombination gehört.
 const KRYPTON_DICE := [5, 5, 4]
@@ -621,7 +621,7 @@ func test_borrowed_protection_and_growth():
 		{0: Essence.NITROGEN, 1: Essence.QUINTESSENCE, 2: Essence.HELIUM}, _p([0, 1, 2]))
 	var borrowed := EssenceEffects.set_at(sets, 1)
 	assert_eq(MaterialEffects.shielded_loss(10, borrowed), 5, "Schutzatmosphäre geborgt")
-	assert_eq(EssenceEffects.face_growth_of(borrowed), EssenceEffects.HELIUM_GROWTH,
+	assert_eq(EssenceEffects.face_growth_of(borrowed), 3,
 		"Helium hebt auch sie")
 
 # --- Die sieben neuen Essenzen ------------------------------------------------------

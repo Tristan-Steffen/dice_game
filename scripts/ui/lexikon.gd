@@ -1,7 +1,7 @@
 class_name Lexikon
 extends RefCounted
 ## Das Nachschlagewerk des Tisches: je Begriff ein Eintrag, dazu einer je Charm,
-## Essenz, Material, Stempel-Wirkung, Modul, Paket, Boss-Regel und Expansion (aus den data/-Katalogen erzeugt).
+## Essenz, Material, Stempel-Wirkung, Modul, Paket, Balken-Regel und Expansion (aus den data/-Katalogen erzeugt).
 ## Die Quelltexte in data/ bleiben unmarkiert - linkify() macht bekannte
 ## Wortformen erst beim Rendern zu BBCode-Verweisen. Wohnt in ui/, nicht data/:
 ## der Verweis trägt CasinoStyle.LEXIKON_LINK, und ui/ darf aus data/ lesen.
@@ -12,7 +12,7 @@ const CAT_CHARMS := "Charms"
 const CAT_ESSENZEN := "Essenzen"
 const CAT_MATERIALIEN := "Materialien"
 const CAT_STEMPEL := "Stempel"
-const CAT_REGELN := "Boss-Regeln"
+const CAT_REGELN := "Regeln"
 const CAT_MODULE := "Module"
 const CAT_PAKETE := "Pakete"
 const CAT_EXPANSIONS := "Expansions"
@@ -38,7 +38,15 @@ const ABSCHNITT := "abschnitt"
 const MENGE := "menge"
 const AUFSTIEG := "aufstieg"
 const LEVEL := "level"
-const BOSS := "boss"
+const ZIEL := "ziel"
+const ANGEBOT := "angebot"
+const PRESTIGE := "prestige"
+const STARTKOSTEN := "startkosten"
+const AUSBAU := "ausbau"
+const STARTSATZ := "startsatz"
+const FREIWURF := "freiwurf"
+const VERSICHERUNG := "versicherung"
+const ZUGABE := "zugabe"
 const BEENDEN := "beenden"
 const BLOCK := "block"
 const ABLAGE := "ablage"
@@ -73,19 +81,21 @@ const ENTLADEN := "entladen"
 ## Alle Konzept-ids - test_lexikon hält Liste und _build_concepts() im Gleichschritt.
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, GELD, AUSLOESUNG,
 	GRAVUR, MATERIAL, STUFE, POINTER, ESSENZ, CHARM, KOMBINATION,
-	BALKEN, ABSCHNITT, MENGE, AUFSTIEG, REGEL, LEVEL, BOSS, BLOCK, ABLAGE, FUMBLE, BEENDEN, NEBENWETTE, LAGER,
+	BALKEN, ABSCHNITT, MENGE, AUFSTIEG, REGEL, LEVEL, ZIEL, ANGEBOT, AUSBAU, PRESTIGE, STARTKOSTEN, STARTSATZ, FREIWURF, VERSICHERUNG, ZUGABE, BLOCK, ABLAGE, FUMBLE, BEENDEN, NEBENWETTE, LAGER,
 	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, REIHE, VERSCHMELZEN, RAMPENLICHT,
 	KARTE, PAKET, OPTION, ETAPPE, BEUTE, TRESOR, EXPANSION, PATCH,
 	FIRMWARE, SELTENHEIT, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]
 
 ## Begriffe geparkter Mechaniken: ohne ihren Schalter fehlen sie samt ihren Verweisen.
 const BET_CONCEPTS: Array[String] = [NEBENWETTE]
+const RULE_CONCEPTS: Array[String] = [REGEL]
 const EXPANSION_CONCEPTS: Array[String] = [EXPANSION, PATCH, FIRMWARE, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]
 
 ## Die Begriffe nach Thema: [Titel, ids] in Reihenfolge des Bandes.
 const CONCEPT_GROUPS := [
 	["Wertung", [BASISPUNKTE, MULT, KRIT, AUSLOESUNG, KOMBINATION, REIHE, STECKPLATZ, VERSCHMELZEN, RAMPENLICHT]],
-	["Etappe", [ETAPPE, BLOCK, ABLAGE, BALKEN, ABSCHNITT, LEVEL, MENGE, AUFSTIEG, BEUTE, FUMBLE, BEENDEN, BOSS, REGEL]],
+	["Etappe", [ETAPPE, BLOCK, ABLAGE, BALKEN, ABSCHNITT, LEVEL, MENGE, AUFSTIEG, BEUTE, FUMBLE, BEENDEN, REGEL]],
+	["Lauf", [ZIEL, ANGEBOT, AUSBAU, PRESTIGE, STARTKOSTEN, STARTSATZ, FREIWURF, VERSICHERUNG, ZUGABE]],
 	["Würfel", [MATERIAL, STUFE, ESSENZ, GRAVUR, KARTE, PRAEGENETZ, SERIE, POINTER, LAGER, PRESSE]],
 	["Laden", [GELD, ENERGIE, LADEN, PAKET, OPTION, SELTENHEIT, CHARM, SCHWARZMARKT, TRESOR]],
 	["Geparkt", [NEBENWETTE, EXPANSION, PATCH, FIRMWARE, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]],
@@ -115,7 +125,7 @@ const LINKED_STAMPS: Array[String] = ["stamp:" + StampNet.OP_DOUBLER, "stamp:" +
 ## Oberflächenformen -> Eintrags-id, NUR für Formen abseits der Titel (Flexion,
 ## Verb, Kompositum) - Titel und display_names ergänzt _build() automatisch.
 ## Der Bindestrich zählt nicht als Wortgrenze, darum brauchen Komposita wie
-## "Boss-Regel" eigene Zeilen. Jede Ziel-id sichert test_lexikon ab.
+## "Ziel-Etappe" eigene Zeilen. Jede Ziel-id sichert test_lexikon ab.
 const EXTRA_SURFACES := {
 	"Krits": KRIT, "kritet": KRIT, "Kritet": KRIT,
 	"Basispunkten": BASISPUNKTE,
@@ -131,9 +141,11 @@ const EXTRA_SURFACES := {
 	"Charms": CHARM,
 	"Kombinationen": KOMBINATION,
 	"Fumbles": FUMBLE,
-	"Regeln": REGEL, "Boss-Regel": REGEL, "Boss-Regeln": REGEL,
+	"Regeln": REGEL,
 	"Etappen": ETAPPE,
-	"Bosse": BOSS, "Bossen": BOSS, "Bosses": BOSS,
+	"Ziele": ZIEL, "Zielen": ZIEL, "Ziels": ZIEL, "Ziel-Etappe": ZIEL, "Ziel-Etappen": ZIEL, "Vorsprung": ZIEL, "Rückstand": ZIEL,
+	"Angebote": ANGEBOT, "Angebots": ANGEBOT, "Angeboten": ANGEBOT,
+	"Ausbauten": AUSBAU, "ausgebaut": AUSBAU, "ausgebauten": AUSBAU, "Wahlen": AUSBAU, "Startsätze": STARTSATZ, "Freiwürfe": FREIWURF,
 	"Expansions": EXPANSION, "Patches": PATCH, "Firmwares": FIRMWARE,
 	"Seltenheiten": SELTENHEIT, "Schuldenrahmen": SCHULDEN,
 	"ansagen": ANSAGE, "Ansagen": ANSAGE, "angesagt": ANSAGE, "angesagte": ANSAGE,
@@ -175,10 +187,18 @@ const SUMMARIES := {
 	ABLAGE: "Alle Würfel der Blöcke, die in dieser Etappe schon gespielt haben, jeder einmal.",
 	FUMBLE: "Ein Neuwurf ohne Verbesserung: die Hand verfällt, und Beute geht verloren, mit jedem Fumble der Etappe mehr.",
 	LEVEL: "Wie oft der mittlere Balken schon voll war, über den ganzen Lauf.",
-	BOSS: "Jede dritte Etappe: die Mitte muß sein Level erreichen, sonst ist der Lauf verloren.",
+	ZIEL: "Das Level, das die Mitte bis zum Ende der Ziel-Etappe erreichen muß, sonst endet der Lauf.",
+	ANGEBOT: "Ein Handel zwischen zwei Etappen: höchstens eine Karte, ABLEHNEN geht immer.",
+	PRESTIGE: "Was jeder beendete Lauf zahlt; damit kaufst du Aufwertungen für alle späteren.",
+	STARTKOSTEN: "Die Schwierigkeit eines Laufs: teurere Balken, dafür mehr Prestige.",
+	AUSBAU: "Eine Karte nach dem Lauf macht einen Charm, ein Modul oder eine Essenz dauerhaft stärker.",
+	STARTSATZ: "Die Würfel von Block 1, vor jedem Lauf gewählt.",
+	FREIWURF: "Ein Neuwurf ohne Verbesserung, der kein Fumble ist, ein- oder zweimal je Etappe.",
+	VERSICHERUNG: "Die seltensten Stücke Beute überleben jeden Fumble.",
+	ZUGABE: "Eine Hand mehr am Ende jeder Etappe.",
 	MENGE: "Der linke Balken: voll legt er jedem offenen Abschnitt der sichtbaren Mitte ein Stück dazu.",
 	AUFSTIEG: "Der rechte Balken: voll macht er die Stücke der Mitte für den ganzen Lauf seltener.",
-	REGEL: "Die Bedingung eines Bosses: sie gilt nur in seiner Etappe und nur an der Mitte.",
+	REGEL: "Eine Bedingung an der Mitte, die nur in der Ziel-Etappe gilt.",
 	BEENDEN: "Schließt eine Etappe vor der letzten Hand; jede ungespielte Hand gibt 1 ⚡.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung der Etappe.",
 	LAGER: "Das Stempellager der Werkstatt, in dem deine Stempel liegen.",
@@ -193,9 +213,9 @@ const SUMMARIES := {
 	KARTE: "Ein Riegel mit Form und Ladungen, den die Prägebank auf die Würfel eines Blocks prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
-	ETAPPE: "Eine feste Zahl Hände für die drei Balken; jede dritte Etappe ist ein Boss.",
+	ETAPPE: "Eine feste Zahl Hände für die drei Balken; jede dritte ist eine Ziel-Etappe.",
 	BEUTE: "Verdiente Stücke in der Grube; nach der gewonnenen Etappe gehören sie dir.",
-	TRESOR: "Das dritte Fach des Schwarzmarkts, offen nach dem ersten besiegten Boss.",
+	TRESOR: "Das dritte Fach des Schwarzmarkts, offen nach dem ersten erreichten Ziel.",
 	EXPANSION: "Eine Maschine am Rand der Grube, die eine Regel des Spiels ändert.",
 	PATCH: "Ein Steckteil für eine Expansion, nur im Patch-Feld des Ladens.",
 	FIRMWARE: "Der legendäre Patch, der das Verhalten seiner Expansion grundlegend ändert.",
@@ -224,6 +244,9 @@ const PART_PHASE_NAMES := {
 	ComboPart.PHASE_ECONOMY: "Ertrag",
 }
 
+## Die gespeicherten Wege (Prestige.paths), nach denen Texte und Stufen der Einträge sprechen; Eintrags-id = ItemPath-Schlüssel.
+static var _paths := {}
+
 static var _entries := {}    # id -> {id, title, body, category, meta, rarity}
 static var _aliases := {}    # id -> kanonische id (Spiegel-Gravuren)
 static var _surfaces := {}   # Oberflächenform -> Eintrags-id
@@ -232,6 +255,18 @@ static var _link_hex := ""
 static var _built_for := -1  # Stellung der Schalter beim letzten Aufbau
 
 # --- Katalog-API -------------------------------------------------------------
+
+## true = der Stand ist neu, das Band muß neu gebaut werden.
+static func set_paths(paths: Dictionary) -> bool:
+	if paths == _paths:
+		return false
+	_paths = paths.duplicate()
+	_entries.clear()
+	return true
+
+## Schritt eines Eintrags auf seinem Weg (0 = nicht ausgebaut oder ohne Weg).
+static func path_step(id: String) -> int:
+	return ItemPath.step_in(_paths, id)
 
 static func entries() -> Dictionary:
 	_build()
@@ -364,10 +399,11 @@ static func _mark(text: String, exclude_id: String, clickable: bool) -> String:
 
 ## Fehlt ein Begriff, weil seine Mechanik geparkt ist?
 static func parked(id: String) -> bool:
-	return (not SideBet.ENABLED and id in BET_CONCEPTS) or (not ExpansionRig.ENABLED and id in EXPANSION_CONCEPTS)
+	return (not SideBet.ENABLED and id in BET_CONCEPTS) or (not ExpansionRig.ENABLED and id in EXPANSION_CONCEPTS) \
+		or (not BarRule.ENABLED and id in RULE_CONCEPTS)
 
 static func _build() -> void:
-	var stand := int(SideBet.ENABLED) + 2 * int(ExpansionRig.ENABLED)
+	var stand := int(SideBet.ENABLED) + 2 * int(ExpansionRig.ENABLED) + 4 * int(BarRule.ENABLED)
 	if not _entries.is_empty() and stand == _built_for:
 		return
 	_built_for = stand
@@ -436,11 +472,10 @@ static func _build_concepts() -> void:
 			Stage.START_SECTIONS, Stage.LEVELS_PER_SECTION, Stage.MAX_SECTIONS, StageRewards.BIG_COUNT],
 		CAT_BEGRIFFE)
 	_add(LEVEL, "Level",
-		"So oft war der mittlere Balken schon voll. Das Level bleibt den ganzen Lauf; mit jedem kostet das nächste mehr. Die Bosse verlangen Level %d, %d und %d." % [
-			Stage.LEVELS_PER_BOSS, Stage.LEVELS_PER_BOSS * 2, Stage.LEVELS_PER_BOSS * 3],
+		"So oft war der mittlere Balken schon voll. Das Level bleibt den ganzen Lauf; mit jedem kostet das nächste mehr. An ihm hängen die Ziele und das Prestige.",
 		CAT_BEGRIFFE)
 	_add(BLOCK, "Block",
-		"%d Würfel des Vorrats, die zusammen in die Grube gehen; %d Blöcke hast du. Vor jeder Hand wählst du einen, auch mehrmals hintereinander denselben. Je Etappe spielt er höchstens %d Hände: die Lampen an seiner Taste zeigen die übrigen Einsätze, und auch ein Fumble kostet einen. Manche Wirkungen zählen nur Hände und Fumbles desselben Blocks." % [
+		"%d Würfel des Vorrats, die zusammen in die Grube gehen; %d Blöcke hast du. Vor jeder Hand wählst du einen, auch mehrmals hintereinander denselben. Je Etappe spielt er höchstens %d Hände: die Lampen an seiner Taste zeigen die übrigen Einsätze, und auch ein Fumble kostet einen. Gibst du einen Block für ein Angebot her, spielt und prägt er den ganzen Lauf nicht mehr und steht dunkel im Vorrat. Manche Wirkungen zählen nur Hände und Fumbles desselben Blocks." % [
 			GameRun.BLOCK_SIZE, GameRun.BLOCK_COUNT, GameRun.USES_PER_BLOCK],
 		CAT_BEGRIFFE)
 	_add(ABLAGE, "Ablage",
@@ -454,17 +489,47 @@ static func _build_concepts() -> void:
 			roundi(Stage.rise_at(0) * 100.0), roundi(Stage.rise_at(1) * 100.0)],
 		CAT_BEGRIFFE)
 	_add(REGEL, "Regel",
-		"Jeder Boss bringt eine zufällige Regel mit, sichtbar, lange bevor er kommt. Sie gilt nur in seiner Etappe und nur an der Mitte: verbotene Augen zählen dort nicht, eine gesperrte Kombination rutscht zur nächsten, eine verfehlte Bedingung macht die Hand dort 0 wert. Spätere Bosse bringen schärfere. Zeig auf die Mitte, dann werden die Würfel dunkel, die an ihr nicht zählen. Einen Fumble löst keine Regel aus.",
+		"Sie gilt nur in der Ziel-Etappe und nur an der Mitte: verbotene Augen zählen dort nicht, eine gesperrte Kombination rutscht zur nächsten, eine verfehlte Bedingung macht die Hand dort 0 wert. Spätere sind schärfer. Zeig auf die Mitte, dann werden die Würfel dunkel, die an ihr nicht zählen. Einen Fumble löst keine Regel aus.",
 		CAT_BEGRIFFE)
 	_add(FUMBLE, "Fumble",
 		"Ein Neuwurf muß eine höhere Kombination bringen - oder eine Kombination mit mehr Punkten, auch eine tiefere. Sonst verfällt die Hand, und ihr Einsatz ist verbraucht; die Balken behalten ihre Punkte. Beim ersten Fumble der Etappe fällt 1 Stück Beute durch den Abfluß, beim zweiten sind es 2 und so fort. Fünf Lampen auf dem Rahmen der Grube zählen mit. Jeder echte Fumble zählt im Lauf mit: Charms wie Zerbrochener Spiegel oder Schwarze Katze lesen ihn.",
 		CAT_BEGRIFFE)
-	_add(BOSS, "Boss",
-		"Jede dritte Etappe. Bis zu ihrer letzten Hand muß die Mitte sein Level erreichen: %d, %d, %d. Sonst ist der Lauf verloren. Wer das Level schon mitbringt, ist sicher; seine Regel gilt trotzdem. Der dritte Boss gewinnt den Lauf. Endlos kommt weiter jede dritte Etappe einer, je %d Level höher." % [
-			Stage.LEVELS_PER_BOSS, Stage.LEVELS_PER_BOSS * 2, Stage.LEVELS_PER_BOSS * 3, Stage.LEVELS_PER_BOSS],
+	_add(ZIEL, "Ziel",
+		"Jede dritte Etappe ist eine Ziel-Etappe: bis zu ihrer letzten Hand muß die Mitte das Ziel erreichen, Level %d in Etappe %d, %d in Etappe %d, %d in Etappe %d und so weiter ohne Ende. Sonst endet der Lauf und zahlt Prestige. Wer das Level schon mitbringt, ist sicher. Der Hub zeigt, wie viele Level du voraus oder zurück bist. Manche Angebote heben oder senken das Ziel." % [
+			Stage.LEVELS_PER_GOAL, Stage.STAGES_PER_GOAL, Stage.LEVELS_PER_GOAL * 2, Stage.STAGES_PER_GOAL * 2, Stage.LEVELS_PER_GOAL * 3, Stage.STAGES_PER_GOAL * 3],
+		CAT_BEGRIFFE)
+	_add(ANGEBOT, "Angebot",
+		"Nach manchen Etappen macht das Haus ein Angebot, ehe der Laden öffnet: du nimmst höchstens eine Karte, ABLEHNEN geht immer. Mit Vorsprung nach der Ziel-Etappe gibt es etwas geschenkt, dafür steigen alle späteren Ziele. Im Plan tauschst du: Projektor, Block oder Energie gegen Besseres. Mit Rückstand vor der Ziel-Etappe kaufst du dir Nachlaß auf dieses eine Ziel. Ein Prestige-Angebot zählt erst, wenn das nächste Ziel erreicht ist.",
+		CAT_BEGRIFFE)
+	_add(PRESTIGE, "Prestige",
+		"Jeder beendete Lauf zahlt Level mal Level durch %d, aufgerundet: Level 10 gibt %s, Level 20 gibt %s, Level 30 gibt %s. Höhere Startkosten und jedes erfüllte Prestige-Angebot (%s) machen es mehr. AUFGEBEN im Menü zahlt dasselbe, aber erst ab dem ersten erreichten Ziel, vorher nichts; auch ein neues Spiel und das Schließen geben den Lauf auf. Damit kaufst du zwischen den Läufen Aufwertungen; alles zurückgeben erstattet, was du gezahlt hast." % [
+			int(Prestige.LEVEL_DIVISOR), BigNumber.short(Prestige.payout(10, 0, 0)), BigNumber.short(Prestige.payout(20, 0, 0)),
+			BigNumber.short(Prestige.payout(30, 0, 0)), BigNumber.factor(Prestige.deal_bonus(1))],
+		CAT_BEGRIFFE)
+	_add(STARTKOSTEN, "Startkosten",
+		"Vor jedem Lauf wählst du ihre Stufe. Auf Stufe 1 kostet der erste volle Balken %s Punkte; jede weitere macht alle drei Balken von Anfang an %s so teuer. Dafür zahlt der Lauf mehr Prestige: %s auf Stufe 2, %s auf Stufe 3 und so weiter. Die nächste Stufe öffnet, wer auf der höchsten offenen das erste Ziel erreicht; nach oben gibt es keine Grenze." % [
+			BigNumber.grouped(int(Stage.COST_START)), BigNumber.factor(Prestige.start_scale(1)), BigNumber.factor(Prestige.step_bonus(1)),
+			BigNumber.factor(Prestige.step_bonus(2))],
+		CAT_BEGRIFFE)
+	_add(AUSBAU, "Ausbau",
+		"Nach einem Lauf stehen Wahlen offen: eine je %d erreichte Level, dazu eine für eine neue Bestmarke, höchstens %d. Jede legt drei Karten in die Grube, eine nimmst du. Sie macht ihren Charm, ihr Modul oder ihre Essenz für alle späteren Läufe stärker, Schritt für Schritt bis zum Meister ◆. Der erste Ausbau zählt doppelt, und das Ding liegt im nächsten Eröffnungsladen. Zurückgeben geht nicht." % [
+			RunChoices.LEVELS_PER_CHOICE, RunChoices.MAX_CHOICES],
+		CAT_BEGRIFFE)
+	_add(STARTSATZ, "Startsatz",
+		"Eine Aufwertung für Prestige: vor jedem Lauf wählst du die Würfel von Block 1, jeder Satz außer dem normalen hat einen Nachteil.\n" \
+			+ "\n".join(StartSet.ids().map(func(id: String) -> String: return "%s: %s" % [StartSet.CATALOG[id]["name"], StartSet.CATALOG[id]["text"]])),
+		CAT_BEGRIFFE)
+	_add(FREIWURF, "Freiwurf",
+		"Eine Aufwertung für Prestige: einmal je Etappe, voll ausgebaut zweimal, ist ein Neuwurf ohne Verbesserung kein Fumble. Die neuen Würfel bleiben liegen, die Hand läuft weiter. Er greift erst, wenn kein Charm und keine Essenz den Fumble umsonst abfängt. Eine Lampe an der Grube zeigt, ob er noch da ist.",
+		CAT_BEGRIFFE)
+	_add(VERSICHERUNG, "Versicherung",
+		"Eine Aufwertung für Prestige: das seltenste Stück Beute überlebt jeden Fumble, später die zwei und die drei seltensten. Die Hand kostet er trotzdem.",
+		CAT_BEGRIFFE)
+	_add(ZUGABE, "Zugabe",
+		"Eine Aufwertung für Prestige: nach der letzten Hand der Etappe spielst du noch eine, mit einem Block deiner Wahl, auch in der Ziel-Etappe. Beim BEENDEN gibt sie keine ⚡.",
 		CAT_BEGRIFFE)
 	_add(BEENDEN, "Beenden",
-		"Zwischen zwei Händen heißt die Taste NEHMEN BEENDEN: in freien Etappen jederzeit, beim Boss, sobald sein Level erreicht ist. Du nimmst die Beute, und jede ungespielte Hand gibt 1 ⚡; was nicht in den Speicher paßt, verfällt. Mit der letzten Hand endet die Etappe von selbst.",
+		"Zwischen zwei Händen heißt die Taste NEHMEN BEENDEN: in freien Etappen jederzeit, in der Ziel-Etappe, sobald das Ziel erreicht ist. Du nimmst die Beute, und jede ungespielte Hand gibt 1 ⚡; was nicht in den Speicher paßt, verfällt. Mit der letzten Hand endet die Etappe von selbst.",
 		CAT_BEGRIFFE)
 	_add(NEBENWETTE, "Nebenwette",
 		"Eine Wette auf eine Bedingung der Etappe, ihre Werte wachsen mit den Balken. Der Einsatz ist ein Stück deiner Beute; je Besseres dort liegt, desto Besseres bieten die Wetten. Der Gewinn fällt als Beute in die Grube; bis zum Ende der Etappe kann ein Fumble ihn nehmen.",
@@ -482,7 +547,7 @@ static func _build_concepts() -> void:
 		"Ein Stempel, der eine Seite rechnet statt sie zu belegen. Gelegte Stempel wirken in Planfolge nacheinander. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), der Vervierfacher nimmt sie ×4, der Zwilling verdoppelt zwei benachbarte Seiten; der Spiegel kopiert sie auf die Gegenseite - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus.",
 		CAT_BEGRIFFE)
 	_add(SCHWARZMARKT, "Schwarzmarkt",
-		"Unter der Theke, wie der Laden nur zwischen zwei Etappen offen. Zwei Schubfächer, nach dem ersten Boss ein drittes, der Tresor, der mit einem Projektor öffnet; bezahlt in Energie statt Geld: Charms ab selten, Projektoren, Powerbanks, Essenz-Pakete und Sonderbestand. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes; verkaufte Fächer füllt der Händler nach jeder Etappe gratis auf. Geheime Essenzen gibt es nur hier.",
+		"Unter der Theke, wie der Laden nur zwischen zwei Etappen offen. Zwei Schubfächer, nach dem ersten erreichten Ziel ein drittes, der Tresor, der mit einem Projektor öffnet; bezahlt in Energie statt Geld: Charms ab selten, Projektoren, Powerbanks, Essenz-Pakete und Sonderbestand. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes; verkaufte Fächer füllt der Händler nach jeder Etappe gratis auf. Geheime Essenzen gibt es nur hier.",
 		CAT_BEGRIFFE)
 	_add(LADEN, "Laden",
 		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: vier Charms und vier Pakete auf festen Bahnen - Zahlen, Material oder Sonder, Essenzen, Module. Vor der ersten Etappe und nach jeder gewonnenen Etappe öffnen die Rolltore; während der Etappe ist alles zu. Wie selten die Ware ist, sagt die Chancentafel: jeder volle rechte Balken macht auch den Laden besser. Jeder Preis schwankt um bis zu 20 %. Nachschub füllt es neu: der erste je Besuch ist frei, dann ab $4, jedes Mal $1 mehr. Ein Rechtsklick sperrt eine Ware: sie bleibt liegen, bis du sie kaufst; das Schloß sperrt alles. Sind alle Projektoren belegt, tauschst du einen Charm: sein Verkaufswert geht vom Preis ab. Fertig fährt weiter an die Werkstatt oder die Grube, ein Rechtsklick neben die Ware in die Übersicht. Du kannst jederzeit zurückkommen: der Laden schließt erst, wenn du an der Grube die Etappe beginnst. Darunter liegt der Schwarzmarkt.",
@@ -491,10 +556,10 @@ static func _build_concepts() -> void:
 		"Platz für ein Modul: Punkte, Mult, zusätzliche Auslösungen und mehr. Jede der vier Reihen hat fünf Steckplätze. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Ein freier Platz nimmt immer; belegte nehmen nur im Laden und vor dem ersten Wurf der Etappe, dann tauscht, ersetzt oder verschmilzt das neue Modul. Umgesteckt wird in derselben Zeit.",
 		CAT_BEGRIFFE)
 	_add(REIHE, "Kombinations-Reihe",
-		"Die zwölf Kombinationen stehen in vier Reihen zu dreien, die seltensten oben. Jede Reihe hat fünf Steckplätze. Jedes Modul einer Reihe wirkt bei jeder ihrer drei Kombinationen, und jede Reihe über der untersten legt einen festen Zuschlag drauf, der auf der Karte des Moduls steht: ein Vorwiderstand zahlt je Reihe 2 Punkte mehr. Die Stufe ändert ihn nicht; die Kopplung wirkt überall gleich. Sperrt eine Regel eine Kombination, wirken die Module bei den anderen beiden weiter.",
+		"Die zwölf Kombinationen stehen in vier Reihen zu dreien, die seltensten oben. Jede Reihe hat fünf Steckplätze. Jedes Modul einer Reihe wirkt bei jeder ihrer drei Kombinationen, und jede Reihe über der untersten legt einen festen Zuschlag drauf, der auf der Karte des Moduls steht: ein Vorwiderstand zahlt je Reihe 2 Punkte mehr. Die Stufe ändert ihn nicht; die Kopplung wirkt überall gleich.",
 		CAT_BEGRIFFE)
 	_add(VERSCHMELZEN, "Verschmelzen",
-		"Zwei gleiche Module derselben Stufe werden zu einem der nächsten: leg eines auf seinen Zwilling, er leuchtet grün. Das Ergebnis liegt am Ziel, auch zwischen Reihen. So viele Paare seiner Pins leuchten, wie es Stufen hat, höchstens fünf; Stufe V braucht sechzehn Module. Zwei einzelne zahlen zusammen meist mehr als das verschmolzene, belegen aber zwei Plätze. Zählwerke addieren ihre Stände. Gekauft wird nur Stufe I, der letzte Abschnitt der Mitte zahlt Stufe II; Module des Schwarzmarkts haben keine Stufen. Verschmolzen wird im Laden und vor dem ersten Wurf der Etappe.",
+		"Zwei gleiche Module derselben Stufe werden zu einem der nächsten: leg eines auf seinen Zwilling, er leuchtet grün. Das Ergebnis liegt dort, wo der Zwilling lag, auch zwischen Reihen. So viele Paare seiner Pins leuchten, wie es Stufen hat, höchstens fünf; Stufe V braucht sechzehn Module. Zwei einzelne zahlen zusammen meist mehr als das verschmolzene, belegen aber zwei Plätze. Zählwerke addieren ihre Stände. Gekauft wird nur Stufe I, der letzte Abschnitt der Mitte zahlt Stufe II; Module des Schwarzmarkts haben keine Stufen. Verschmolzen wird im Laden und vor dem ersten Wurf der Etappe.",
 		CAT_BEGRIFFE)
 	_add(KARTE, "Stempel",
 		"Ein Riegel mit Form, Wirkung und ein bis drei Ladungen: er steckt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt; leer brennt er aus. Sorten: Zahlen, Material und Sonder; jeder trägt eine Seltenheit von gewöhnlich bis legendär. Zahlen-Stempel gibt es normal, breit (mehr Zellen, weniger Augen) und hoch (wenige Zellen, viele Augen); je seltener, desto mehr Augen, Zellen und Ladungen. Faktoren (×2, ×4) liegen im Sonderbestand. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Beute und Charms liefern auch einzelne.",
@@ -510,14 +575,14 @@ static func _build_concepts() -> void:
 			GameRun.SPOTLIGHT_MULT, GameRun.SPOTLIGHT_POINTS],
 		CAT_BEGRIFFE)
 	_add(ETAPPE, "Etappe",
-		"%d Blöcke, jeder höchstens %s: %d Hände für drei Balken. Ein Lauf hat %d Etappen in Akten zu je %d. Die ersten beiden eines Akts sind frei, sie sind nicht zu verlieren; die dritte ist der Boss. Nach jeder Etappe gehört die Beute dir, und Laden und Werkstatt öffnen. Nach dem letzten Boss geht es auf Wunsch endlos weiter." % [
-			GameRun.BLOCK_COUNT, StageText.times(GameRun.USES_PER_BLOCK), StageText.stage_hands(), GameRun.STAGE_COUNT, Stage.STAGES_PER_ACT],
+		"%d Blöcke, jeder höchstens %s: %d Hände für drei Balken. Zwei freie Etappen, die nicht zu verlieren sind, dann eine Ziel-Etappe, und das ohne Ende: ein Lauf geht so weit, wie er kommt. Nach jeder Etappe gehört die Beute dir, und Laden und Werkstatt öffnen." % [
+			GameRun.BLOCK_COUNT, StageText.times(GameRun.USES_PER_BLOCK), StageText.stage_hands()],
 		CAT_BEGRIFFE)
 	_add(BEUTE, "Beute",
 		"Verdiente Stücke, sichtbar in der Grube: jeder volle Abschnitt der Mitte legt seines dazu, der letzte zwei, die Menge legt mehr dazu: Chips, Energie, Stempel, Module und Essenzen. Was noch unter dem Balken liegt, ist sicher. Ein Fumble zerstört zufällige davon: das erste Mal 1, dann 2 und so fort; ein verziehener nimmt nichts, eine verlorene Etappe alles. Nach der gewonnenen Etappe gehört dir alles: Stempel und Essenzen fliegen ins Lager, Charms in einen freien Projektor, Module bleiben zum Stecken in der Grube, Chips werden Geld, Energie lädt den Speicher. Was keinen Platz mehr findet, zahlt seinen Ladenpreis.",
 		CAT_BEGRIFFE)
 	_add(TRESOR, "Tresor",
-		"Das dritte Fach des Schwarzmarkts. Nach dem ersten besiegten Boss öffnet er mit einem Projektor, danach würfelt er seine Ware wie die beiden anderen.",
+		"Das dritte Fach des Schwarzmarkts. Nach dem ersten erreichten Ziel öffnet er mit einem Projektor, danach würfelt er seine Ware wie die beiden anderen.",
 		CAT_BEGRIFFE)
 	_add(EXPANSION, "Expansion",
 		"Eine kleine Maschine am Rand der Grube, die eine Regel des Spiels ändert. Höchstens zwei je Lauf: nach Etappe 1 und 2 liegen bis zu drei zur Wahl, eine steckst du ein. Jede hat fünf Steckplätze für Patches. Alle zehn stehen unter Expansions im Index.",
@@ -550,10 +615,10 @@ static func _build_items() -> void:
 	for charm in GameRun.unparked(Charm.all()):
 		var rarity: String = CHARM_RARITY_NAMES.get(charm.rarity, "?")
 		_add("charm:%s" % charm.id, charm.display_name,
-			charm.description, CAT_CHARMS, rarity, Pack.RARITY_KEYS.find(charm.rarity))
+			_own_text("charm:%s" % charm.id, charm.description), CAT_CHARMS, rarity, Pack.RARITY_KEYS.find(charm.rarity))
 	for essence in Essence.all():
 		var meta := Essence.rarity_name(essence.rarity) + (" · Schwarzmarkt" if essence.secret else "")
-		_add("essence:%s" % essence.id, essence.display_name, essence.description, CAT_ESSENZEN, meta, int(essence.rarity))
+		_add("essence:%s" % essence.id, essence.display_name, _own_text("essence:%s" % essence.id, essence.description), CAT_ESSENZEN, meta, int(essence.rarity))
 	for material in DieMaterial.all():
 		var body := ""
 		for level in range(1, DieMaterial.MAX_LEVEL + 1):
@@ -569,14 +634,17 @@ static func _build_items() -> void:
 		else:
 			_add(id, engraving.display_name, engraving.description, CAT_STEMPEL,
 				Engraving.rarity_name(engraving.rarity), int(engraving.rarity))
-	for rule in BarRule.all():
-		_add("rule:%s" % rule.id, rule.display_name, rule_body(rule), CAT_REGELN, "Boss-Regel")
+	for rule in BarRule.all() if BarRule.ENABLED else []:
+		_add("rule:%s" % rule.id, rule.display_name, rule_body(rule), CAT_REGELN, "Regel")
 	for part in ComboPart.all():
 		_add("part:%s" % part.id, part.display_name, part_body(part), CAT_MODULE,
 			part_meta(part), Pack.RARITY_KEYS.find(part.rarity))
 	_build_packs()
 	for expansion in Expansion.all() if ExpansionRig.ENABLED else []:
 		_add("expansion:%s" % expansion.id, expansion.display_name, expansion_body(expansion.id), CAT_EXPANSIONS, "Expansion")
+
+static func _own_text(key: String, plain: String) -> String:
+	return ItemPath.text(key, path_step(key)) if path_step(key) > 0 else plain
 
 ## Der Satz einer Regel und ihre schärferen Stufen.
 static func rule_body(rule: BarRule) -> String:
@@ -599,7 +667,7 @@ static func expansion_body(expansion_id: String) -> String:
 
 ## Das Kleingedruckte, das die Karte des Moduls verschweigt.
 const PART_FINE := {
-	ComboPart.STARTER: "Zählt je Würfel, nicht je Auslösung. Beim Boss gilt die erste Hand an der Mitte.",
+	ComboPart.STARTER: "Zählt je Würfel, nicht je Auslösung. In der Ziel-Etappe zählt auch die erste Hand an der Mitte.",
 	ComboPart.AFTERBURNER: "Zündet einmal, in der nächsten Hand dieser Reihe.",
 	ComboPart.COUPLING: "Je Reihe wirkt höchstens eine.",
 	ComboPart.PARALLEL_CIRCUIT: "Ohne Energie wirkungslos.",

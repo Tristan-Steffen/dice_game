@@ -39,6 +39,8 @@ const EXTRA_WEIGHTS := {SORT_MATERIAL: 3, SORT_SPECIAL: 1}
 
 ## Zahlen und Material: mit dieser Chance liegt EINE Option eine Stufe höher. Ungemessen.
 const STEP_UP_CHANCE := 0.1
+## Ausgebaute Ware kommt innerhalb ihrer Seltenheit so viel öfter. Ungemessen.
+const PULL := 3
 ## Jedes Paket zeigt so viele Optionen (PackChoice liest sie hier, data/ kennt core/ nicht).
 const OPTIONS := 3
 
@@ -46,6 +48,8 @@ const OPTIONS := 3
 @export var rarity: int = Pack.RARITY_COMMON
 ## Essenz-Paket aus dem Hinterzimmer: ab selten, Schwarzmarkt-Essenzen eingeschlossen.
 @export var secret: bool = false
+## Diese Essenz (id) liegt sicher darin ("" = keine versprochen).
+@export var sure := ""
 
 static func make(pack_sort: String, pack_rarity: int = Pack.RARITY_COMMON) -> CardPack:
 	var card_pack := CardPack.new()
@@ -118,8 +122,15 @@ static func info_body(card_pack: CardPack) -> String:
 		return ""
 	if card_pack.secret:
 		return "Essenzen ab selten, auch vom Schwarzmarkt. %s\n%s" % [_promise(card_pack), SOUL_CHOICE_LINE]
-	return "%s %s\n%s" % [String(CONTENT_LINES[card_pack.sort]), _promise(card_pack),
+	return "%s %s%s\n%s" % [String(CONTENT_LINES[card_pack.sort]), _promise(card_pack), sure_line(card_pack.sure_name()),
 		SOUL_CHOICE_LINE if card_pack.is_soul() else CHOICE_LINE]
+
+func sure_name() -> String:
+	return Essence.by_id(sure).display_name if sure != "" else ""
+
+## Die eigene Zeile „Sicher: Halogen.“ ("" ohne Zusage); auch die der Modul-Pakete.
+static func sure_line(ware_name: String) -> String:
+	return "\nSicher: %s." % ware_name if ware_name != "" else ""
 
 static func _promise(card_pack: CardPack) -> String:
 	var word := Pack.rarity_name(card_pack.rarity)
@@ -144,19 +155,20 @@ static func roll_extra(odds: Dictionary, rng: RandomNumberGenerator = null) -> C
 # --- Der Inhalt -------------------------------------------------------------------
 
 ## Die drei OPTIONEN (Essenzen würfelt DiceOffer); Neu mischen ruft dasselbe noch einmal.
-static func roll_contents(card_pack: CardPack, rng: RandomNumberGenerator = null) -> Array[Pack]:
+## step_up: Chance auf eine seltenere Option.
+static func roll_contents(card_pack: CardPack, rng: RandomNumberGenerator = null, step_up := STEP_UP_CHANCE) -> Array[Pack]:
 	if card_pack == null or card_pack.is_soul():
 		return [] as Array[Pack]
 	if card_pack.sort == SORT_SPECIAL:
 		return _roll_specials(card_pack.rarity, rng)
-	return _roll_regular(card_pack, rng)
+	return _roll_regular(card_pack, rng, step_up)
 
 ## Zahlen: je ein Phänotyp; Material: drei verschiedene. Alle in der Seltenheit des Pakets.
-static func _roll_regular(card_pack: CardPack, rng: RandomNumberGenerator) -> Array[Pack]:
+static func _roll_regular(card_pack: CardPack, rng: RandomNumberGenerator, step_up: float) -> Array[Pack]:
 	var rarities: Array[int] = []
 	for i in OPTIONS:
 		rarities.append(card_pack.rarity)
-	if card_pack.rarity < Pack.RARITY_LEGENDARY and _unit(rng) < STEP_UP_CHANCE:
+	if card_pack.rarity < Pack.RARITY_LEGENDARY and _unit(rng) < step_up:
 		rarities[_roll_unit_index(OPTIONS, rng)] += 1
 	var kinds: Array = [BossStamp.PHENO_NORMAL, BossStamp.PHENO_BIG, BossStamp.PHENO_TALL]
 	if card_pack.sort == SORT_MATERIAL:
@@ -196,6 +208,17 @@ static func shuffled(cards: Array[Pack], rng: RandomNumberGenerator) -> Array[Pa
 	return cards
 
 # --- Würfel-Helfer ------------------------------------------------------------------
+
+## Der Lostopf EINER Seltenheit: Ausgebautes liegt PULL-mal darin. pool trägt Ware mit id oder bloße ids, kind ist
+## ItemPath.CHARM usw.
+static func pulled(pool: Array, kind: String, paths: Dictionary) -> Array:
+	var out := pool.duplicate()
+	for ware: Variant in pool:
+		var id := String(ware) if ware is String else String(ware.get("id"))
+		if ItemPath.step_in(paths, kind + ":" + id) > 0:
+			for n in PULL - 1:
+				out.append(ware)
+	return out
 
 static func _unit(rng: RandomNumberGenerator) -> float:
 	return rng.randf() if rng != null else randf()

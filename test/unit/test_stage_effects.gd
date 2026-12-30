@@ -1,5 +1,5 @@
 extends GutTest
-## Charms und Essenzen im Takt der Etappe: erste Hand, Regel, letzter Einsatz, Zähler je Block, Ablage.
+## Charms und Essenzen im Takt der Etappe: erste Hand, Ziel-Etappe, letzter Einsatz, Zähler je Block, Ablage.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -35,17 +35,17 @@ func _fumble(block: int) -> Dictionary:
 
 # --- Erste Hand ---
 
-func test_the_first_hand_returns_at_the_centre_of_a_boss() -> void:
+func test_the_first_hand_returns_at_the_centre_of_a_goal_stage() -> void:
 	_fixed_pool()
 	for row in ComboRows.ROWS:
 		run.combo_parts[row] = [ComboPart.starter()]
+	Drive.skip_to(run, 3)
 	_begin()
 	assert_true(run.first_hand())
 	var opening := float(_hand(0)["total"])
 	assert_false(run.first_hand())
 	var later := float(_hand(1)["total"])
 	assert_gt(opening, later, "der Anlasser zündet in der ersten Hand der Etappe")
-	Drive.rule(run, Stage.CENTER, [BarRule.SWIFT])
 	engine.choose_block(2)
 	engine.throw()
 	assert_eq(float(engine.preview(engine.best_selection(), 0)["total"]), later, "an den Seiten nicht")
@@ -53,18 +53,20 @@ func test_the_first_hand_returns_at_the_centre_of_a_boss() -> void:
 	assert_eq(float(engine.take(engine.best_selection(), Stage.CENTER)["total"]), opening, "und in der ersten an der Mitte")
 	assert_eq(float(_hand(3, Stage.CENTER)["total"]), later)
 
-func test_the_elmsfeuer_burns_under_any_rule() -> void:
+func test_the_elmsfeuer_burns_at_the_centre_of_a_goal_stage() -> void:
 	_fixed_pool()
 	run.owned_pool[0].essence_id = Essence.ST_ELMOS_FIRE
+	Drive.skip_to(run, 3)
 	_begin()
 	_hand(1)
-	Drive.rule(run, Stage.RARITY, [BarRule.SWIFT])
+	_hand(1, Stage.CENTER)
 	engine.choose_block(0)
 	engine.throw()
 	var best := engine.best_selection()
-	assert_gt(float(engine.preview(best, Stage.RARITY)["total"]), float(engine.preview(best, 0)["total"]))
+	assert_eq(float(engine.preview(best, Stage.RARITY)["total"]), float(engine.preview(best, 0)["total"]))
+	assert_gt(float(engine.preview(best, Stage.CENTER)["total"]), float(engine.preview(best, 0)["total"]))
 	run.owned_charms.append(Charm.storm_glass())
-	assert_eq(float(engine.preview(best, Stage.RARITY)["total"]), float(engine.preview(best, 0)["total"]), "das Sturmglas gilt immer")
+	assert_eq(float(engine.preview(best, Stage.CENTER)["total"]), float(engine.preview(best, 0)["total"]), "das Sturmglas gilt immer")
 
 func test_a_fumble_leaves_the_first_hand_open() -> void:
 	_fixed_pool()
@@ -239,7 +241,7 @@ func test_the_phoenix_feather_keeps_the_hand_for_money() -> void:
 func test_the_texts_name_the_built_numbers() -> void:
 	var wants := {
 		Charm.old_penny(): ["+$%d" % CharmEffects.OLD_PENNY_BASE, "$%d mehr" % CharmEffects.OLD_PENNY_STEP],
-		Charm.interest_penny(): ["+%d %%" % CharmEffects.INTEREST_PENNY_PERCENT, "$%d)" % CharmEffects.INTEREST_PENNY_CAP],
+		Charm.interest_penny(): ["+10 %", "$20)"],
 		Charm.emergency_fund(): ["auf $%d" % CharmEffects.EMERGENCY_FUND_FLOOR],
 		Charm.deposit_shelf(): ["$%d)" % CharmEffects.DEPOSIT_SHELF_CAP],
 		Charm.stamp_machine(): ["%d zufällige" % GameRun.STAMP_PACKS],
@@ -249,7 +251,7 @@ func test_the_texts_name_the_built_numbers() -> void:
 		Charm.gold_rush(): ["+%d %%" % CharmEffects.GOLD_RUSH_PERCENT, "$%d)" % CharmEffects.GOLD_RUSH_CAP],
 		Charm.high_flyer(): ["+$%d" % CharmEffects.HIGH_FLYER_PER_LEVEL],
 		Charm.jackpot_bell(): ["+$%d" % CharmEffects.JACKPOT_BELL_MONEY],
-		Charm.free_drink(): ["+%d B" % CharmEffects.FREE_DRINK_BASE],
+		Charm.free_drink(): ["+30 B"],
 		Charm.sediment(): ["+%d Mult" % CharmEffects.SEDIMENT_MULT],
 		Charm.beherit(): ["Ab %d" % CharmEffects.BEHERIT_MIN_DICE],
 		Charm.after_work_beer(): ["×%d" % int(CharmEffects.AFTER_WORK_BEER_CRIT)],

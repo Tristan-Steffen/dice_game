@@ -9,6 +9,12 @@ const PX := 48.0
 const TEXT_PX := 30
 const TITLE_PX := 50
 const META_PX := 26
+## Der Weg eines Dings: Überschrift, Zahlenschritte, darunter der Meisterschritt als Satz.
+const PATH_PX := 28
+const PATH_HEAD := 0.85
+const PATH_LINE := 1.05
+const PATH_GAP := 0.2
+const PATH_MARK := 0.75
 
 const KIND_HEADING := "heading"
 const KIND_GROUP := "group"
@@ -159,7 +165,7 @@ static func text_width(id: String) -> float:
 	return WIDTH - row_shape(id).x - SIDE - 0.5
 
 static func row_height(id: String) -> float:
-	return maxf(row_shape(id).y, TITLE_HEIGHT + text_height(id, text_width(id)) + TEXT_PAD + extra_height(id) + ROW_GAP)
+	return maxf(row_shape(id).y, TITLE_HEIGHT + text_height(id, text_width(id)) + path_height(id, text_width(id)) + TEXT_PAD + extra_height(id) + ROW_GAP)
 
 ## Was unter dem Text noch Platz braucht: die Chips des Gelds, die Formen der Stempel.
 static func extra_height(id: String) -> float:
@@ -173,7 +179,7 @@ static func drawer_width() -> float:
 	return WIDTH - DRAWER_PAD * 2.0
 
 static func drawer_height(id: String) -> float:
-	return TITLE_HEIGHT + 0.6 + text_height(id, drawer_width()) + 0.9
+	return TITLE_HEIGHT + 0.6 + text_height(id, drawer_width()) + path_height(id, drawer_width()) + 0.9
 
 static func shapes() -> Array:
 	var out := BossStamp.SHAPES.keys()
@@ -188,12 +194,58 @@ static func form_columns() -> int:
 
 ## Höhe des Textes in Einheiten, nach der Zeilenregel von LexikonText.
 static func text_height(id: String, width: float) -> float:
-	var text: String = Lexikon.entry(id)["body"]
+	return _measured(Lexikon.entry(id)["body"], width)
+
+static func _measured(text: String, width: float) -> float:
 	var key := "%s|%s" % [text.hash(), width]
 	if not _text_heights.has(key):
-		var font := ThemeDB.fallback_font if ThemeDB.get_default_theme() == null else ThemeDB.get_default_theme().get_font("font", "Label")
+		var font := _font()
 		_text_heights[key] = line_count(text, width * PX - 6.0, font) * font.get_height(TEXT_PX) / PX
 	return _text_heights[key]
+
+static func _font() -> Font:
+	return ThemeDB.fallback_font if ThemeDB.get_default_theme() == null else ThemeDB.get_default_theme().get_font("font", "Label")
+
+static func path_height(id: String, width: float) -> float:
+	return float(path_layout(id, width)["h"]) if ItemPath.has(id) else 0.0
+
+## Der Weg unter dem Text, Orte ab dessen Unterkante: {steps: [{text, step (-1 = bloßes Wort), rect}], master: {text, rect}, h}.
+static func path_layout(id: String, width: float) -> Dictionary:
+	var steps: Array[Dictionary] = []
+	var at := Vector2(0.0, PATH_GAP + PATH_HEAD)
+	for token in path_tokens(id):
+		var chip := int(token["step"]) >= 0
+		var wide := _font().get_string_size(token["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, PATH_PX).x / PX + (0.6 if chip else 0.05)
+		if at.x > 0.0 and at.x + wide > width:
+			at = Vector2(0.0, at.y + PATH_LINE)
+		steps.append({"text": token["text"], "step": token["step"], "rect": Rect2(at, Vector2(wide, PATH_LINE - 0.15))})
+		at.x += wide + 0.2
+	if not steps.is_empty():
+		at.y += PATH_LINE
+	var text := ItemPath.text(id, ItemPath.last(id))
+	var high := _measured(text, width - PATH_MARK)
+	return {"steps": steps, "master": {"text": text, "rect": Rect2(PATH_MARK, at.y, width - PATH_MARK, high)}, "h": at.y + high}
+
+## Die Zahlenschritte: was allen gemeinsam ist, steht nur einmal davor oder dahinter („+4“ „+8“ „+14“ „Mult“).
+static func path_tokens(id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if ItemPath.steps(id) == 0:
+		return out
+	var words: Array = range(ItemPath.steps(id) + 1).map(func(step: int) -> PackedStringArray: return ItemPath.effect_at(id, step).split(" "))
+	var same := func(k: int) -> bool: return words.all(func(w: PackedStringArray) -> bool: return w.size() == words[0].size() and w[k] == words[0][k])
+	var first := 0
+	while same.call(first):
+		first += 1
+	var last: int = words[0].size() - 1
+	while same.call(last):
+		last -= 1
+	if first > 0:
+		out.append({"text": " ".join(words[0].slice(0, first)), "step": -1})
+	for step in words.size():
+		out.append({"text": " ".join(words[step].slice(first, last + 1)), "step": step})
+	if last < words[0].size() - 1:
+		out.append({"text": " ".join(words[0].slice(last + 1)), "step": -1})
+	return out
 
 static func line_count(text: String, width: float, font: Font) -> int:
 	var space := font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_PX).x

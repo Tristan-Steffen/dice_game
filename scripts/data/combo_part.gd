@@ -206,6 +206,11 @@ func instantiate() -> ComboPart:
 func has_levels() -> bool:
 	return (VALUES.get(id, []) as Array).size() == MAX_LEVEL
 
+## Die Stufe, in der ein Lauf mit diesen Wegen das Modul findet; base ist die ohne Ausbau.
+func found_level(base: int, paths: Dictionary) -> int:
+	var key := ItemPath.part(id)
+	return clampi(base + ItemPath.amount(paths, key) - ItemPath.value(key, 0), 1, MAX_LEVEL)
+
 ## DER Wert: Stufe plus Zuschlag, at_tier Reihen über der untersten.
 func value_at(at_level: int, at_tier := 0) -> float:
 	var table: Array = VALUES.get(id, [])
@@ -356,16 +361,33 @@ static func pool(secret_only: bool) -> Array[ComboPart]:
 	return out
 
 ## Gewichteter Griff nach Rarität; candidates darf nicht leer sein.
-static func pick_weighted(candidates: Array[ComboPart], rng: RandomNumberGenerator = null) -> ComboPart:
+static func pick_weighted(candidates: Array[ComboPart], rng: RandomNumberGenerator = null, paths := {}) -> ComboPart:
+	var weights := _weights(candidates, paths)
 	var total := 0.0
-	for part in candidates:
-		total += part.rarity_weight()
+	for weight in weights:
+		total += weight
 	var roll := (rng.randf() if rng != null else randf()) * total
-	for part in candidates:
-		roll -= part.rarity_weight()
+	for i in candidates.size():
+		roll -= weights[i]
 		if roll <= 0.0:
-			return part
+			return candidates[i]
 	return candidates.back()
+
+## Ausgebautes wiegt CardPack.PULL-fach, auf Kosten der übrigen SEINER Seltenheit: deren Summe bleibt.
+static func _weights(candidates: Array[ComboPart], paths: Dictionary) -> Array[float]:
+	var shares: Array[float] = []
+	var count := {}
+	var sum := {}
+	for part in candidates:
+		var share := float(CardPack.PULL) if ItemPath.step_in(paths, ItemPath.part(part.id)) > 0 else 1.0
+		shares.append(share)
+		count[part.rarity] = int(count.get(part.rarity, 0)) + 1
+		sum[part.rarity] = float(sum.get(part.rarity, 0.0)) + share
+	var out: Array[float] = []
+	for i in candidates.size():
+		var rare := candidates[i].rarity
+		out.append(candidates[i].rarity_weight() * (shares[i] * float(count[rare]) / float(sum[rare])))
+	return out
 
 ## Ein Laden-Modul (nie ein Schwarzmarkt-Teil), frisch.
 static func roll_shop(rng: RandomNumberGenerator = null) -> ComboPart:

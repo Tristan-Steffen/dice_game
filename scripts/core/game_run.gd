@@ -29,7 +29,7 @@ signal stage_changed
 signal expansions_changed
 
 ## BLOCK_COUNT Blöcke zu BLOCK_SIZE, jeder spielt USES_PER_BLOCK Hände je Etappe.
-const BLOCK_COUNT := 5
+const BLOCK_COUNT := 3
 const POOL_SIZE := BLOCK_COUNT * BLOCK_SIZE
 const USES_PER_BLOCK := 2
 const START_MONEY := 25  # [U]
@@ -41,9 +41,6 @@ const PROJECTOR_PRICE_STEP := 5
 const SECRET_PROJECTOR_CHANCE := 0.15
 ## Statisch, damit Tests die Auslage festhalten können.
 static var secret_projector_chance := SECRET_PROJECTOR_CHANCE
-## So viele Etappen gewinnen den Lauf; danach geht es nur im Endlos-Modus weiter.
-const STAGE_COUNT := 9
-
 const TIER_MAX := 10
 
 ## Feste Shop-Platzzahlen: drei Charms und vier Paket-Plätze in festen Bahnen
@@ -70,22 +67,50 @@ var money: int = 0:
 		money = value
 		money_changed.emit(money)
 
-# --- Etappe (docs/plan_drei_akte.md) ---
+# --- Etappe ---
 ## Die laufende oder zuletzt gespielte Etappe; null = der Eröffnungsladen.
 var stage: Stage = null
 ## Nummer der laufenden bzw. nächsten Etappe (1..); bis begin_stage die der gerade gewonnenen.
 var stage_number := 1
 var stages_won := 0
-## Nach dem Sieg weitergespielt: Akte ohne Ende.
-var endless := false
-## Regel des laufenden bzw. nächsten Bosses, sichtbar ab Beginn seines Akts, und die ids der schon gezogenen.
-var boss_rule: BarRule = null
-var boss_rules_seen: Array[String] = []
+# --- Ziele, Angebote, Prestige (docs/plan_ziele_angebote_prestige.md) ---
+## Summe der angenommenen Hebungen aller späteren Ziele; Nachlaß nur für das nächste.
+var goal_shift := 0
+var goal_relief := 0
+## Das zuletzt erreichte Ziel mit seiner Hebung und seinem Nachlaß (0 = noch keines).
+var last_goal := 0
+## Das offene Angebot (RunOffer.roll), {} = keines. Es liegt ab take_pot aus.
+var offer: Dictionary = {}
+## Hergegebene Blöcke: sie spielen und prägen in diesem Lauf nicht mehr.
+var retired_blocks: Array[int] = []
+## Beim Laufbeginn eingefroren: Aufwertungen (Upgrade-id -> Stufe), Wege (ItemPath-Schlüssel -> Schritt), Startsatz, Zusagen und die Stufe
+## der Startkosten.
+var perks: Dictionary = {}
+var paths: Dictionary = {}
+var start_set := StartSet.NORMAL
+var promised: Array[String] = []
+## Zusagen, die in diesem Lauf schon auslagen; jede gilt einmal.
+var promises_laid: Array[String] = []
+## Eröffnungspaket: im Eröffnungsladen ist noch ein Paket gratis.
+var opening_free_pack := false
+var cost_step := 0
+## Was jedes Ding beitrug (Wahlen nach dem Lauf).
+var usage := UsageMeter.new()
+## Was ein Charm in diesem Lauf zahlte (Straßenmusiker, Zinsgroschen): Charm-id -> Dollar.
+var path_paid: Dictionary = {}
+## Prestige-Angebote: erfüllte, und ob eines auf das nächste Ziel wartet. paid: der Lauf hat ausgezahlt.
+var prestige_deals := 0
+var prestige_pending := false
+var prestige_paid := false
+## In diesem Lauf dazugekommene Projektoren, ohne die des Laufbeginns und ohne Abzug hergegebener: der Preis des nächsten.
+var projectors_gained := 0
 ## Übrige Einsätze je Block und der Block der nächsten bzw. laufenden Hand (-1 = keiner gewählt).
 var block_uses: Array[int] = []
 var chosen_block := -1
 ## Der erste Wurf der Hand liegt: Blockwahl und Beenden sind gesperrt.
 var hand_open := false
+## Die ZUGABE ist offen: alle Einsätze sind gespielt, jeder spielende Block hat noch einen, zusammen sind sie EINE Hand.
+var encore_open := false
 ## Neuwürfe der liegenden Hand; ein zurückgenommener zählt nicht.
 var hand_rerolls := 0
 ## Genommene Hände der Etappe und ihre Punkte zusammen, auch verfallene.
@@ -133,6 +158,8 @@ var pending_parts: Array[ComboPart] = []
 var farkle_count: int = 0
 var stage_fumbles: int = 0
 var priced_fumbles: int = 0
+## Verbrauchte Freiwürfe der Etappe.
+var free_throws_used := 0
 var lumpensammler_value: int = 0  # Glückszahl, je Etappe neu (0 = kein Lumpensammler)
 var old_penny_payouts: int = 0  # Glücksgroschen: wächst erst NACH jeder Auszahlung
 ## Rampenlicht: die hervorgehobene Kombination dieser Etappe ("" = keine) und ob
@@ -166,14 +193,39 @@ const MARK_BARE := "bare"  # Neonmarker: gewertete materiallose Würfel
 ## sie zählen, entscheidet allein die Aschewolke.
 var ash_fumbles: int = 0
 
-static func new_run() -> GameRun:
+static func new_run(prestige: Prestige = null) -> GameRun:
 	var run := GameRun.new()
+	if prestige != null:
+		run.perks = prestige.levels.duplicate()
+		run.paths = prestige.paths.duplicate()
+		run.start_set = prestige.start_set
+		run.promised = prestige.promised.duplicate()
+		run.opening_free_pack = run.perk(Upgrade.OPENING_PACK) > 0
+		run.cost_step = prestige.step
 	for i in POOL_SIZE:
 		run.owned_pool.append(DieDefinition.standard())
 	run.money = START_MONEY
+	run._lay_start_set()
 	run._roll_secret_stock()  # der Schwarzmarkt steht ab dem Eröffnungsladen offen
-	run._roll_boss_rule(1)
 	return run
+
+## Startsatz: Würfel des ersten Blocks, Geld und Projektoren; ohne seine Aufwertung immer der normale.
+func _lay_start_set() -> void:
+	if perk(Upgrade.START_SET) <= 0 or not StartSet.CATALOG.has(start_set):
+		start_set = StartSet.NORMAL
+	var kit: Dictionary = StartSet.CATALOG[start_set]
+	for die: DieDefinition in owned_pool.slice(0, BLOCK_SIZE):
+		die.faces.assign(kit["faces"])
+		for face in die.faces.size():
+			if bool(kit["ruby"]) and die.faces[face] == 6:
+				die.set_face_material(face, DieMaterial.RUBY)
+	if int(kit["money"]) >= 0:
+		money = int(kit["money"])
+	projectors = clampi(START_PROJECTORS + perk(Upgrade.PROJECTOR) + int(kit["projectors"]), 1, MAX_PROJECTORS)
+
+## Stufe einer Aufwertung in diesem Lauf (0 = keine).
+func perk(id: String) -> int:
+	return int(perks.get(id, 0))
 
 ## Wirkende Charm-ids für Wertungen: Totems (Papagei/Echo) liefern die id ihres
 ## Nachbarn statt der eigenen; ein Totem auf Totem/Leere bleibt wirkungslos.
@@ -334,12 +386,19 @@ func charms_full() -> bool:
 func projector_price() -> int:
 	if projectors >= MAX_PROJECTORS:
 		return -1
-	return PROJECTOR_PRICE_STEP * (projectors - START_PROJECTORS + 1)
+	return PROJECTOR_PRICE_STEP * (projectors_gained + 1)
 
 func _add_projector() -> void:
 	projectors += 1
+	projectors_gained += 1
 	projectors_changed.emit()
 	charms_changed.emit()  # ein Platz ist frei geworden: Läden und Reihe ziehen nach
+
+## Ein Projektor geht. Sein Platz muß schon leer sein: die Reihe der Charms schneidet sonst den letzten ab.
+func _drop_projector() -> void:
+	projectors -= 1
+	projectors_changed.emit()
+	charms_changed.emit()
 
 ## Einziger Einzug eines Charms - Laden wie Schwarzmarkt gehen hier durch, damit
 ## der Sonderfall Lumpensammler (Glückszahl sofort würfeln) nie auseinanderläuft.
@@ -348,6 +407,7 @@ func _grant_charm(charm: Charm) -> bool:
 	if charms_full():
 		return false
 	owned_charms.append(charm)
+	usage.see(ItemPath.charm(charm.id))
 	if charm.id == Charm.RAG_COLLECTOR:
 		_roll_lumpensammler_value()
 	charms_changed.emit()
@@ -407,8 +467,18 @@ func purchase_pack(pack: Pack, price: int) -> bool:
 	if pack == null or store_full() or not shop_open():
 		return false
 	add_money(-price)
+	opening_free_pack = false
 	grant_pack(pack)
 	return true
+
+## So viele Nachschübe je Besuch sind gratis.
+func free_restocks() -> int:
+	return 1 + perk(Upgrade.RESTOCK)
+
+## Zusagen einer Art (ItemPath.CHARM usw.), die noch nicht auslagen.
+func open_promises(kind: String) -> Array[String]:
+	return promised.filter(func(key: String) -> bool:
+		return ItemPath.kind_of(key) == kind and not promises_laid.has(key))
 
 # --- Die PAKET-AUSWAHL -------------------------------------------------------------
 # Ein Paket wird beim ÖFFNEN gewürfelt: Optionen und Zahl der Wahlen
@@ -466,6 +536,7 @@ func _purchase_open(pack: Resource, price: int, rng: RandomNumberGenerator) -> P
 	if pack == null:
 		return null
 	add_money(-price)
+	opening_free_pack = false
 	return _open_pack(pack.duplicate(), rng)
 
 ## Kauft ein MODUL-PAKET: zahlen, drei Module würfeln - ALLE fallen nach pending_parts -,
@@ -477,7 +548,8 @@ func purchase_module_pack(module_pack: ModulePack, price: int,
 	if module_pack == null or not shop_open():
 		return out
 	add_money(-price)
-	for part in ModulePack.roll_contents(module_pack, PackChoice.OPTIONS, rng):
+	opening_free_pack = false
+	for part in ModulePack.roll_contents(module_pack, PackChoice.OPTIONS, rng, paths):
 		stash_part(part, true)
 		out.append(pending_parts[pending_parts.size() - 1])
 	module_keeps += mini(PackChoice.PICKS, out.size())
@@ -527,9 +599,11 @@ func _roll_pack_options(pack: Resource, rng: RandomNumberGenerator) -> Array:
 		return out
 	var card_pack := pack as CardPack
 	if card_pack.is_soul():
-		out.append_array(DiceOffer.roll_soul_cards(card_pack, owned_essence_ids(), rng))
+		out.append_array(DiceOffer.roll_soul_cards(card_pack, owned_essence_ids(), rng, paths))
 	else:
 		out.append_array(CardPack.roll_contents(card_pack, rng))
+	for card: Pack in out:
+		lift_pack(card, rng)
 	return out
 
 ## Die Auswahl, die gerade dran ist (null = keine).
@@ -578,6 +652,7 @@ func confirm_pack_choice(choice: PackChoice, indices: Array) -> Dictionary:
 ## Bewusst ohne Signal: das setzt der Aufrufer, damit eine Sammellieferung nur
 ## einmal meldet. Ist das Lager voll, wartet das Paket (store_waiting).
 func _stash_pack(pack: Pack) -> Pack:
+	lift_pack(pack)
 	pack_serial += 1
 	pack.pack_uid = pack_serial
 	if owned_packs.size() >= STORE_CAPACITY:
@@ -586,6 +661,11 @@ func _stash_pack(pack: Pack) -> Pack:
 	owned_packs.append(pack)
 	_sort_packs()
 	return pack
+
+## Legt die Stempel-Aufwertungen des Laufs auf eine Karte, je Karte einmal. Wo eine Karte GEZEIGT wird, bevor sie ins Lager
+## geht, steht der Aufruf schon dort: das gezeigte Stück ist das gebuchte.
+func lift_pack(pack: Pack, rng: RandomNumberGenerator = null) -> Pack:
+	return pack.lift(perks, paths, rng) if pack != null else null
 
 ## Rückt wartende Lieferungen nach, solange Platz ist (älteste zuerst). Der EINE Schreiber der
 ## Warteschlange; meldet je Nachrücker store_admitted. true = es rückte einer nach.
@@ -726,16 +806,23 @@ func grant_packs(packs: Array[Pack]) -> Array[Pack]:
 	return landed
 
 ## --- Prägungen je Werkstatt-Besuch -------------------------------------------------
-## Jeder Block nimmt EINE Prägung je Besuch; hier stehen die schon geprägten, die nächste Etappe leert
-## die Liste. Die Erdungsklemme prägt, ohne zu zählen, auch einen schon geprägten Block.
+## Jeder Block nimmt EINE Prägung je Besuch, mit dem Zweiten Druck einer davon zwei; hier steht je Prägung ihr Block, die nächste
+## Etappe leert die Liste. Die Erdungsklemme prägt, ohne zu zählen, auch einen schon geprägten Block.
 var pressed_blocks: Array[int] = []
 
 func block_pressable(k: int) -> bool:
-	return shop_open() and k >= 0 and k < block_count() and not pressed_blocks.has(k)
+	return shop_open() and k >= 0 and k < block_count() and not retired_blocks.has(k) \
+		and (not pressed_blocks.has(k) or second_press_open())
 
-## Blöcke, die in diesem Besuch noch eine Prägung frei haben.
+## Zweiter Druck: in diesem Besuch wurde noch kein Block zweimal geprägt.
+func second_press_open() -> bool:
+	return perk(Upgrade.SECOND_PRESS) > 0 and pressed_blocks.all(func(k: int) -> bool: return pressed_blocks.count(k) == 1)
+
+## Prägungen, die in diesem Besuch noch frei sind: je ungeprägtem Block eine, dazu der Zweite Druck.
 func presses_left() -> int:
-	return range(block_count()).filter(block_pressable).size()
+	var free := range(block_count()).filter(block_pressable)
+	var fresh := free.filter(func(k: int) -> bool: return not pressed_blocks.has(k)).size()
+	return fresh + int(second_press_open() and not free.is_empty())
 
 func press_allowed() -> bool:
 	return presses_left() > 0
@@ -796,21 +883,21 @@ func sitting_out_dice() -> Array[DieDefinition]:
 func card_stamp_terms() -> Dictionary:
 	return {"pointer_add": charm_ids().has(Charm.SOLDERING_IRON)}
 
-## Der Block auf der Bank (bench_block, auf die Blockzahl geklemmt).
+## Der Block auf der Bank (bench_block, auf die Blockzahl geklemmt); an die Stelle eines hergegebenen tritt der nächste.
 func bench_blocks() -> Array[int]:
 	var out: Array[int] = []
 	var count := block_count()
-	if count <= 0:
-		return out
-	var first := clampi(bench_block, 0, count - 1)
-	for k in mini(BENCH_BLOCKS, count):
-		out.append((first + k) % count)
+	var first := clampi(bench_block, 0, maxi(0, count - 1))
+	for n in count:
+		var k := (first + n) % count
+		if not retired_blocks.has(k) and out.size() < BENCH_BLOCKS:
+			out.append(k)
 	return out
 
-## Legt Block k auf die Bank, solange der Laden offen ist, auch einen schon geprägten. Der
+## Legt Block k auf die Bank, solange der Laden offen ist, auch einen schon geprägten, nie einen hergegebenen. Der
 ## Aufrufer verwirft den ungebuchten Plan, er gehört zum alten Block.
 func choose_bench_block(k: int) -> bool:
-	if not shop_open() or k < 0 or k >= block_count():
+	if not shop_open() or k < 0 or k >= block_count() or retired_blocks.has(k):
 		return false
 	if k != bench_block:
 		bench_block = k
@@ -1113,8 +1200,8 @@ static func _rand_index(rng: RandomNumberGenerator, count: int) -> int:
 	return rng.randi_range(0, count - 1) if rng != null else randi_range(0, count - 1)
 
 ## DIE PRÄGUNG: bucht den ganzen Plan atomar - erst das Brett in Planfolge (jede Stempelung auf
-## den Stand der vorigen), dann die Essenzen. Jeder Stempel kostet 1 Ladung (press_strikes Schläge); Essenzen brennen IMMER
-## aus. discharge: jeder Stempel gibt alle Ladungen als discharge_shots zufällige Lagen (Brett −1 =
+## den Stand der vorigen), dann die Essenzen. Jeder Stempel und jede Essenz kostet 1 Ladung (press_strikes
+## Schläge); eine leere Essenz rettet auch die Zwinge nicht. discharge: jeder Stempel gibt alle Ladungen als discharge_shots zufällige Lagen (Brett −1 =
 ## ein Block neben der Bank), kostet Energie und zählt die Treffer je Seite. Die
 ## Erdungsklemme läßt die Prägung stehen. Ungültig = {} und nichts gebucht.
 ## {steps, free, burned, kept (Zwinge), residual, energy, money, sit_out}.
@@ -1274,9 +1361,40 @@ func merge_targets(part: ComboPart) -> Array[Vector2i]:
 				out.append(Vector2i(row, slot))
 	return out
 
-## Die Belegung, mit der gewertet wird.
+## Die Belegung, mit der gewertet wird: samt den Gästen aus der Nachbarreihe, hinter den echten Steckplätzen.
 func scoring_parts() -> Dictionary:
-	return combo_parts
+	return ComboPartEffects.with_guests(combo_parts, paths)
+
+## Wo das Modul eines Wertungs-Platzes wirklich steckt: Vector2i(Reihe, Steckplatz), slot -1 = nirgends mehr.
+func socket_home(row: int, slot: int) -> Vector2i:
+	var guest := slot - ComboRows.SLOTS_PER_ROW
+	if guest < 0:
+		return Vector2i(row, slot)
+	var homes := ComboPartEffects.guest_homes(combo_parts, row, paths)
+	return homes[guest] if guest < homes.size() else Vector2i(row, -1)
+
+## Wirkt ein Anlasser in der nächsten Hand?
+func starter_fires() -> bool:
+	return DiceScoring.starter_fires({DiceScoring.CTX_FIRST_HAND: first_hand(), DiceScoring.CTX_BLOCK_HANDS: block_mark(MARK_HANDS),
+		DiceScoring.CTX_PATHS: paths})
+
+## Mißt eine gewertete Hand (UsageMeter), nach ihrer Schrittliste und vor book_combo_scored; ändert nur usage.
+func measure_hand(key: String, values: Array[int], materials: Array[String], ctx: Dictionary, total: float) -> void:
+	for id in owned_charm_ids():
+		usage.see(ItemPath.charm(id))
+	for row: int in combo_parts:
+		for part: ComboPart in combo_parts[row]:
+			if part != null:
+				usage.see(ItemPath.part(part.id))
+	for def in owned_pool:
+		if def != null and def.essence_id != "":
+			usage.see(ItemPath.essence(def.essence_id))
+	usage.measure(key, values, charm_ids(), materials, scoring_parts(), ctx, total)
+
+## Merkt, was ein Charm zahlte, dessen Meisterschritt danach fragt.
+func note_path_paid(charm_id: String, amount: int) -> void:
+	if charm_id == Charm.STREET_MUSICIAN or charm_id == Charm.INTEREST_PENNY:
+		path_paid[charm_id] = int(path_paid.get(charm_id, 0)) + amount
 
 ## Ein echter Fumble scharft jeden gesteckten Nachbrenner (counter 1 = scharf).
 func _arm_afterburners() -> void:
@@ -1312,6 +1430,7 @@ func stash_part(part: ComboPart, from_pack := false, from_pot := false, from_sec
 	own.from_pot = from_pot and not from_pack
 	own.from_secret_full = from_secret_full
 	pending_parts.append(own)
+	usage.see(ItemPath.part(own.id))
 	pending_parts_changed.emit()
 	return own
 
@@ -1492,9 +1611,9 @@ func _fit_sockets(sockets: Array, count: int) -> Array:
 func stage_running() -> bool:
 	return stage != null and stage.is_running()
 
-## Wertet dieser Balken die Hand gerade unter der Regel des Bosses?
-func under_rule(bar: int) -> bool:
-	return stage_running() and stage.under_rule(bar)
+## Ist das die Mitte in der laufenden Ziel-Etappe?
+func at_goal(bar: int) -> bool:
+	return stage_running() and stage.at_goal(bar)
 
 ## Laden, Schwarzmarkt und Werkstatt: offen nur zwischen den Etappen.
 func shop_open() -> bool:
@@ -1503,37 +1622,128 @@ func shop_open() -> bool:
 func run_lost() -> bool:
 	return stage != null and stage.phase == Stage.Phase.LOST
 
-## Der Lauf ist gewonnen: die letzte Etappe ist geschafft.
-func run_won() -> bool:
-	return stages_won >= STAGE_COUNT
+# --- Ziele ---
 
-## Der Sieg steht und wartet auf die Wahl: Ende oder Endlos.
-func victory_pending() -> bool:
-	return run_won() and not endless
+## Level, das die laufende bzw. nächste Ziel-Etappe verlangt.
+func goal_level() -> int:
+	return _goal_at(Stage.goal_index(_next_number(stage)))
 
-## ENDLOS: der gewonnene Lauf geht weiter.
-func enter_endless() -> bool:
-	if not victory_pending():
-		return false
-	endless = true
+## Level über (positiv) oder unter (negativ) dem laufenden bzw. nächsten Ziel.
+func lead() -> int:
+	return (stage.level() if stage != null else 0) - goal_level()
+
+## Ziel Nummer index (1..). Der Nachlaß gilt nur dem, das gerade ansteht.
+func _goal_at(index: int) -> int:
+	var relief := goal_relief if index == Stage.goal_index(_next_number(stage)) else 0
+	return Stage.LEVELS_PER_GOAL * index + goal_shift - relief
+
+## Die Etappe, die läuft oder als nächste beginnt.
+func _next_number(shown: Stage) -> int:
+	if shown == null:
+		return stage_number
+	return shown.number + (1 if shown.phase == Stage.Phase.WON else 0)
+
+func _roll_offer(rng: RandomNumberGenerator) -> void:
+	offer = RunOffer.roll(self, rng)
+	for card: Dictionary in offer.get("cards", []):
+		lift_pack(card.get("pack"), rng)
+
+## Bucht Karte index des offenen Angebots, alles oder nichts; charm (Platz in owned_charms) und block nennen, was weicht,
+## und gelten nur, wo die Karte sie jetzt verlangt. Beleg {id, kind, shift, uid (Essenz oder Stempel), projector (+1, −1
+## oder 0), money, charm, block}, −1 = keines; {} = nichts gebucht.
+func book_offer(index: int, charm := -1, block := -1, _rng: RandomNumberGenerator = null) -> Dictionary:
+	if offer.is_empty() or not shop_open() or index < 0 or index >= (offer["cards"] as Array).size():
+		return {}
+	var card: Dictionary = offer["cards"][index]
+	var id := String(card["id"])
+	var essence := String(card["essence"])
+	var sells := RunOffer.needs_charm(self, id)
+	var takes_block := RunOffer.TAKES_BLOCK.has(id)
+	if not RunOffer.can_fulfil(self, id) or (essence != "" and not RunOffer.essence_free(self, essence)) \
+			or (sells and (charm < 0 or charm >= owned_charms.size())) or (takes_block and not block_givable(block)):
+		return {}
+	var kind := String(offer["kind"])
+	var shift := int(offer["shift"])
+	var out := {"id": id, "kind": kind, "shift": shift, "uid": -1, "projector": 0, "money": 0,
+		"charm": charm if sells else -1, "block": block if takes_block else -1}
+	offer = {}  # vor dem ersten Signal: ein Hörer bucht nicht noch einmal
+	match kind:
+		RunOffer.AHEAD:
+			goal_shift += shift
+		RunOffer.BEHIND:
+			goal_relief = -shift
+	if RunOffer.TAKES_PROJECTOR.has(id):
+		if sells:
+			out["money"] = charm_sell_value(charm)
+			sell_charm(charm)
+		_drop_projector()
+		out["projector"] = -1
+	if takes_block:
+		_retire_block(block)
+	if RunOffer.GIVES_PROJECTOR.has(id):
+		_add_projector()
+		_renew_projector_offer()
+		out["projector"] = 1
+	var pack: Pack = Pack.essence_card(essence) if essence != "" else card["pack"]
+	if id == RunOffer.SWAP_ENERGY_STAMP:
+		spend_energy(energy)
+	if pack != null:
+		out["uid"] = grant_pack(pack).pack_uid
+	elif id == RunOffer.ESSENCE:
+		out["money"] = RunOffer.ESSENCE_CASH
+		add_money(RunOffer.ESSENCE_CASH)
+	if id == RunOffer.PRESTIGE:
+		prestige_pending = true
 	stage_changed.emit()
-	return true
+	return out
 
-func _roll_boss_rule(boss: int, rng: RandomNumberGenerator = null) -> void:
-	boss_rule = StageRewards.roll_boss_rule(self, boss, rng)
-	if boss_rule == null:
+func decline_offer() -> void:
+	if offer.is_empty():
 		return
-	if boss_rules_seen.has(boss_rule.id):
-		boss_rules_seen.clear()
-	boss_rules_seen.append(boss_rule.id)
+	offer = {}
+	stage_changed.emit()
+
+## Hände einer vollen Etappe samt Zugabe.
+func hands_per_stage() -> int:
+	return playing_blocks().size() * USES_PER_BLOCK + (1 if perk(Upgrade.ENCORE) > 0 else 0)
+
+## Blöcke, die der Lauf noch hat und in denen Würfel liegen.
+func playing_blocks() -> Array[int]:
+	var out: Array[int] = []
+	out.assign(range(block_count()).filter(_block_plays))
+	return out
+
+func _block_plays(k: int) -> bool:
+	return not retired_blocks.has(k) and not block_dice(k).is_empty()
+
+## Läßt sich Block k für ein Angebot hergeben?
+func block_givable(k: int) -> bool:
+	var playing := playing_blocks()
+	return shop_open() and playing.has(k) and playing.size() > RunOffer.MIN_BLOCKS
+
+## Nimmt Block k für den Rest des Laufs aus dem Spiel.
+func _retire_block(k: int) -> void:
+	if not retired_blocks.has(k):
+		retired_blocks.append(k)
+	if k < block_uses.size():
+		block_uses[k] = 0
+	if chosen_block == k:
+		chosen_block = -1
+	var bench := bench_blocks()
+	if not bench.is_empty():
+		bench_block = bench[0]
+	press_changed.emit()
+	pool_changed.emit()
 
 ## ETAPPENBEGINN (der Laden schließt): Etappen-Marken zurück, die Balken stehen, wie die vorige sie ließ. Ein noch
-## nicht genommener Topf verfällt nie. false = läuft schon, verloren, oder der Sieg wartet auf Endlos.
+## nicht genommener Topf verfällt nie, ein offenes Angebot schon. false = läuft schon oder verloren.
 func begin_stage(rng: RandomNumberGenerator = null) -> bool:
-	if not shop_open() or victory_pending():
+	if not shop_open():
 		return false
 	if pot_payout_pending:
 		take_pot()
+	offer = {}  # nach take_pot, das eines auslegt
+	opening_free_pack = false
 	var from := stage
 	if from != null:
 		stage_number = stages_won + 1
@@ -1542,9 +1752,10 @@ func begin_stage(rng: RandomNumberGenerator = null) -> bool:
 	sit_out_next = -1
 	block_uses.clear()
 	for k in block_count():
-		block_uses.append(0 if k == sitting_out_block() or block_dice(k).is_empty() else USES_PER_BLOCK)
+		block_uses.append(USES_PER_BLOCK if _block_plays(k) and k != sitting_out_block() else 0)
 	chosen_block = -1
 	hand_open = false
+	encore_open = false
 	hand_rerolls = 0
 	hands_taken = 0
 	stage_points = 0.0
@@ -1555,13 +1766,20 @@ func begin_stage(rng: RandomNumberGenerator = null) -> bool:
 	bench_block = clampi(bench_block, 0, maxi(0, block_count() - 1))
 	reset_stage_charms()
 	_begin_rig_round()
-	stage = Stage.new(stage_number, from, boss_rule if Stage.is_boss(stage_number) else null)
+	stage = Stage.new(stage_number, from, _goal_at(Stage.goal_index(stage_number)), cost_scale())
+	if BarRule.ENABLED and stage.goal_stage:
+		_lay_rule(rng)
 	if (stage.bars[Stage.CENTER]["kinds"] as Array).is_empty():
 		stage.set_kinds(StageRewards.roll_kinds(self, stage, rng))
 	pot_changed.emit()
 	press_changed.emit()
 	stage_changed.emit()
 	return true
+
+func _lay_rule(rng: RandomNumberGenerator) -> void:
+	var rule := StageRewards.roll_rule(self, Stage.goal_index(stage_number), rng)
+	if rule != null:
+		stage.bars[Stage.CENTER]["rules"].append(rule)
 
 ## Etappen-Marken der Charms und Essenzen; Lumpensammler und Rampenlicht würfeln neu.
 func reset_stage_charms() -> void:
@@ -1593,11 +1811,12 @@ func _roll_call(rng: RandomNumberGenerator = null) -> void:
 func uses_left(block: int) -> int:
 	return block_uses[block] if block >= 0 and block < block_uses.size() else 0
 
-## „Erste Hand“ der Charms, Essenzen und Module: die erste genommene der Etappe und beim Boss die erste an der Mitte.
+## „Erste Hand“ der Charms, Essenzen und Module: die erste genommene der Etappe und in der Ziel-Etappe die erste
+## an der Mitte.
 func first_hand(bar := -1) -> bool:
 	if hands_taken == 0:
 		return true
-	return bar == Stage.CENTER and under_rule(bar) and int(stage.bars[bar]["hands"]) == 0
+	return bar == Stage.CENTER and at_goal(bar) and int(stage.bars[bar]["hands"]) == 0
 
 ## Hat der Block noch alle Einsätze? Ein zurückbekommener zählt als nicht gespielt.
 func is_first_use(block: int) -> bool:
@@ -1617,10 +1836,29 @@ func _mark_block(mark: String, count: int) -> void:
 
 ## Übrige Hände der Etappe; die laufende zählt mit, bis sie gebucht ist.
 func hands_left() -> int:
+	return _hands_in(block_uses, encore_open)
+
+static func _hands_in(uses: Array[int], encore: bool) -> int:
+	if encore:
+		return 1
 	var n := 0
-	for uses in block_uses:
-		n += uses
+	for left in uses:
+		n += left
 	return n
+
+## Die Einsätze nach der laufenden Hand: {uses, encore}. Mit dem letzten öffnet einmal die Zugabe; nach ihr ist alles gespielt.
+func _uses_after(refund: bool) -> Dictionary:
+	var uses := block_uses.duplicate()
+	if encore_open:
+		uses.fill(0)
+		return {"uses": uses, "encore": false}
+	if uses_left(chosen_block) > 0 and not refund:
+		uses[chosen_block] -= 1
+	var encore := perk(Upgrade.ENCORE) > 0 and _hands_in(uses, false) <= 0
+	if encore:
+		for k in uses.size():
+			uses[k] = 1 if _block_plays(k) and k != sitting_out_block() else 0
+	return {"uses": uses, "encore": encore}
 
 ## Darf jetzt eine Hand beginnen (Block wählen, dann werfen)?
 func can_start_hand() -> bool:
@@ -1646,9 +1884,10 @@ func _close_hand(refund: bool) -> void:
 	hand_open = false
 	if chosen_block < 0 or chosen_block >= block_uses.size():
 		return
-	if not refund:
-		block_uses[chosen_block] = maxi(0, block_uses[chosen_block] - 1)
-	if block_uses[chosen_block] <= 0:
+	var after := _uses_after(refund)
+	block_uses.assign(after["uses"])
+	encore_open = after["encore"]
+	if block_uses[chosen_block] <= 0 or encore_open:
 		chosen_block = -1
 
 ## Bumerang: behält der Block bei der nächsten genommenen Hand seinen Einsatz?
@@ -1660,7 +1899,7 @@ func boot_mutes() -> bool:
 	return hands_taken == 0 and charm_ids().has(Charm.BOOTSTRAP)
 
 ## Gießt eine Hand auf on (die Etappe oder ihre Kopie): erst ihr eigener Balken, dann was Charms weiterleiten, je Balken
-## in einem Guß, die Mitte zuletzt. Beim Boss kommt nichts Zusätzliches in die Mitte, sonst umginge es seine Regel.
+## in einem Guß, die Mitte zuletzt.
 ## first: gilt sie an ihrem Balken als erste Hand. Belege in Folge, der erste ist der der Hand ({} = nicht erlaubt); die
 ## übrigen nennen in by ihre Charms.
 func _pour_hand(on: Stage, bar: int, points: float, facts: Dictionary, first: bool, book: bool,
@@ -1691,7 +1930,7 @@ func _pour_hand(on: Stage, bar: int, points: float, facts: Dictionary, first: bo
 			spilled += float(out.back()["wasted"])
 	var valve := minf(1.0, CharmEffects.RELIEF_VALVE_SHARE * ids.count(Charm.RELIEF_VALVE))
 	var center := spilled * valve + (copied if bar != Stage.CENTER else 0.0)
-	if center <= 0.0 or on.under_rule(Stage.CENTER):
+	if center <= 0.0:
 		return out
 	for receipt in out:
 		receipt["wasted"] = float(receipt["wasted"]) * (1.0 - valve)
@@ -1702,8 +1941,10 @@ func _pour_hand(on: Stage, bar: int, points: float, facts: Dictionary, first: bo
 	return out
 
 ## Der Charm, der dem Block seinen Einsatz läßt ("" = keiner): Bumerang, sonst das Perpetuum mobile, wenn die Hand
-## einen Seitenbalken füllt.
+## einen Seitenbalken füllt. Die Zugabe gibt nie einen zurück.
 func _refund_by(receipts: Array[Dictionary]) -> String:
+	if encore_open:
+		return ""
 	if _boomerang_ready():
 		return Charm.RECYCLING
 	if charm_ids().has(Charm.PERPETUAL_MOTION) and receipts.any(func(receipt: Dictionary) -> bool:
@@ -1778,6 +2019,7 @@ func _settle_receipt(receipt: Dictionary, rng: RandomNumberGenerator) -> Diction
 			var section := int(step["sections"][m])
 			var rolled := StageRewards.roll_pieces(self, stage, step["kinds"][m], rng, room)
 			for piece in rolled:
+				lift_pack(piece["item"].get("pack"), rng)
 				pot.add_loot(piece["item"])
 				pieces.append({"step": n, "section": section, "item": piece["item"], "extra": piece["extra"]})
 				legendary += int(int(piece["item"]["tier"]) == Pack.RARITY_LEGENDARY)
@@ -1796,12 +2038,15 @@ func _settle_receipt(receipt: Dictionary, rng: RandomNumberGenerator) -> Diction
 func can_finish_stage() -> bool:
 	return stage != null and stage.can_finish() and not hand_open
 
-## BEENDEN: die gesicherte Etappe endet vor der letzten Hand, jede ungespielte bringt 1 ⚡ (Überlauf verfällt). Beleg des
-## Siegs, {} = nicht erlaubt.
+## BEENDEN: die gesicherte Etappe endet vor der letzten Hand, jede ungespielte bringt 1 ⚡ (Überlauf verfällt), die
+## Zugabe keine. Beleg des Siegs, {} = nicht erlaubt.
 func finish_stage(rng: RandomNumberGenerator = null) -> Dictionary:
 	if not can_finish_stage() or not stage.finish():
 		return {}
-	var spare := hands_left()
+	var spare := 0 if encore_open else hands_left()
+	if encore_open:
+		encore_open = false
+		block_uses.fill(0)
 	_win_stage(rng, spare, spare - add_energy(spare))
 	stage_changed.emit()
 	return last_win
@@ -1816,22 +2061,26 @@ func _conclude(rng: RandomNumberGenerator) -> String:
 	return reason
 
 ## Die Etappe endet gewonnen (Buchung vor dem Licht): der Schwarzmarkt füllt sich nach, der Topf wartet aufs Nehmen
-## (pot_payout_pending), ein besiegter Boss macht dem nächsten Platz. spare, energy: ungespielte Hände und was sie brachten.
+## (pot_payout_pending), ein erreichtes Ziel erfüllt das Prestige-Angebot und verbraucht den Nachlaß. spare, energy_got:
+## ungespielte Hände und was sie brachten.
 func _win_stage(rng: RandomNumberGenerator, spare := 0, energy_got := 0) -> void:
 	stages_won += 1
+	if stage.goal_stage:
+		if prestige_pending:
+			prestige_deals += 1
+		prestige_pending = false
+		goal_relief = 0
+		last_goal = stage.target
 	priced_fumbles = 0  # die Etappe ist gewonnen, die Lampen gehen sofort aus
 	restock_sold_secret_offers()
 	_open_vault()
-	if stage.boss:
-		_roll_boss_rule(Stage.act_of(stage.number) + 1, rng)
 	rig.new_leg()
 	_roll_rig_offers(rng)
 	pot_payout_pending = true
 	pot_changed.emit()
 	press_changed.emit()
-	last_win = {"number": stage.number, "boss": stage.boss, "target": stage.target, "level": stage.level(),
-		"levels": stage.levels_won(), "hands": spare, "energy": energy_got, "loot": pot.loot.duplicate(),
-		"run_won": victory_pending()}
+	last_win = {"number": stage.number, "goal_stage": stage.goal_stage, "target": stage.target, "level": stage.level(),
+		"levels": stage.levels_won(), "hands": spare, "energy": energy_got, "loot": pot.loot.duplicate()}
 
 ## Die gewerteten Kombinationen des Laufs, meistgespielte zuerst, bei Gleichstand die ranghöhere.
 func usual_combos() -> Array[String]:
@@ -1844,12 +2093,12 @@ func usual_combos() -> Array[String]:
 	return out
 
 ## Die Wertungs-Schlüssel, die nur an diesem Balken gelten ({} = kein Balken). Nie in Erkennung, Auswahl oder
-## Fumble-Prüfung davor. Ohne rules bleiben nur die Marken Regel und erste Hand.
+## Fumble-Prüfung davor. Ohne rules bleiben nur die Marken Ziel und erste Hand.
 func bar_score_ctx(bar: int, rules := true) -> Dictionary:
 	if not stage_running() or bar < 0 or bar >= stage.bars.size():
 		return {}
 	var out := stage.score_ctx(bar, usual_combos()) if rules else {}
-	out[DiceScoring.CTX_UNDER_RULE] = under_rule(bar)
+	out[DiceScoring.CTX_AT_GOAL] = at_goal(bar)
 	out[DiceScoring.CTX_FIRST_HAND] = first_hand(bar)
 	out[CharmEffects.CTX_MUTED] = boot_mutes()
 	return out
@@ -1874,7 +2123,7 @@ static func margin_of(average: float, need: float) -> String:
 
 ## Die Etappe für alle Ansichten als reine Werte (Aufbau in scripts/core/CLAUDE.md).
 func stage_state() -> Dictionary:
-	return _state_of(stage, hands_left(), block_uses, hand_open)
+	return _state_of(stage, block_uses, encore_open, hand_open)
 
 ## Der Stand, wenn die liegende Hand mit points an Balken i geht, ohne zu buchen: {receipt (dazu won), flows (was Charms
 ## weiterleiten), refunded_by, state, lost_reason}. facts {combo} nennt die gewertete Kombination; Stücke, Ansichten und neue Arten zeigt er nicht.
@@ -1887,39 +2136,44 @@ func preview_assign(i: int, points: float, facts := {}) -> Dictionary:
 	if receipt.is_empty():
 		return {}
 	var refunded_by := _refund_by(receipts)
-	var uses := block_uses.duplicate()
-	if uses_left(chosen_block) > 0 and refunded_by == "":
-		uses[chosen_block] -= 1
-	var left := 0
-	for n: int in uses:
-		left += n
-	var reason := after.conclude(left)
+	var then := _uses_after(refunded_by != "")
+	var reason := after.conclude(_hands_in(then["uses"], then["encore"]))
 	receipt["won"] = after.phase == Stage.Phase.WON
-	return {"receipt": receipt, "flows": receipts.slice(1), "refunded_by": refunded_by, "state": _state_of(after, left, uses, false), "lost_reason": reason}
+	return {"receipt": receipt, "flows": receipts.slice(1), "refunded_by": refunded_by, "state": _state_of(after, then["uses"], then["encore"], false),
+		"lost_reason": reason}
 
 const PHASE_SHOP := "shop"
 const PHASE_NAMES := {Stage.Phase.RUNNING: "running", Stage.Phase.WON: "won", Stage.Phase.LOST: "lost"}
 const BAR_KINDS: Array[String] = ["amount", "center", "rarity"]
 
-func _state_of(shown: Stage, left: int, uses: Array[int], open: bool) -> Dictionary:
+## Die Zugabe im Stand: sie kommt noch, sie ist die nächste oder laufende Hand ("" = keine).
+const ENCORE_AHEAD := "ahead"
+const ENCORE_OPEN := "open"
+
+func _state_of(shown: Stage, uses: Array[int], encore: bool, open: bool) -> Dictionary:
+	var left := _hands_in(uses, encore)
+	var ahead := perk(Upgrade.ENCORE) > 0 and not encore and (shown == null or (shown.is_running() and left > 0))
 	var bars: Array[Dictionary] = []
 	if shown != null:
 		for i in shown.bars.size():
 			bars.append(_bar_view(shown.bars[i], i))
-	var boss := _boss_view(shown)
-	var need := (shown if shown != null else Stage.new()).points_to(int(boss["target"]))
-	# Bis zum Boss zählen auch die Hände der Etappen dazwischen.
-	var hands := int(boss["away"]) * BLOCK_COUNT * USES_PER_BLOCK + (left if shown != null and shown.phase != Stage.Phase.WON else 0)
+	var level := shown.level() if shown != null else 0
+	var goal := _goal_view(shown, level)
+	var need := (shown if shown != null else Stage.new(1, null, -1, cost_scale())).points_to(int(goal["target"]))
+	# Bis zum Ziel zählen auch die Hände der Etappen dazwischen.
+	var hands := int(goal["away"]) * hands_per_stage() \
+		+ (left + int(ahead) if shown != null and shown.phase != Stage.Phase.WON else 0)
 	var per_hand := need / maxi(1, hands)
 	var finishable := shown != null and shown.can_finish()
 	return {"phase": PHASE_SHOP if shown == null else PHASE_NAMES[shown.phase],
-		"number": stage_number, "count": STAGE_COUNT, "act": Stage.act_of(stage_number), "endless": endless,
-		"victory": victory_pending(), "bars": bars,
+		"number": stage_number, "goal": goal, "prestige": _prestige_view(level), "bars": bars,
 		"uses_left": uses.duplicate(), "uses_per_block": USES_PER_BLOCK, "chosen_block": chosen_block,
+		"hands_per_stage": hands_per_stage(), "retired": retired_blocks.duplicate(),
 		"hands_left": left, "hands_taken": hands_taken, "hand_log": hand_log.duplicate(), "hand_open": open,
-		"level": shown.level() if shown != null else 0, "levels_won": shown.levels_won() if shown != null else 0,
+		"level": level, "levels_won": shown.levels_won() if shown != null else 0,
 		"secured": shown != null and shown.secured(), "can_finish": finishable and not open,
-		"finish_energy": left if finishable else 0, "boss": boss,
+		"finish_energy": left if finishable and not encore else 0,
+		"encore": ENCORE_OPEN if encore else (ENCORE_AHEAD if ahead else ""),
 		"rise_chance": shown.rise_chance() if shown != null else Stage.rise_at(0),
 		"odds": shown.odds() if shown != null else Stage.odds_at(0),
 		"points_needed": need, "needed_per_hand": per_hand, "average_hand": average_hand(),
@@ -1927,18 +2181,24 @@ func _state_of(shown: Stage, left: int, uses: Array[int], open: bool) -> Diction
 		"lost_reason": shown.lost_reason(left) if shown != null else "",
 		"presses_left": presses_left(), "pressable": range(block_count()).map(block_pressable)}
 
-## Der laufende, sonst der nächste Boss. away zählt die Etappen, die bis zu ihm noch beginnen, ihn selbst eingeschlossen
-## (0 = er läuft).
-func _boss_view(shown: Stage) -> Dictionary:
+## Das laufende, sonst das nächste Ziel. away zählt die Etappen, die bis dahin noch beginnen, die Ziel-Etappe
+## eingeschlossen (0 = sie läuft).
+func _goal_view(shown: Stage, level: int) -> Dictionary:
 	var begun := 0 if shown == null else shown.number
-	var over := shown == null or shown.phase == Stage.Phase.WON
-	var at := begun + 1 if over else begun
-	var index := Stage.act_of(at)
-	var active := not over and shown.boss
-	var number := begun if active else index * Stage.STAGES_PER_ACT
-	var played: Array = shown.bars[Stage.CENTER]["combos"] if active else []
-	return {"active": active, "number": number, "index": index, "away": number - begun, "target": Stage.target_of(at),
-		"rule": _rule_view(boss_rule, played) if boss_rule != null else {}}
+	var index := Stage.goal_index(_next_number(shown))
+	var number := index * Stage.STAGES_PER_GOAL
+	var target := _goal_at(index)
+	return {"active": number == begun, "number": number, "index": index, "away": number - begun, "target": target,
+		"lead": level - target}
+
+## now: was der Lauf zahlte, gäbe man jetzt auf; worth: der Wert des Levels selbst.
+func _prestige_view(level: int) -> Dictionary:
+	return {"now": Prestige.worth_of(self, true), "worth": Prestige.payout(level, cost_step, prestige_deals),
+		"step": cost_step, "deals": prestige_deals, "pending": prestige_pending}
+
+## So viel mal teurer sind die Balken dieses Laufs.
+func cost_scale() -> float:
+	return Prestige.start_scale(cost_step)
 
 ## fresh: die Stücke fielen eben erst und liegen sicher noch.
 func _bar_view(bar: Dictionary, i: int, fresh := false) -> Dictionary:
@@ -2010,7 +2270,7 @@ const STAMP_PACKS := 2  # [U]
 ## Würfelt EINEN Zahlen-Stempel der Frankiermaschine aus - noch ohne grant: er liegt erst im Lager, wenn sein Meteor
 ## angekommen ist.
 func roll_stamp_pack() -> Pack:
-	return Pack.number_pack()
+	return lift_pack(Pack.number_pack())
 
 ## Neue Glückszahl würfeln und sie in die Beschreibung jedes Lumpensammlers
 ## schreiben (die Karten-Instanzen, die der Dock live liest).
@@ -2034,11 +2294,27 @@ func claim_spotlight(combo_key: String) -> bool:
 func growth_of(combo_key: String) -> Vector2i:
 	return combo_growth.get(combo_key, Vector2i.ZERO)
 
-## Was die Wertung als Grundwert-Zuwachs liest.
+## Was die Wertung als Grundwert-Zuwachs liest: das Wachstum des Laufs samt der Aufwertung der Kombination.
 func scoring_combo_growth() -> Dictionary:
-	return combo_growth.duplicate()
+	var out := combo_growth.duplicate()
+	for key: String in Upgrade.COMBO_STEPS:
+		var bonus := Upgrade.combo_bonus(key, perk(Upgrade.combo(key)))
+		if bonus != Vector2i.ZERO:
+			out[key] = growth_of(key) + bonus
+	return out
 
-## Wachstum einer Kombination - für die Anzeige ihrer Zeile.
+## Krit einer Reihe am Schluß der Hand (Aufwertung), 1 = keiner.
+func row_crit(row: int) -> float:
+	return Upgrade.row_crit_factor(row, perk(Upgrade.row_crit(row)))
+
+func _row_crits() -> Dictionary:
+	var out := {}
+	for row in Upgrade.ROW_CRITS.size():
+		if row_crit(row) > 1.0:
+			out[row] = row_crit(row)
+	return out
+
+## Zuwachs einer Kombination - für die Anzeige ihrer Zeile.
 func combo_bonus_of(combo_key: String) -> Vector2i:
 	return scoring_combo_growth().get(combo_key, Vector2i.ZERO)
 
@@ -2112,12 +2388,13 @@ func apply_glaze_brush(defs: Array[DieDefinition], face_indices: Array[int],
 func reset_stage_counters() -> void:
 	_block_marks.clear()
 	stage_fumbles = 0
+	free_throws_used = 0
 
 ## Gespeicherte Basispunkte dieses Würfel-Exemplars (0 = leer).
-func phosphor_store(die: DieDefinition) -> int:
+func phosphor_store(die: DieDefinition) -> float:
 	if die == null or die.essence_id != Essence.PHOSPHORESCENCE:
-		return 0
-	return int(essence_phosphor_store.get(die.get_instance_id(), 0))
+		return 0.0
+	return float(essence_phosphor_store.get(die.get_instance_id(), 0.0))
 
 ## Gespeicherter Mult dieses Würfel-Exemplars - nur die Leuchtstoffröhre füllt ihn.
 func phosphor_mult(die: DieDefinition) -> float:
@@ -2138,8 +2415,8 @@ func note_phosphor_stores(defs: Array[DieDefinition], breakdown: Dictionary) -> 
 		if defs[slot].essence_id != Essence.PHOSPHORESCENCE:
 			continue
 		var key := defs[slot].get_instance_id()
-		essence_phosphor_store[key] = int(essence_phosphor_store.get(key, 0)) \
-			+ int(step.get("base_contribution", 0))
+		essence_phosphor_store[key] = float(essence_phosphor_store.get(key, 0.0)) \
+			+ float(step.get("base_contribution", 0.0))
 		if keeps_mult:
 			essence_phosphor_mult[key] = float(essence_phosphor_mult.get(key, 0.0)) \
 				+ float(step.get("mult_contribution", 0.0))
@@ -2152,17 +2429,24 @@ func note_hand_counters(breakdown: Dictionary) -> void:
 
 # --- Der Fumble ----------------------------------------------------------------------
 
-## Wer fängt den nächsten Fumble ab (Charm-id, "" = niemand)? In dieser Folge; Anker und Löschgas prüft der Aufrufer davor.
+## Übrige FREIWÜRFE der Etappe; −1 = der Lauf hat keinen.
+func free_throws_left() -> int:
+	var owned := perk(Upgrade.FREE_THROW)
+	return maxi(0, owned - free_throws_used) if owned > 0 else -1
+
+## Wer fängt den nächsten Fumble ab (Charm-id oder Upgrade.FREE_THROW, "" = niemand)? In dieser Folge; Anker und Löschgas prüft der Aufrufer davor.
 func fumble_shield() -> String:
 	var ids := charm_ids()
 	if ids.has(Charm.CHIMNEY_SWEEP) and block_mark(MARK_FORGIVEN) == 0:
 		return Charm.CHIMNEY_SWEEP
+	if free_throws_left() > 0:
+		return Upgrade.FREE_THROW
 	if ids.has(Charm.PHOENIX_FEATHER) and money >= CharmEffects.PHOENIX_FEE:
 		return Charm.PHOENIX_FEATHER
 	return Charm.PATCHWORK_RUG if _loaded_patchwork() != null else ""
 
-## Bucht den abgefangenen Fumble: {by (Charm-id), energy}; die Hand läuft weiter. {} = niemand fängt ihn.
-## Schornsteinfeger und Flickenteppich vergeben ihn ganz; mit der Phönixfeder ist er ein Fumble, der nur Geld
+## Bucht den abgefangenen Fumble: {by (fumble_shield), energy}; die Hand läuft weiter. {} = niemand fängt ihn.
+## Schornsteinfeger, Freiwurf und Flickenteppich vergeben ihn ganz; mit der Phönixfeder ist er ein Fumble, der nur Geld
 ## kostet: was Fumbles belohnt, wirkt. ctx wie book_fumble.
 func forgive_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var by := fumble_shield()
@@ -2172,6 +2456,8 @@ func forgive_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 			return {}
 		Charm.CHIMNEY_SWEEP:
 			_mark_block(MARK_FORGIVEN, 1)
+		Upgrade.FREE_THROW:
+			free_throws_used += 1
 		Charm.PATCHWORK_RUG:
 			use_patchwork()
 		Charm.PHOENIX_FEATHER:
@@ -2224,7 +2510,7 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var shards := CharmEffects.farkle_shard_income((ctx.get("dice", []) as Array).size(), charm_ids())
 	if shards > 0:
 		add_money(shards)
-	var loot_lost := pot.shatter_loot(int(cost["items"]), rng)
+	var loot_lost := pot.shatter_loot(int(cost["items"]), rng, loot_safe())
 	_close_hand(false)
 	var eased: Array[Dictionary] = []
 	var lost := ""
@@ -2236,11 +2522,15 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	return {"loot_lost": loot_lost, "energy": minted, "money": shards, "cost": cost, "eased": eased, "lost": lost,
 		"win": last_win}
 
-## Preis des nächsten Fumbles der Etappe: {n, items (Stücke Beute, soweit welche liegen)}. Die EINE Quelle für
+## Versicherung: so viele der seltensten Stücke Beute zerstört kein Fumble.
+func loot_safe() -> int:
+	return perk(Upgrade.INSURANCE)
+
+## Preis des nächsten Fumbles der Etappe: {n, items (Stücke Beute, soweit unversicherte liegen)}. Die EINE Quelle für
 ## Ankündigung und Buchung.
 func next_fumble_cost() -> Dictionary:
 	var n := priced_fumbles + 1
-	return {"n": n, "items": clampi(rig.loot_loss(n) - charm_ids().count(Charm.BACKUP_COPY), 0, pot.loot.size())}
+	return {"n": n, "items": clampi(rig.loot_loss(n) - charm_ids().count(Charm.BACKUP_COPY), 0, pot.exposed(loot_safe()).size())}
 
 ## Neonmarker: die materiallosen Würfel dieses Zuges wachsen in den Zähler des Blocks.
 func note_bare_dice(count: int) -> void:
@@ -2271,11 +2561,10 @@ func smother_slot(defs: Array[DieDefinition], slots: Array[int]) -> int:
 			return i
 	return -1
 
-## Alle Essenzen im Besitz - auf Würfeln UND als Essenz-Karte im Lager; Grundlage der
-## Unikat-Sperre im Angebot.
+## Alle Essenzen im Besitz: auf Würfeln und als Karte, im Lager wie in der Warteschlange davor. Grundlage der Unikat-Sperre.
 func owned_essence_ids() -> Array[String]:
 	var ids := pool_essence_ids()
-	for pack in owned_packs:
+	for pack in owned_packs + store_waiting:
 		if pack.targets_die() and not ids.has(pack.essence_id):
 			ids.append(pack.essence_id)
 	return ids
@@ -2291,9 +2580,13 @@ func pool_essence_ids() -> Array[String]:
 ## Charms ohne Regel in den Etappen: sie liegen nirgends aus.
 const PARKED_CHARMS: Array[String] = [Charm.GRANDFATHER_CLOCK]
 
-## Was ausliegen darf: die EINE Quelle für Regal, Schwarzmarkt, Topf und Etappen-Löhne.
+## Was ausliegen darf: die EINE Quelle für Regal, Schwarzmarkt, Topf und Etappen-Löhne. Der Meisterschritt des Kryptons
+## IST die Tarnkappe, sie liegt dann nicht mehr aus.
 func offerable_charms() -> Array[Charm]:
-	return unparked(Charm.offerable(Charm.all(), pool_essence_ids()))
+	var pool := unparked(Charm.offerable(Charm.all(), pool_essence_ids()))
+	if not ItemPath.mastered(paths, ItemPath.essence(Essence.KRYPTON)):
+		return pool
+	return pool.filter(func(charm: Charm) -> bool: return charm.id != Charm.CAMOUFLAGE)
 
 static func unparked(pool: Array[Charm]) -> Array[Charm]:
 	return pool.filter(func(charm: Charm) -> bool:
@@ -2392,8 +2685,9 @@ func round_cleared_income() -> Dictionary:
 		add_money(income)
 	return {"money": income}
 
-## Der Topf der gewonnenen Etappe ({} = nichts wartet): bucht die ganze Beute atomar. Beleg von _book_items, dazu {loot}.
-func take_pot() -> Dictionary:
+## Der Topf der gewonnenen Etappe ({} = nichts wartet): bucht die ganze Beute atomar und legt DANACH das Angebot aus
+## (offer), denn seine Karten lesen Energie, Projektoren und Essenzen. Beleg von _book_items, dazu {loot}.
+func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	if not pot_payout_pending:
 		return {}
 	if stage != null:
@@ -2404,6 +2698,7 @@ func take_pot() -> Dictionary:
 	var loot := pot.clear_loot()
 	pot_payout_pending = false
 	var out := _book_items(loot)
+	_roll_offer(rng)
 	pot_changed.emit()
 	out["loot"] = loot
 	return out
@@ -2426,6 +2721,7 @@ func _book_items(items: Array[Dictionary]) -> Dictionary:
 			PotPrize.ITEM_PROJECTOR:
 				if projectors < MAX_PROJECTORS:
 					_add_projector()
+					_renew_projector_offer()
 					added_projectors += 1
 				else:
 					money_got += PotPrize.shop_price(item)
@@ -2483,7 +2779,7 @@ const START_ENERGY_ROWS := 4
 
 ## Zwei gleichwertige Schubfächer; jedes würfelt aus demselben Bestand.
 const SECRET_BAYS := 2
-## Dazu der TRESOR: er öffnet nach dem ersten Boss, zuerst mit einem Projektor.
+## Dazu der TRESOR: er öffnet nach dem ersten erreichten Ziel, zuerst mit einem Projektor.
 const SECRET_BAYS_MAX := SECRET_BAYS + 1
 ## ⚡-Preis eines Schwarzmarkt-Charms je Seltenheit; jeder paßt in den Speicher des Laufbeginns.
 const SECRET_CHARM_PRICES := {Charm.RARITY_RARE: 5, Charm.RARITY_EPIC: 8, Charm.RARITY_LEGENDARY: 12}
@@ -2642,11 +2938,22 @@ func restock_sold_secret_offers() -> int:
 		secret_stock_changed.emit()
 	return count
 
+## Ein Projektor kam nicht aus dem Schwarzmarkt: der dort ausliegende kostet jetzt den nächsten Preis; sind alle Ports
+## belegt, liegt andere Ware da.
+func _renew_projector_offer() -> void:
+	for index in secret_stock.size():
+		var shown := secret_stock[index]
+		if shown[OFFER_KIND] != KIND_PROJECTOR or bool(shown[OFFER_SOLD]):
+			continue
+		secret_stock[index] = _vary_offer(_secret_offer(KIND_PROJECTOR, null, projector_price())) \
+			if projectors < MAX_PROJECTORS else _secret_offer_for(index)
+		secret_stock_changed.emit()
+
 ## Fächer, die der Lauf schon hat.
 func secret_bays() -> int:
-	return SECRET_BAYS_MAX if stages_won >= Stage.STAGES_PER_ACT else SECRET_BAYS
+	return SECRET_BAYS_MAX if stages_won >= Stage.STAGES_PER_GOAL else SECRET_BAYS
 
-## Der erste besiegte Boss öffnet den Tresor. Darin liegt ein Projektor, außer ein anderes Fach
+## Das erste erreichte Ziel öffnet den Tresor. Darin liegt ein Projektor, außer ein anderes Fach
 ## führt ihn schon oder alle Ports sind belegt; danach ist es ein Fach wie jedes.
 func _open_vault() -> void:
 	if secret_stock.size() >= secret_bays():
@@ -2813,7 +3120,7 @@ func _secret_charm_offer() -> Dictionary:
 			pool.append(charm)
 	if pool.is_empty():
 		return {}
-	var picked := ShopStock.pick_charm(pool, shop_odds(SECRET_FROM))
+	var picked := ShopStock.pick_charm(pool, shop_odds(SECRET_FROM), paths)
 	return _secret_offer(KIND_CHARM, picked, secret_charm_price(picked))
 
 ## Eine Gravur aus dem Sonderbestand (Engraving.SPECIAL_IDS), die nicht schon in
@@ -2852,6 +3159,7 @@ func _roll_special_grade(grades: Array = SECRET_SPECIAL_GRADES) -> Dictionary:
 	return grades[0]
 
 func _secret_offer(kind: String, item: Resource, price: int) -> Dictionary:
+	lift_pack(item as Pack)
 	return {OFFER_KIND: kind, OFFER_ITEM: item, OFFER_PRICE: price, OFFER_SOLD: false}
 
 # --- Testhilfen (Testmodus im Einstellungs-Menü) -----------------------------
@@ -2994,7 +3302,8 @@ func _check_wraparound() -> void:
 ## Hand-Zustand, den dieser Lauf für die Charms führt (hand-weit, keine Plätze).
 func charm_score_ctx() -> Dictionary:
 	return {CharmEffects.CTX_CALLED: called_combo, CharmEffects.CTX_BOOT_MULT: boot_mult,
-		CharmEffects.CTX_REROLLED_EYES: rerolled_eyes, CharmEffects.CTX_LEVEL: stage.level() if stage != null else 0}
+		CharmEffects.CTX_REROLLED_EYES: rerolled_eyes, CharmEffects.CTX_LEVEL: stage.level() if stage != null else 0,
+		DiceScoring.CTX_PATHS: paths, DiceScoring.CTX_ROW_CRITS: _row_crits(), CharmEffects.CTX_PATH_PAID: path_paid}
 
 func rig_score_ctx() -> Dictionary:
 	if rig.is_empty():

@@ -44,7 +44,7 @@ static func charms(run: GameRun) -> Dictionary:
 	var cards: Array = []
 	for charm in run.owned_charms:
 		cards.append({"name": charm.display_name, "tag": "", "color": charm.rarity_color(),
-			"body": charm.description, "lit": false, "rows": []})
+			"body": PathText.charm_hover(charm), "lit": false, "rows": []})
 	return {"title": CHARMS_TITLE, "count": "%d / %d" % [run.owned_charms.size(), run.charm_capacity()],
 		"empty": CHARMS_EMPTY, "cards": cards}
 

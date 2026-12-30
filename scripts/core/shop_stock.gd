@@ -31,15 +31,19 @@ static func roll(run: GameRun, keep: Spread = null) -> Spread:
 	# Besitz SPERRT: was im Dock steht, liegt nicht noch einmal aus; Essenz-Charms
 	# nur, wenn ihre Essenz im Pool steckt.
 	var owned := run.owned_charm_ids()
-	var available := without_owned(run.offerable_charms(), owned)
+	var offered := run.offerable_charms()
+	var available := without_owned(offered, owned)
 	var odds := run.shop_odds()
 	var charm_slots := run.shop_charm_slots()
 	var held := held_charms(run, keep)
-	var fresh := available.filter(func(charm: Charm) -> bool:
-		return not held.values().any(func(kept: Charm) -> bool: return kept.id == charm.id))
+	lay_promised_charms(run, held, offered)
+	var placed := held.duplicate()
+	if keep == null and run.stage == null:
+		lay_regulars(run, placed, offered)
+	var fresh := available.filter(func(charm: Charm) -> bool: return not _lies(placed, charm.id))
 	available.assign(fresh)
 	while spread.charm_options.size() < charm_slots and not available.is_empty():
-		var pick := pick_charm(available, odds)
+		var pick := pick_charm(available, odds, run.paths)
 		tag_price(pick)
 		spread.charm_options.append(pick)
 		available.erase(pick)
@@ -47,14 +51,14 @@ static func roll(run: GameRun, keep: Spread = null) -> Spread:
 	spread.charm_bought.fill(false)
 	spread.charm_held.resize(spread.charm_options.size())
 	spread.charm_held.fill(false)
-	for i: int in held:
+	for i: int in placed:
 		if i < spread.charm_options.size():
-			spread.charm_options[i] = held[i]
-			spread.charm_held[i] = true
+			spread.charm_options[i] = placed[i]
+			spread.charm_held[i] = held.has(i)
 		else:
-			spread.charm_options.append(held[i])
+			spread.charm_options.append(placed[i])
 			spread.charm_bought.append(false)
-			spread.charm_held.append(true)
+			spread.charm_held.append(held.has(i))
 
 	# Jeder Paket-Platz würfelt ein Paket SEINER Bahn.
 	for seat in run.shop_pack_places():
@@ -64,7 +68,7 @@ static func roll(run: GameRun, keep: Spread = null) -> Spread:
 	# Der einzelne Sonderposten ERSETZT das Paket der zweiten Bahn.
 	var extra := GameRun.SHOP_PACK_LANES.find(GameRun.LANE_EXTRA)
 	if extra < spread.packs.size() and randf() < run.shop_special_chance():
-		spread.packs[extra] = Pack.roll_special_pack(odds)
+		spread.packs[extra] = run.lift_pack(Pack.roll_special_pack(odds))
 		tag_price(spread.packs[extra])
 	spread.pack_held.resize(spread.packs.size())
 	spread.pack_held.fill(false)
@@ -73,6 +77,8 @@ static func roll(run: GameRun, keep: Spread = null) -> Spread:
 			if is_held(keep.pack_held, seat) and not keep.pack_bought[seat]:
 				spread.packs[seat] = keep.packs[seat]
 				spread.pack_held[seat] = true
+	lay_promised_pack(run, spread, GameRun.LANE_SOULS, ItemPath.ESSENCE)
+	lay_promised_pack(run, spread, GameRun.LANE_MODULES, ItemPath.PART)
 	for pack in spread.packs:
 		spread.pack_prices.append(pack_price(run, pack))
 	# Zuletzt gewürfelt, damit gleiche Seeds ohne Expansion dasselbe Regal behalten.
@@ -98,6 +104,85 @@ static func held_charms(run: GameRun, keep: Spread) -> Dictionary:
 		if is_held(keep.charm_held, i) and not keep.charm_bought[i] and not owned.has(keep.charm_options[i].id):
 			out[i] = keep.charm_options[i]
 	return out
+
+# --- Zusage und Stammplatz (docs/plan_aufwertungskarten_prestige.md, 1.4 und 2.2) ---
+
+## So viele zugesagte Charms liegen höchstens zugleich aus.
+const PROMISED_CHARMS := 2
+
+static func _lies(placed: Dictionary, charm_id: String) -> bool:
+	return placed.values().any(func(charm: Charm) -> bool: return charm.id == charm_id)
+
+## Der erste freie Charm-Platz (-1 = keiner).
+static func _free_seat(run: GameRun, placed: Dictionary) -> int:
+	for i in run.shop_charm_slots():
+		if not placed.has(i):
+			return i
+	return -1
+
+## Legt offene ZUSAGEN auf die ersten freien Plätze von held (Platz -> Charm): sie liegen gesperrt, jede im Lauf nur einmal.
+static func lay_promised_charms(run: GameRun, held: Dictionary, offered: Array[Charm]) -> void:
+	var lying := held.values().filter(func(charm: Charm) -> bool: return run.promises_laid.has(ItemPath.charm(charm.id))).size()
+	var owned := run.owned_charm_ids()
+	for key in run.open_promises(ItemPath.CHARM):
+		var seat := _free_seat(run, held)
+		if seat < 0 or lying >= PROMISED_CHARMS:
+			return
+		for charm in offered:
+			if ItemPath.charm(charm.id) == key and not owned.has(charm.id) and not _lies(held, charm.id):
+				tag_price(charm)
+				held[seat] = charm
+				run.promises_laid.append(key)
+				lying += 1
+
+## STAMMPLATZ: ausgebaute Charms ohne Zusage, nicht gesperrt.
+static func lay_regulars(run: GameRun, placed: Dictionary, offered: Array[Charm]) -> void:
+	var owned := run.owned_charm_ids()
+	var pool := offered.filter(func(charm: Charm) -> bool:
+		var key := ItemPath.charm(charm.id)
+		return ItemPath.step_in(run.paths, key) > 0 and not run.promised.has(key) and not owned.has(charm.id))
+	for n in run.perk(Upgrade.REGULARS):
+		var seat := _free_seat(run, placed)
+		if seat < 0 or pool.is_empty():
+			return
+		var charm: Charm = pool.pick_random()
+		pool.erase(charm)
+		tag_price(charm)
+		placed[seat] = charm
+
+## Die nächste offene Zusage dieser Art in einem gesperrten Paket ihrer Bahn; solange dort Gesperrtes liegt, wartet sie.
+static func lay_promised_pack(run: GameRun, spread: Spread, lane: int, kind: String) -> void:
+	var seat := GameRun.SHOP_PACK_LANES.find(lane)
+	if seat >= spread.packs.size() or spread.pack_held[seat]:
+		return
+	for key in run.open_promises(kind):
+		var pack := _promised_pack(run, ItemPath.id_of(key), lane)
+		if pack != null:
+			tag_price(pack)
+			spread.packs[seat] = pack
+			spread.pack_held[seat] = true
+			run.promises_laid.append(key)
+			return
+
+## Ein Paket in der Seltenheit des Dings, das es sicher enthält (null = gibt es gerade nicht zu kaufen).
+static func _promised_pack(run: GameRun, id: String, lane: int) -> Resource:
+	if lane == GameRun.LANE_MODULES:
+		var part := ComboPart.make(id)
+		if part == null or part.secret:
+			return null
+		var modules := ModulePack.make(maxi(ModulePack.rank_of(part), pack_floor(run)))
+		modules.sure = id
+		return modules
+	for essence in Essence.tradeable():
+		if essence.id == id and not (essence.unique and run.owned_essence_ids().has(id)):
+			var souls := CardPack.make(CardPack.SORT_SOUL, maxi(int(essence.rarity), pack_floor(run)))
+			souls.sure = id
+			return souls
+	return null
+
+## ERÖFFNUNGSPAKET, zweiter Schritt: so selten sind die Pakete des Eröffnungsladens mindestens.
+static func pack_floor(run: GameRun) -> int:
+	return Pack.RARITY_UNCOMMON if run.stage == null and run.perk(Upgrade.OPENING_PACK) >= 2 else Pack.RARITY_COMMON
 
 ## Würfelt das Patch-Feld (Nachschub und Auslage); ohne Expansion bleibt es leer, ohne Zufall.
 static func roll_patches(run: GameRun, spread: Spread) -> void:
@@ -130,7 +215,7 @@ static func buy_patch(run: GameRun, spread: Spread, index: int, slot := -1) -> b
 
 ## Ein Paket der gewürfelten Art (GameRun.LANE_*), Seltenheit nach der Chancentafel, mit eigenem Preis.
 static func roll_pack(run: GameRun, lane: int) -> Resource:
-	var odds := run.shop_odds()
+	var odds := run.shop_odds(pack_floor(run))
 	var pack: Resource
 	match lane:
 		GameRun.LANE_SOULS:
@@ -144,12 +229,12 @@ static func roll_pack(run: GameRun, lane: int) -> Resource:
 	tag_price(pack)
 	return pack
 
-## Erst die Seltenheit nach odds (nur solche, die pool noch hat), dann jeder ihrer Charms gleich oft.
-static func pick_charm(pool: Array[Charm], odds: Dictionary) -> Charm:
+## Erst die Seltenheit nach odds (nur solche, die pool noch hat), dann jeder ihrer Charms gleich oft, Ausgebautes PULL-mal.
+static func pick_charm(pool: Array[Charm], odds: Dictionary, paths := {}) -> Charm:
 	var by_tier := {}
 	for charm in pool:
 		(by_tier.get_or_add(int(StageRewards.CHARM_TIERS.get(charm.rarity, 0)), []) as Array).append(charm)
-	return (by_tier[Pack.pick_rarity(odds, by_tier.keys())] as Array).pick_random()
+	return CardPack.pulled(by_tier[Pack.pick_rarity(odds, by_tier.keys())], ItemPath.CHARM, paths).pick_random()
 
 ## So weit schwankt jeder Preis um seinen Tabellenwert.
 const PRICE_SPREAD := 0.2
@@ -179,6 +264,8 @@ static func without_owned(pool: Array[Charm], owned: Array[String]) -> Array[Cha
 
 ## Der Preis eines Pakets je Art - dieselbe Quelle für Schild und Kauf.
 static func pack_price(run: GameRun, pack: Resource) -> int:
+	if run.opening_free_pack:
+		return 0
 	if pack is ModulePack:
 		return run.module_pack_shop_price(pack as ModulePack)
 	return card_pack_price(run, pack)

@@ -27,8 +27,7 @@ signal patch_pressed(index: int)
 const GRADE_STAND := "stand"
 const GRADE_RISE := "rise"
 
-## Der erste NACHSCHUB eines Besuchs ist frei, danach $4, $5, $6 ... (geschätzt, ungemessen).
-const FREE_RESTOCKS := 1
+## Die ersten Nachschübe eines Besuchs sind frei (GameRun.free_restocks), danach $4, $5, $6 ... (geschätzt, ungemessen).
 const FLIP_FEE_BASE := 4
 const FREE_TEXT := "GRATIS"
 
@@ -178,13 +177,14 @@ func restock() -> bool:
 func restock_allowed() -> bool:
 	return run != null and selling and run.can_afford(next_restock_fee())
 
-## Gebühr des nächsten Nachschubs: der erste je Besuch ist frei; Wechselgeld und hohe Stufe drehen am Rest.
+## Gebühr des nächsten Nachschubs: die ersten je Besuch sind frei; Wechselgeld und hohe Stufe drehen am Rest.
 func next_restock_fee() -> int:
 	if run == null:
 		return FLIP_FEE_BASE
-	if restocks < FREE_RESTOCKS:
+	var paid := restocks - run.free_restocks()
+	if paid < 0:
 		return 0
-	var base := maxi(1, FLIP_FEE_BASE + restocks - FREE_RESTOCKS)
+	var base := maxi(1, FLIP_FEE_BASE + paid)
 	return maxi(0, roundi(base * run.shop_flip_fee_factor()))
 
 ## „$3“, oder „GRATIS“, solange ein Nachschub nichts kostet (Gratis-Nachschub, Freiblättern).
@@ -453,21 +453,27 @@ func place_sign(seat: int) -> Dictionary:
 	var pack := pack_at(seat)
 	var word := String(LANE_WORDS.get(lane, ""))
 	if pack != null:
-		word = String(sign_words(pack)["word"])
+		word = String(sign_words(pack)["word"]) if sure_name(pack) == "" else sure_name(pack).to_upper()
 	var out := {"word": word, "closed": not selling, "locked": is_held("pack", seat),
 		"tint": ware_tint(pack) if pack != null else NEON_TEXT}
 	if pack != null:
 		out["gem"] = Pack.rarity_color(rarity_of(pack))
+	if sure_name(pack) != "":
+		out["word_share"] = 0.64
 	if pack == null or seat >= pack_prices.size():
 		out["sold"] = true
 		return out
 	var price := pack_prices[seat]
 	var full := _store_blocked(pack)
 	var afford := _affords(price) and not full
-	out.merge({"price": STORE_FULL_TEXT if full else price_tag(price), "affordable": afford,
+	out.merge({"price": STORE_FULL_TEXT if full else price_words(price), "affordable": afford,
 		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55),
 		"sold": seat < pack_bought.size() and pack_bought[seat]}, true)
 	return out
+
+## Was ein Paket sicher enthält ("" = nichts versprochen).
+static func sure_name(pack: Resource) -> String:
+	return String(pack.call("sure_name")) if pack is CardPack or pack is ModulePack else ""
 
 ## Die Seltenheit einer Paket-Ware (0 = gewöhnlich).
 static func rarity_of(pack: Resource) -> int:
@@ -514,7 +520,9 @@ func charm_tag_text(index: int) -> String:
 		return ""
 	if index < charm_bought.size() and charm_bought[index]:
 		return "gekauft"
-	var price := _charm_price(charm_options[index])
+	return price_words(_charm_price(charm_options[index]))
+
+func price_words(price: int) -> String:
 	return "gratis" if price <= 0 else price_tag(price)
 
 ## Sorte groß, Art klein, dazu die Seltenheit. Rein und prüfbar.
@@ -556,7 +564,7 @@ func pack_info(seat: int) -> Dictionary:
 		title += " · " + grade
 	var price := pack_prices[seat] if seat < pack_prices.size() else 0
 	return {"title": title, "body": body + _hold_hint("pack", seat),
-		"price": STORE_FULL_TEXT if _store_blocked(pack) else price_tag(price),
+		"price": STORE_FULL_TEXT if _store_blocked(pack) else price_words(price),
 		"price_color": CasinoStyle.MONEY, "net": null}
 
 ## Die Auskunft eines Charm-Platzes ({} = leer).
@@ -565,10 +573,10 @@ func charm_info(index: int) -> Dictionary:
 	if index < 0 or index >= stock.size() or stock[index] == null:
 		return {}
 	var charm: Charm = stock[index]
-	var body := charm.description
+	var body := PathText.plain_charm(charm)
 	if run != null and run.charms_full():
 		body += " " + SWAP_HINT
-	return {"title": charm.display_name, "body": body + _hold_hint("charm", index),
+	return {"title": charm.display_name, "body": PathText.with_hover(body + _hold_hint("charm", index), ItemPath.charm(charm.id)),
 		"price": charm_tag_text(index), "price_color": CasinoStyle.MONEY, "net": null}
 
 # --- Das PATCH-FELD -------------------------------------------------------------------
@@ -700,7 +708,8 @@ func key_info(key: String) -> Dictionary:
 	match key:
 		"key_restock":
 			return {"title": "NACHSCHUB · " + String(state["price"]),
-				"body": "Ersetzt die Ware im Regal und füllt verkaufte Plätze; Gesperrtes bleibt. Der erste je Besuch ist frei, jeder weitere kostet $1 mehr."}
+				"body": "Ersetzt die Ware im Regal und füllt verkaufte Plätze; Gesperrtes bleibt. %s je Besuch frei, jeder weitere kostet $1 mehr." % (
+					"Der erste ist" if run == null or run.free_restocks() == 1 else "Die ersten %d sind" % run.free_restocks())}
 		"key_lock":
 			return {"title": "SPERRE",
 				"body": "Gesperrte Ware übersteht Nachschub und Besuche, bis du sie kaufst. Die Taste sperrt alles oder gibt alles frei, ein Rechtsklick eine einzelne Ware."}
@@ -733,8 +742,8 @@ func status_line() -> String:
 	if run == null:
 		return ""
 	var number := run.stages_won + 1
-	var boss := Stage.act_of(number) * Stage.STAGES_PER_ACT
-	var next := "%s Etappe %d: Level %d" % ["Jetzt der Boss," if boss == number else "Boss in", boss, Stage.target_of(number)]
+	var due := Stage.goal_index(number) * Stage.STAGES_PER_GOAL
+	var next := "%s Etappe %d: Level %d" % ["Jetzt das Ziel," if due == number else "Ziel in", due, run.goal_level()]
 	return "Geld %s · %s · Lager %d frei · Charms %d/%d" % [signed_money(run.money), next,
 		run.store_free(), run.owned_charms.size(), run.charm_capacity()]
 

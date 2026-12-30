@@ -556,3 +556,25 @@ func test_the_remembered_free_camera_is_noted() -> void:
 	assert_true(bool(home["free"]), "die Freikamera stand - das merkt sich die Lage")
 	rig.frame_rect(FRAME_CENTER, FRAME_HALF, 1.18)
 	assert_false(rig.free_camera, "jede gerechnete Fahrt beendet sie")
+
+# --- Der enge Ausschnitt der Grube (die Wahlen nach dem Lauf) ---
+
+func test_the_close_pit_is_a_frame_of_the_pit_that_stands_still() -> void:
+	get_viewport().size = Vector2i(1280, 720)
+	rig.configure_pit_target(PIT_POINT)
+	rig.configure_pit_close(Vector3.ZERO, Vector2(14.0, 7.6))
+	rig.show_title(true)
+	rig.zoom_pit_close()
+	assert_eq(rig.mode, CameraRig.Mode.PIT)
+	assert_true(rig.pit_close)
+	assert_lt(rig.anchor_origin.y, CameraRig.ZOOM_DISTANCE + CameraRig.PIT_ZOOM_DISTANCE_BONUS, "näher als sonst")
+	rig.settle_flight()
+	assert_false(rig.is_animating, "ein Klick springt ans Ziel")
+	var before := rig.global_transform
+	rig._process(0.1)
+	assert_eq(rig.global_transform, before, "Karten schwenken nicht")
+	rig.show_title(true)
+	assert_false(rig.pit_close, "der Sprung in den Titel verläßt ihn")
+	rig.zoom_pit_close()
+	rig.zoom_to(CameraRig.Mode.SHOP)
+	assert_false(rig.pit_close, "jede andere Fahrt auch")

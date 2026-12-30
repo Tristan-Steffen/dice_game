@@ -49,11 +49,11 @@ static func fill_center(run: GameRun, levels := 1, rng: RandomNumberGenerator = 
 	for n in levels:
 		fill(run, Stage.CENTER, rng)
 
-## Gewinnt mindestens so viele Level, beim Boss bis zu seinem, und beendet die Etappe; der Beleg des Siegs.
+## Gewinnt mindestens so viele Level, in der Ziel-Etappe bis zum Ziel, und beendet die Etappe; der Beleg des Siegs.
 static func win(run: GameRun, levels := 1, rng: RandomNumberGenerator = null) -> Dictionary:
 	if not run.stage_running():
 		begin(run)
-	var missing := run.stage.target - run.stage.level() if run.stage.boss else 0
+	var missing := run.stage.target - run.stage.level() if run.stage.goal_stage else 0
 	fill_center(run, maxi(missing, levels - run.stage.levels_won()), rng)
 	return run.finish_stage(rng)
 

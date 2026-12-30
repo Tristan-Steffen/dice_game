@@ -5,7 +5,7 @@ extends RefCounted
 ## eine Hand auch füllt, länger als MAX_TIME dauert es nicht.
 
 const FILL := "fill"
-const BOSS := "boss"
+const GOAL := "goal"
 const RAISE := "raise"
 const SEND := "send"
 const DROP := "drop"
@@ -17,8 +17,8 @@ const SECTION_GAP := 0.35
 const NEXT_GAP := 0.15
 ## Das letzte Stück ist enthüllt und bleibt so lange lesbar.
 const READ_HOLD := 0.35
-## So lange steht das Wort zum besiegten Boss allein, ehe die Stücke fallen.
-const BOSS_HOLD := 0.9
+## So lange steht das Wort zum erreichten Ziel allein, ehe die Stücke fallen.
+const GOAL_HOLD := 0.9
 const MAX_TIME := 12.0
 ## Reicht MAX_TIME nicht, läuft es bis hier wie immer, danach im Takt: dichter als TICK_MIN zeigt er mehrere Schritte als einen.
 const CALM_TIME := 5.0
@@ -29,26 +29,26 @@ const REVEAL_PACE := 0.3
 const TAIL := 1.8
 
 ## {events: [{at, do, ...}] nach Zeit, end}. FILL {bar, view, time, pace, due (Abschnitte, deren Ware noch liegt), full,
-## nth}; BOSS; RAISE (die Menge hebt die Rohlinge); SEND {section, pace}; DROP {items, splits (Doppel -> Grundstück),
+## nth}; GOAL; RAISE (die Menge hebt die Rohlinge); SEND {section, pace}; DROP {items, splits (Doppel -> Grundstück),
 ## pace}; KNOWN {items}: enthüllt, auch ohne Körper; BOOK: ab hier gilt der gebuchte Stand.
 static func plan(receipts: Array) -> Dictionary:
 	var steps := steps_of(receipts)
 	var out := _lay(steps, false)
 	return _lay(steps, true) if float(out["end"]) > MAX_TIME else out
 
-## Alle Schritte in Folge: {bar, view, full, boss, raised, sections, groups: {Abschnitt: {items, splits, lags}}}.
+## Alle Schritte in Folge: {bar, view, full, goal, raised, sections, groups: {Abschnitt: {items, splits, lags}}}.
 static func steps_of(receipts: Array) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for receipt: Dictionary in receipts:
 		var first := out.size()
 		for step: Dictionary in receipt["steps"]:
 			var full := bool(step["completed"])
-			out.append({"bar": int(receipt["bar"]), "view": step["view"], "full": full, "boss": false,
+			out.append({"bar": int(receipt["bar"]), "view": step["view"], "full": full, "goal": false,
 				"raised": full and int(receipt["raised"]) > 0, "sections": step["sections"] if int(receipt["bar"]) == Stage.CENTER else [],
 				"groups": {}, "level": int(step["level"])})
 		if bool(receipt["secures"]):
 			for n in range(first, out.size()):
-				out[n]["boss"] = out[n]["full"] and int(out[n]["level"]) + 1 == _target_of(receipt)
+				out[n]["goal"] = out[n]["full"] and int(out[n]["level"]) + 1 == int(receipt["target"])
 		var base := {}
 		var nth := 0
 		for piece: Dictionary in receipt["pieces"]:
@@ -64,10 +64,6 @@ static func steps_of(receipts: Array) -> Array[Dictionary]:
 			group["items"].append(item)
 			group["lags"].append(nth)
 	return out
-
-## Das Level des Bosses: das eine Vielfache, das dieser Beleg überschreitet.
-static func _target_of(receipt: Dictionary) -> int:
-	return (int(receipt["level_before"]) / Stage.LEVELS_PER_BOSS + 1) * Stage.LEVELS_PER_BOSS
 
 static func _lay(steps: Array[Dictionary], squeeze: bool) -> Dictionary:
 	var events: Array[Dictionary] = []
@@ -86,9 +82,9 @@ static func _lay(steps: Array[Dictionary], squeeze: bool) -> Dictionary:
 		if step["raised"]:
 			events.append({"at": clock, "do": RAISE})
 			end = maxf(end, clock + BarWareBody.RISE_TIME)
-		if step["boss"]:
-			events.append({"at": clock, "do": BOSS})
-			clock += BOSS_HOLD
+		if step["goal"]:
+			events.append({"at": clock, "do": GOAL})
+			clock += GOAL_HOLD
 			end = maxf(end, clock)
 		var sections: Array = step["sections"]
 		for k: int in sections:
@@ -116,9 +112,9 @@ static func _lay(steps: Array[Dictionary], squeeze: bool) -> Dictionary:
 			var groups: Array = []
 			for m in range(from, upto):
 				groups.append_array((steps[m]["groups"] as Dictionary).values())
-				for mark: String in ["raised", "boss"]:
+				for mark: String in ["raised", "goal"]:
 					if steps[m][mark]:
-						events.append({"at": filled, "do": RAISE if mark == "raised" else BOSS})
+						events.append({"at": filled, "do": RAISE if mark == "raised" else GOAL})
 			for k: int in step["sections"]:
 				events.append({"at": filled, "do": SEND, "section": k, "pace": pace})
 			end = maxf(end, _arrive(events, groups, filled + BarWareBody.send_time(pace), REVEAL_PACE))

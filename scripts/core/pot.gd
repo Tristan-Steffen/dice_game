@@ -34,11 +34,24 @@ func loot_index(item: Dictionary) -> int:
 			return i
 	return -1
 
-## Zerstört count zufällige Stücke (höchstens alle); liefert die verlorenen.
-func shatter_loot(count: int, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
+## Die Stücke, die ein Fumble treffen kann: alle ohne die safe seltensten (bei Gleichstand ist das ältere sicher).
+func exposed(safe: int) -> Array[Dictionary]:
+	var out := loot.duplicate()
+	for i in mini(safe, loot.size()):
+		var best := 0
+		for k in range(1, out.size()):
+			if int(out[k]["tier"]) > int(out[best]["tier"]):
+				best = k
+		out.remove_at(best)
+	return out
+
+## Zerstört count zufällige Stücke, nie eines der safe seltensten; liefert die verlorenen.
+func shatter_loot(count: int, rng: RandomNumberGenerator = null, safe := 0) -> Array[Dictionary]:
 	var lost: Array[Dictionary] = []
-	for i in clampi(count, 0, loot.size()):
-		var at := (rng.randi_range(0, loot.size() - 1) if rng != null else randi_range(0, loot.size() - 1))
-		lost.append(loot[at])
-		loot.remove_at(at)
+	var open := exposed(safe)
+	for i in clampi(count, 0, open.size()):
+		var at := (rng.randi_range(0, open.size() - 1) if rng != null else randi_range(0, open.size() - 1))
+		lost.append(open[at])
+		take_loot(open[at])
+		open.remove_at(at)
 	return lost

@@ -23,20 +23,25 @@ const CELL_H := 17.5
 ## Höhe eines Feldes samt seiner Überschrift.
 const STRIP_H := 27.0
 const SINGLE_W := 26.0
+const MARKS_W := 15.0
 
 var title_label: Label
 var trigger_label: Label
 var effect_label: Label
 var note_label: Label
+## Die Marken seines Wegs, rechts neben dem Auslöser.
+var marks_label: Label
 var _data := {}
 var _key: Array = []
 ## {title, texts, heads, lit, color, from, rect} je Feld, rect im Entwurfsmaß.
 var _strips: Array[Dictionary] = []
 
-## Was die Karte zeigt: das Modul, tier Reihen über der untersten. Eine eigene note verdrängt die des Moduls, eine rote
+## Was die Karte zeigt: das Modul, tier Reihen über der untersten. Eine eigene note verdrängt die des Moduls (auch die des Meisterschritts), eine rote
 ## färbt auch den Rahmen; merged_from > 0 heißt: aus zweien dieser Stufe verschmolzen.
 static func data_of(part: ComboPart, tier := 0, note := "", tone := INK, merged_from := 0) -> Dictionary:
-	return {"part": part, "tier": tier, "note": note if note != "" else part.note(), "tone": tone,
+	var own := PathText.part_note(part.id) if PathText.part_note(part.id) != "" else part.note()
+	return {"part": part, "tier": tier, "note": note if note != "" else own, "tone": tone,
+		"marks": PathText.own_marks(ItemPath.part(part.id)),
 		"accent": CasinoStyle.GREEN if merged_from > 0 else part.tint(), "from": merged_from,
 		"frame": tone if tone == CasinoStyle.RED else (CasinoStyle.GREEN if merged_from > 0 else part.tint())}
 
@@ -47,6 +52,8 @@ func _init() -> void:
 	trigger_label = _label("Ausloeser", INK)
 	effect_label = _label("Wirkung", Color.WHITE)
 	note_label = _label("Notiz", INK)
+	marks_label = _label("Marken", _bright(PrestigeView.PRESTIGE_COLOR))
+	marks_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	resized.connect(_lay_out)
 
 func _label(label_name: String, color: Color) -> Label:
@@ -76,6 +83,7 @@ func show_card(data: Dictionary, with_title := true) -> void:
 	effect_label.add_theme_color_override("font_color", _bright(part.tint()))
 	note_label.text = String(data["note"])
 	note_label.add_theme_color_override("font_color", data["tone"])
+	marks_label.text = String(data["marks"])
 	_lay_out()
 
 func hide_card() -> void:
@@ -132,8 +140,10 @@ func _lay_out() -> void:
 	if title_label.visible:
 		_seat(title_label, y, TITLE_EM, text_w, u)
 		y += 12.0
+	_seat(marks_label, y, TRIGGER_EM, text_w, u)
+	var marks_w := MARKS_W if marks_label.text != "" else 0.0
 	for entry: Array in [[trigger_label, TRIGGER_EM, 9.0], [effect_label, EFFECT_EM, 15.5], [note_label, NOTE_EM, 9.0]]:
-		_seat(entry[0], y, entry[1], text_w, u)
+		_seat(entry[0], y, entry[1], text_w - (marks_w if entry[0] == trigger_label else 0.0), u)
 		y += float(entry[2])
 	_strips = strips_of(_data)
 	var top := 48.5 if tall else 3.0

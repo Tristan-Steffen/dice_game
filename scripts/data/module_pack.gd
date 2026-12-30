@@ -13,6 +13,8 @@ const GRADES := [GRADE_COMMON, GRADE_UNCOMMON, GRADE_RARE, GRADE_EPIC]
 const PRICES := [12, 22, 45, 85]
 
 @export var grade: int = GRADE_COMMON
+## Dieses Modul (id) liegt sicher darin ("" = keines versprochen).
+@export var sure := ""
 
 static func make(pack_grade: int) -> ModulePack:
 	var module_pack := ModulePack.new()
@@ -51,7 +53,10 @@ static func info_body(module_pack: ModulePack) -> String:
 	if module_pack == null:
 		return ""
 	var promise := "Alle %s." if module_pack.grade == GRADE_COMMON else "Eines ist sicher %s."
-	return "%s\n%s" % [promise % grade_name(module_pack.grade), CHOICE_LINE]
+	return "%s%s\n%s" % [promise % grade_name(module_pack.grade), CardPack.sure_line(module_pack.sure_name()), CHOICE_LINE]
+
+func sure_name() -> String:
+	return ComboPart.make(sure).base_name if sure != "" else ""
 
 # --- Die Auslage ------------------------------------------------------------------
 
@@ -62,9 +67,10 @@ static func roll_shop(odds: Dictionary, rng: RandomNumberGenerator = null) -> Mo
 # --- Der Inhalt -------------------------------------------------------------------
 
 ## Würfelt count Laden-Module ohne Dublette: EINES in der Stufe des Pakets, die übrigen höchstens
-## so selten. Jedes ist eine EIGENE Instanz; count < 0 = CardPack.OPTIONS.
+## so selten. Das versprochene (sure) nimmt einen der Plätze. Jedes ist eine EIGENE Instanz in seiner Fundstufe nach
+## paths; count < 0 = CardPack.OPTIONS.
 static func roll_contents(module_pack: ModulePack, count := -1,
-		rng: RandomNumberGenerator = null) -> Array[ComboPart]:
+		rng: RandomNumberGenerator = null, paths := {}) -> Array[ComboPart]:
 	var out: Array[ComboPart] = []
 	if module_pack == null:
 		return out
@@ -74,13 +80,24 @@ static func roll_contents(module_pack: ModulePack, count := -1,
 	for part in ComboPart.pool(false):
 		if rank_of(part) <= module_pack.grade:
 			left.append(part)
-	for i in mini(count, left.size()):
+	var promised: Array[ComboPart] = left.filter(func(part: ComboPart) -> bool: return part.id == module_pack.sure)
+	count = mini(count, left.size())
+	# Trägt das versprochene nicht die Stufe des Pakets, bleibt deren sicherer Platz bestehen.
+	var sure_at := -1 if promised.is_empty() else (0 if rank_of(promised[0]) == module_pack.grade else count - 1)
+	if sure_at > 0:
+		left.erase(promised[0])
+	for i in count:
 		var candidates := left
-		if i == 0:
+		if i == sure_at:
+			candidates = promised
+		elif i == 0:
 			candidates = left.filter(func(part: ComboPart) -> bool: return rank_of(part) == module_pack.grade)
-		var pick := ComboPart.pick_weighted(candidates, rng)
+		var pick := ComboPart.pick_weighted(candidates, rng, paths)
 		left.erase(pick)
-		out.insert(CardPack._roll_unit_index(out.size() + 1, rng), pick.instantiate())
+		var part := pick.instantiate()
+		if part.has_levels():
+			part.level = part.found_level(1, paths)
+		out.insert(CardPack._roll_unit_index(out.size() + 1, rng), part)
 	return out
 
 static func rank_of(part: ComboPart) -> int:

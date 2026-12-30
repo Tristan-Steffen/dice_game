@@ -1,5 +1,5 @@
 extends GutTest
-## GameRun über Etappen: Einsätze, Buchung einer Hand, Boni, Bosse, Ende, Endlos und stage_state.
+## GameRun über Etappen: Einsätze, Buchung einer Hand, Boni, Ziele, hergegebene Blöcke, Prestige und stage_state.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -32,7 +32,7 @@ func test_begin_stage_deals_uses_and_keeps_the_bars() -> void:
 	assert_eq(run.hands_left(), GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK)
 	assert_eq(run.chosen_block, -1)
 	assert_eq(run.presses_left(), 0)
-	assert_eq([run.stage.number, run.stage.boss, run.stage.target], [1, false, 10])
+	assert_eq([run.stage.number, run.stage.goal_stage, run.stage.target], [1, false, 10])
 	assert_false(run.shop_open())
 
 func test_the_same_seed_rolls_the_same_stage() -> void:
@@ -50,7 +50,7 @@ func test_the_same_seed_rolls_the_same_stage() -> void:
 func test_the_locks_of_a_hand() -> void:
 	Drive.begin(run)
 	assert_false(run.can_throw(), "kein Block gewählt")
-	assert_true(run.choose_block(3))
+	assert_true(run.choose_block(2))
 	assert_true(run.choose_block(1), "vor dem Wurf änderbar")
 	assert_true(run.can_throw())
 	run.hand_open = true
@@ -243,33 +243,91 @@ func test_the_best_hand_keeps_the_highest_total() -> void:
 		run.note_hand_counters({"total": total})
 	assert_eq(run.best_hand, 300.0)
 
-# --- Boss ---
+# --- Ziele ---
 
-func _boss(number := 3) -> void:
+func _goal_stage(number := 3) -> void:
 	Drive.skip_to(run, number)
 	run.begin_stage(_rng())
 
-func test_the_rule_is_known_from_the_shop_and_holds_only_at_the_boss() -> void:
-	var rule := run.boss_rule
-	assert_not_null(rule)
-	assert_eq(run.stage_state()["boss"]["rule"]["id"], rule.id)
-	for number in [1, 2]:
-		run.begin_stage(_rng())
-		for bar in run.stage.bars:
-			assert_eq(bar["rules"], [])
-		assert_same(run.boss_rule, rule)
-		run.finish_stage()
-	run.begin_stage(_rng())
-	assert_eq(run.stage.bars.map(func(bar: Dictionary) -> Array: return bar["rules"]), [[], [rule], []])
-	assert_true(run.under_rule(Stage.CENTER) and not run.under_rule(0) and not run.under_rule(2))
-	run.stage.bars[Stage.CENTER]["runs"] = 10
-	run.finish_stage()
-	assert_ne(run.boss_rule.id, rule.id, "der nächste Boss hat seine eigene")
-	assert_eq(run.stage_state()["boss"], {"active": false, "number": 6, "index": 2, "away": 3, "target": 20,
-		"rule": run._rule_view(run.boss_rule, [])})
+func _next_goal() -> Dictionary:
+	return run.stage_state()["goal"]
 
-func test_a_boss_below_his_level_loses_the_run() -> void:
-	_boss()
+func test_the_goals_go_on_without_end() -> void:
+	for number in range(1, 14):
+		assert_eq([run.goal_level(), _next_goal()["target"]], [10 * Stage.goal_index(number), run.goal_level()], "Etappe %d" % number)
+		assert_eq(run.lead(), (run.stage.level() if run.stage != null else 0) - run.goal_level())
+		assert_true(run.begin_stage(_rng()))
+		assert_eq([run.stage_number, run.stage.goal_stage, run.stage.target], [number, number % 3 == 0, run.goal_level()])
+		var win := Drive.win(run)
+		assert_eq([win["goal_stage"], win["target"]], [number % 3 == 0, run.stage.target])
+		assert_false(win.has("boss") or win.has("run_won"))
+		assert_true(run.pot_payout_pending)
+		assert_false(run.run_lost())
+	assert_eq([run.stages_won, run.stage.level()], [13, 41])
+
+func test_shift_and_relief_move_the_target() -> void:
+	run.goal_shift = 4
+	run.goal_relief = 3
+	assert_eq([run.goal_level(), run._goal_at(2)], [11, 24], "der Nachlaß gilt nur dem nächsten Ziel")
+	assert_eq(float(run.stage_state()["points_needed"]), Stage.new().points_to(11))
+	_goal_stage()
+	assert_eq([run.stage.target, run.goal_level(), run.lead()], [11, 11, -11])
+	run.stage.bars[Stage.CENTER]["runs"] = 10
+	assert_eq(run.finish_stage(), {})
+	run.choose_block(0)
+	run.hand_open = true
+	var cost := float(run.stage.bars[Stage.CENTER]["goal"])
+	assert_eq(run.preview_assign(Stage.CENTER, cost)["receipt"]["secures"], true)
+	var receipt: Dictionary = run.book_hand(cost, DiceScoring.TWO_KIND, Stage.CENTER, {}, _rng())["assignment"]
+	assert_eq([receipt["secures"], receipt["target"]], [true, 11])
+	assert_eq(run.finish_stage()["target"], 11)
+	assert_eq([run.goal_relief, run.goal_shift, run.goal_level(), run.lead()], [0, 4, 24, -13], "der Nachlaß ist verbraucht, die Hebung bleibt")
+
+func test_a_free_stage_keeps_the_relief() -> void:
+	run.goal_relief = 3
+	Drive.win(run)
+	assert_eq([run.goal_relief, run.goal_level()], [3, 7])
+
+func test_the_last_hand_previews_the_goal_after_the_next() -> void:
+	run.goal_relief = 3
+	_goal_stage()
+	run.stage.bars[Stage.CENTER]["runs"] = 7
+	_leave_hands(1)
+	run.choose_block(0)
+	run.hand_open = true
+	var shown: Dictionary = run.preview_assign(0, 1.0)["state"]["goal"]
+	run.book_hand(1.0, DiceScoring.TWO_KIND, 0, {}, _rng())
+	assert_eq(shown, _next_goal())
+	assert_eq([shown["target"], shown["index"], shown["away"]], [20, 2, 3])
+
+func test_only_a_reached_goal_fulfils_the_prestige_deal() -> void:
+	run.prestige_pending = true
+	Drive.win(run)
+	assert_eq([run.prestige_deals, run.prestige_pending], [0, true])
+	Drive.win(run)
+	Drive.win(run)
+	assert_eq([run.prestige_deals, run.prestige_pending], [1, false])
+	Drive.win(run)
+	Drive.win(run)
+	Drive.win(run)
+	assert_eq(run.prestige_deals, 1, "ohne neues Angebot kein weiteres")
+
+func test_a_new_stage_drops_the_open_offer() -> void:
+	run.offer = {"kind": "x"}
+	run.begin_stage(_rng())
+	assert_eq(run.offer, {})
+
+func test_no_rule_lies_out_while_they_are_parked() -> void:
+	_goal_stage()
+	assert_eq(run.stage.bars.map(func(bar: Dictionary) -> Array: return bar["rules"]), [[], [], []])
+	BarRule.ENABLED = true
+	before_each()
+	_goal_stage()
+	BarRule.ENABLED = false
+	assert_eq(run.stage.bars[Stage.CENTER]["rules"].size(), 1)
+
+func test_a_goal_stage_below_its_target_loses_the_run() -> void:
+	_goal_stage()
 	_leave_hands(2)
 	assert_eq(String(_hand(1.0, Stage.CENTER)["lost"]), "")
 	assert_eq(run.finish_stage(), {}, "BEENDEN erst ab dem Level")
@@ -277,11 +335,10 @@ func test_a_boss_below_his_level_loses_the_run() -> void:
 	assert_true(run.run_lost())
 	assert_false(run.begin_stage())
 	var s := run.stage_state()
-	assert_eq([s["phase"], s["boss"]["active"], s["boss"]["number"]], ["lost", true, 3])
+	assert_eq([s["phase"], s["goal"]["active"], s["goal"]["number"]], ["lost", true, 3])
 
-func test_the_boss_falls_at_his_level() -> void:
-	_boss()
-	run.stage.bars[Stage.CENTER]["rules"] = [] as Array[BarRule]
+func test_a_reached_goal_secures_the_stage() -> void:
+	_goal_stage()
 	_leave_hands(2)
 	var receipt: Dictionary = _hand(1.0e5, Stage.CENTER)["assignment"]
 	assert_true(receipt["secures"])
@@ -289,16 +346,16 @@ func test_the_boss_falls_at_his_level() -> void:
 	run.choose_block(0)
 	assert_true(run.preview_assign(0, 5.0)["receipt"]["won"])
 	var win: Dictionary = _hand(5.0, 0)["win"]
-	assert_eq([win["number"], win["boss"], win["target"], win["hands"], win["energy"], win["run_won"]], [3, true, 10, 0, 0, false])
+	assert_eq([win["number"], win["goal_stage"], win["target"], win["hands"], win["energy"]], [3, true, 10, 0, 0])
 	assert_eq([win["level"], win["levels"]], [run.stage.level(), run.stage.level()])
 
-func test_a_level_brought_along_wins_but_keeps_the_rule() -> void:
+func test_a_level_brought_along_secures_at_once() -> void:
 	Drive.skip_to(run, 2)
 	run.begin_stage(_rng())
 	Drive.fill_center(run, 11, _rng())
 	run.finish_stage()
 	run.begin_stage(_rng())
-	assert_true(run.stage_state()["secured"] and run.stage_state()["can_finish"] and run.under_rule(Stage.CENTER))
+	assert_true(run.stage_state()["secured"] and run.stage_state()["can_finish"] and run.at_goal(Stage.CENTER))
 	assert_eq(float(run.stage_state()["points_needed"]), 0.0)
 	run.block_uses.fill(0)
 	run.block_uses[0] = 1
@@ -307,7 +364,7 @@ func test_a_level_brought_along_wins_but_keeps_the_rule() -> void:
 	assert_eq(run.stages_won, 3)
 
 func test_the_warning_stands_before_the_choice() -> void:
-	_boss()
+	_goal_stage()
 	_leave_hands(1)
 	run.choose_block(0)
 	run.hand_open = true
@@ -324,7 +381,7 @@ func test_a_free_stage_ends_won_however_little_it_brought() -> void:
 		_leave_hands(1)
 		run.choose_block(0)
 		var win: Dictionary = run.book_fumble(false)["win"] if by_fumble else _hand(5.0, 0)["win"]
-		assert_eq([win["number"], win["boss"], win["level"], win["hands"], win["run_won"]], [1, false, 0, 0, false])
+		assert_eq([win["number"], win["goal_stage"], win["level"], win["hands"]], [1, false, 0, 0])
 		assert_eq([run.presses_left(), run.stages_won, run.stage_state()["phase"]], [run.block_count(), 1, "won"])
 		assert_true(run.shop_open())
 
@@ -333,14 +390,14 @@ func test_a_free_stage_ends_won_however_little_it_brought() -> void:
 func test_finishing_pays_energy_for_every_unplayed_hand() -> void:
 	Drive.begin(run)
 	run.energy = 1
-	assert_eq(run.stage_state()["finish_energy"], 10)
+	assert_eq(run.stage_state()["finish_energy"], 6)
 	_hand(5.0, 0)
 	run.choose_block(0)
 	run.hand_open = true
 	assert_eq(run.finish_stage(), {}, "nicht mit offener Hand")
 	run.hand_open = false
 	var win := run.finish_stage()
-	assert_eq([win["hands"], win["energy"], run.energy], [9, 9, 10])
+	assert_eq([win["hands"], win["energy"], run.energy], [5, 5, 6])
 	assert_eq(run.finish_stage(), {}, "nur einmal")
 	assert_eq([run.money, run.stages_won, run.shop_tier()], [0, 1, 3])
 	assert_eq(run.stage_number, 1, "die Nummer steigt erst mit der nächsten Etappe")
@@ -348,9 +405,9 @@ func test_finishing_pays_energy_for_every_unplayed_hand() -> void:
 	assert_eq(run.stage_number, 2)
 	run.energy = run.energy_cap() - 4
 	win = run.finish_stage()
-	assert_eq([win["hands"], win["energy"], run.energy], [10, 4, run.energy_cap()], "der Überlauf verfällt")
+	assert_eq([win["hands"], win["energy"], run.energy], [6, 4, run.energy_cap()], "der Überlauf verfällt")
 
-func test_the_vault_waits_for_the_first_boss() -> void:
+func test_the_vault_waits_for_the_first_goal_stage() -> void:
 	for number in [1, 2, 3]:
 		assert_eq(run.secret_bays(), GameRun.SECRET_BAYS)
 		assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS)
@@ -358,13 +415,13 @@ func test_the_vault_waits_for_the_first_boss() -> void:
 	assert_eq(run.secret_bays(), GameRun.SECRET_BAYS_MAX)
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS_MAX)
 
-func test_the_first_hand_returns_at_the_centre_of_a_boss() -> void:
+func test_the_first_hand_returns_at_the_centre_of_a_goal_stage() -> void:
 	Drive.begin(run)
 	assert_true(run.first_hand() and run.first_hand(0))
 	_hand(1.0, 0)
 	assert_false(run.first_hand() or run.first_hand(1))
 	run.finish_stage()
-	_boss()
+	_goal_stage()
 	_hand(1.0, 0)
 	assert_true(run.first_hand(Stage.CENTER))
 	assert_false(run.first_hand() or run.first_hand(0), "nur an der Mitte")
@@ -396,24 +453,6 @@ func test_the_shop_sells_nothing_during_a_stage() -> void:
 	Drive.win(run)
 	assert_true(run.purchase_charm(Charm.rabbits_foot(), 5))
 
-func test_nine_stages_win_and_endless_goes_on() -> void:
-	for n in GameRun.STAGE_COUNT:
-		assert_false(run.run_won())
-		Drive.win(run)
-	assert_true(run.last_win["run_won"])
-	assert_true(run.victory_pending())
-	assert_true(run.pot_payout_pending, "auch die letzte Etappe zahlt den Topf")
-	assert_false(run.begin_stage(), "der Sieg wartet auf die Wahl")
-	assert_true(run.enter_endless())
-	assert_false(run.enter_endless(), "nur einmal")
-	assert_eq(run.stage_state()["boss"]["target"], 40)
-	assert_true(run.begin_stage())
-	assert_eq([run.stage_number, run.stage.boss, run.stage.level()], [10, false, 30], "die Balken bleiben")
-	for n in 3:
-		Drive.win(run)
-		assert_false(run.last_win["run_won"], "endlos gibt es keinen Sieg mehr")
-	assert_eq([run.last_win["boss"], run.last_win["target"]], [true, 40])
-
 func test_parked_systems_stay_silent() -> void:
 	run.rig.add(Expansion.BACKUP)
 	run.money = 500
@@ -424,31 +463,110 @@ func test_parked_systems_stay_silent() -> void:
 	assert_true(run.expansion_offers.is_empty() and run.firmware_offers.is_empty())
 	assert_true(run.expansion_field_state().is_empty())
 
+# --- Hergegebene Blöcke ---
+
+func test_a_retired_block_neither_plays_nor_takes_a_press() -> void:
+	run._retire_block(0)
+	assert_eq([run.bench_block, run.bench_blocks(), run.hands_per_stage()], [1, [1] as Array[int], 4])
+	assert_false(run.block_pressable(0) or run.choose_bench_block(0))
+	assert_eq(run.presses_left(), 2)
+	run.begin_stage(_rng())
+	assert_eq(run.block_uses, [0, 2, 2] as Array[int])
+	assert_false(run.choose_block(0))
+	var s := run.stage_state()
+	assert_eq([s["hands_left"], s["hands_per_stage"], s["retired"]], [4, 4, [0] as Array[int]])
+	assert_almost_eq(float(s["needed_per_hand"]), float(s["points_needed"]) / 12.0, 0.001)
+	run.finish_stage()
+	run.begin_stage(_rng())
+	assert_eq(run.uses_left(0), 0, "den ganzen Lauf")
+
+func test_the_bench_skips_every_retired_block() -> void:
+	run.choose_bench_block(2)
+	run.retired_blocks = [2, 0] as Array[int]
+	assert_eq(run.bench_blocks(), [1] as Array[int])
+
+func test_blocks_without_dice_are_no_hands() -> void:
+	run.owned_pool.resize(2 * GameRun.BLOCK_SIZE)
+	assert_eq(run.hands_per_stage(), 2 * GameRun.USES_PER_BLOCK)
+
+# --- Prestige: beim Laufbeginn eingefroren ---
+
+func _prestige(levels := {}, step := 0) -> Prestige:
+	var prestige := Prestige.new()
+	prestige.levels = levels
+	prestige.step = step
+	return prestige
+
+func test_the_perks_freeze_at_the_start_of_the_run() -> void:
+	var prestige := _prestige({Upgrade.RESTOCK: 1, Upgrade.INSURANCE: 2}, 1)
+	prestige.paths = {"charm:joker": 1}
+	run = GameRun.new_run(prestige)
+	prestige.levels[Upgrade.RESTOCK] = 2
+	prestige.paths.clear()
+	prestige.step = 0
+	assert_eq([run.perks, run.paths, run.cost_step], [{Upgrade.RESTOCK: 1, Upgrade.INSURANCE: 2}, {"charm:joker": 1}, 1])
+	assert_eq(run.charm_score_ctx()[DiceScoring.CTX_PATHS], run.paths)
+	assert_eq(run.projectors, GameRun.START_PROJECTORS)
+	run = GameRun.new_run()
+	assert_eq([run.perks, run.paths, run.cost_step], [{}, {}, 0])
+
+func test_the_starting_cost_scales_every_stage() -> void:
+	run = GameRun.new_run(_prestige({}, 2))
+	var scale := Prestige.start_scale(2)
+	assert_eq(float(run.stage_state()["points_needed"]), Stage.new(1, null, -1, scale).points_to(10), "schon im Eröffnungsladen")
+	Drive.win(run)
+	run.begin_stage(_rng())
+	assert_eq([run.stage.cost_scale, run.stage.bars[Stage.AMOUNT]["goal"]], [scale, Stage.cost_of(Stage.AMOUNT, 0, scale)])
+	assert_eq(run.stage.bars[Stage.CENTER]["goal"], Stage.cost_of(Stage.CENTER, 1, scale))
+
+func test_the_projector_price_counts_only_the_gained_ones() -> void:
+	assert_eq(run.projector_price(), GameRun.PROJECTOR_PRICE_STEP)
+	run._add_projector()
+	assert_eq(run.projector_price(), 2 * GameRun.PROJECTOR_PRICE_STEP)
+	run.projectors -= 2
+	assert_eq(run.projector_price(), 2 * GameRun.PROJECTOR_PRICE_STEP, "ein hergegebener macht keinen billiger")
+	run = GameRun.new_run(_prestige({Upgrade.PROJECTOR: 2}))
+	assert_eq([run.projectors, run.projector_price()], [GameRun.START_PROJECTORS + 2, GameRun.PROJECTOR_PRICE_STEP])
+	run = GameRun.new_run(_prestige({Upgrade.PROJECTOR: 99}))
+	assert_eq([run.projectors, run.projector_price()], [GameRun.MAX_PROJECTORS, -1])
+
+func test_the_state_names_what_the_run_would_pay() -> void:
+	run = GameRun.new_run(_prestige({}, 1))
+	run.prestige_deals = 1
+	run.prestige_pending = true
+	Drive.win(run)
+	assert_eq(run.stage_state()["prestige"], {"now": 0.0, "worth": Prestige.payout(1, 1, 1), "step": 1, "deals": 1, "pending": true})
+	Drive.win(run)
+	Drive.win(run)
+	var view: Dictionary = run.stage_state()["prestige"]
+	assert_eq([view["now"], view["worth"]], [Prestige.payout(10, 1, 2), Prestige.payout(10, 1, 2)], "ab dem ersten Ziel zahlt auch das Aufgeben")
+
 # --- stage_state ---
 
 func test_the_state_before_the_first_stage_is_the_shop() -> void:
 	var s := run.stage_state()
-	assert_eq([s["phase"], s["number"], s["count"], s["act"], s["bars"], s["level"]], ["shop", 1, 9, 1, [], 0])
-	assert_eq([s["boss"]["active"], s["boss"]["number"], s["boss"]["index"], s["boss"]["away"], s["boss"]["target"]], [false, 3, 1, 3, 10])
-	for key in ["id", "group", "name", "mark", "text"]:
-		assert_ne(String(s["boss"]["rule"][key]), "", key)
+	assert_eq([s["phase"], s["number"], s["bars"], s["level"]], ["shop", 1, [], 0])
+	assert_eq(s["goal"], {"active": false, "number": 3, "index": 1, "away": 3, "target": 10, "lead": -10})
+	assert_eq([s["hands_per_stage"], s["retired"]], [6, []])
+	for key in ["count", "act", "endless", "victory", "boss"]:
+		assert_false(s.has(key), key)
 	assert_eq(float(s["points_needed"]), Stage.new().points_to(10))
 	assert_false(s["secured"] or s["can_finish"])
 	assert_eq([s["finish_energy"], s["presses_left"]], [0, run.block_count()])
 
 func test_the_state_names_everything_a_view_needs() -> void:
 	run.begin_stage(_rng())
-	_hand(500.0, Stage.AMOUNT, 3)
+	_hand(900.0, Stage.AMOUNT, 2)
 	var s := run.stage_state()
 	assert_eq(s["phase"], "running")
-	assert_eq(s["uses_left"], [2, 2, 2, 1, 2] as Array[int])
-	assert_eq([int(s["chosen_block"]), int(s["hands_left"]), int(s["hands_taken"])], [3, 9, 1])
+	assert_eq(s["uses_left"], [2, 2, 1] as Array[int])
+	assert_eq([int(s["chosen_block"]), int(s["hands_left"]), int(s["hands_taken"])], [2, 5, 1])
 	assert_true(s["secured"] and s["can_finish"] and not s["hand_open"])
-	assert_eq([s["finish_energy"], s["level"], s["levels_won"], s["boss"]["away"]], [9, 0, 0, 2])
+	assert_eq([s["finish_energy"], s["level"], s["levels_won"], s["goal"]["away"]], [5, 0, 0, 2])
 	assert_eq([s["rise_chance"], s["odds"]], [Stage.rise_at(0), Stage.odds_at(0)])
 	assert_eq(float(s["points_needed"]), run.stage.points_to(10))
-	assert_almost_eq(float(s["needed_per_hand"]), float(s["points_needed"]) / 29.0, 0.001, "die Hände bis zum Ende des Bosses")
-	assert_eq(float(s["average_hand"]), 500.0)
+	assert_almost_eq(float(s["needed_per_hand"]), float(s["points_needed"]) / 17.0, 0.001, "die Hände bis zum Ende der Ziel-Etappe")
+	assert_eq(float(s["average_hand"]), 900.0)
 	assert_eq(s["margin"], GameRun.MARGIN_GOOD)
 	assert_eq(s["bars"].map(func(bar: Dictionary) -> String: return bar["kind"]), ["amount", "center", "rarity"])
 	var side: Dictionary = s["bars"][0]
@@ -460,15 +578,15 @@ func test_the_state_names_everything_a_view_needs() -> void:
 		assert_eq(slot["label"], PotPrize.KIND_NAMES[slot["kind"]])
 		assert_eq([slot["big"], slot["count"], slot["bonus"], slot["paid"], slot["earned"]], [k == 1, 3 if k == 1 else 2, 1, false, []])
 
-func test_the_boss_view_counts_down() -> void:
+func test_the_goal_counts_down() -> void:
 	var seen: Array = []
 	for n in 7:
-		seen.append(run.stage_state()["boss"]["away"])
+		seen.append(run.stage_state()["goal"]["away"])
 		if n % 2 == 0:
 			run.begin_stage()
 		else:
 			Drive.win(run)
-	assert_eq(seen, [3, 2, 2, 1, 1, 0, 3], "Laden, Etappe 1, Laden, …, Boss, Laden")
+	assert_eq(seen, [3, 2, 2, 1, 1, 0, 3], "Laden, Etappe 1, Laden, …, Ziel-Etappe, Laden")
 
 func test_earned_pieces_show_their_rarity_and_whether_they_broke() -> void:
 	run.begin_stage(_rng())

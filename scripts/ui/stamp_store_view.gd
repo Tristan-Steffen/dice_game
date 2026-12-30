@@ -77,6 +77,11 @@ static func lip_text(pack: Pack) -> String:
 				return word
 	return pack.display_name
 
+## Das Wort im Fenster eines Platzes oder Lesers; eine Essenz mit mehreren Ladungen nennt sie davor („2 Ar“).
+static func window_word(pack: Pack) -> String:
+	var word := StampStick.word_of(pack)
+	return "%d %s" % [pack.charges, word] if pack != null and pack.targets_die() and pack.charges > 1 else word
+
 # --- Die ORDNUNG (rein) ---------------------------------------------------------------------
 
 ## Die Plätze: uid → Index (Sorte, dann Liste), höchstens ROWS × COLS.
@@ -211,7 +216,7 @@ func slot_state(row: int, col: int) -> Dictionary:
 		return {"uid": 0, "tint": EMPTY_TINT, "cells": [] as Array[Vector2i], "level": 1, "word": "", "charges": 0,
 			"charges_max": 0, "away": false, "hover": false}
 	return {"uid": uid, "tint": StampStick.tint_of(pack), "cells": StampStick.cells_of(pack),
-		"level": StampStick.level_of(pack), "word": StampStick.word_of(pack), "essence": pack.essence_id,
+		"level": StampStick.level_of(pack), "word": window_word(pack), "essence": pack.essence_id,
 		"charges": pack.charges, "charges_max": pack.charges_max, "away": _absent.has(uid),
 		"hover": uid == _hover and not _absent.has(uid)}
 

@@ -94,7 +94,7 @@ func test_the_well_closes_only_before_the_first_stage() -> void:
 	view.seat(run.stage_state())
 	assert_true(view.well_open(), "die Ware gehört zum bleibenden Balken")
 
-func test_only_the_boss_marks_his_bar() -> void:
+func test_only_a_rule_marks_its_bar() -> void:
 	var run := _run()
 	Drive.rule(run, 1, [BarRule.NARROW])
 	var preview := run.preview_assign(1, 0.0)

@@ -63,7 +63,7 @@ func test_the_store_stands_under_the_pool() -> void:
 	assert_true((wide["bounds"] as Rect2).grow(0.01).encloses(store), "das Fenster trägt das Lager")
 
 ## Mit den Maßen des Spiels (37,5 Display-px je Welt, Hub-Kante 3146): Vorrat und Lager passen übereinander.
-func test_five_blocks_and_the_store_end_on_the_hub_edge() -> void:
+func test_all_blocks_and_the_store_end_on_the_hub_edge() -> void:
 	const PPW := 37.5
 	var grid := Vector2(GameRun.BLOCK_SIZE, GameRun.BLOCK_COUNT) * DiceTrayView.SPACING * PPW
 	var face := DieBuilder.FACE_SIZE * DiceTrayView.DIE_SCALE * PPW

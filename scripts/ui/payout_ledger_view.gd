@@ -1,7 +1,7 @@
 class_name PayoutLedgerView
 extends Control
 ## Die AUSZAHLUNGS-SEITE des Hubs (HubView.attach_panel, wie Laden und Lexikon):
-## sie zeigt, WODURCH der Sieg Geld einbringt, und zählt LIVE mit, während die
+## sie zeigt, WODURCH die gewonnene Etappe Geld einbringt, und zählt LIVE mit, während die
 ## Zeremonie nach der gewonnenen Etappe bucht. Reine Anzeige - sie kennt GameRun nicht und faßt
 ## nichts an: scene_root MELDET neben jeder bestehenden Buchung.
 ## Eine Zeile entsteht bei ihrer ERSTEN Meldung (Reihenfolge = Zeremonie), jede
@@ -171,7 +171,7 @@ func _build_row(caption: String, tint: Color) -> Control:
 
 # --- Melde-API (nur scene_root ruft sie) --------------------------------------
 
-## Der Kopf aus GameRun.last_win: Etappe oder Boss, Level und was ungespielte Hände brachten ({} = leer).
+## Der Kopf aus GameRun.last_win: Etappe oder Ziel, Level und was ungespielte Hände brachten ({} = leer).
 func set_stage(win: Dictionary) -> void:
 	if stage_label != null:
 		stage_label.text = StageText.win_text(win)

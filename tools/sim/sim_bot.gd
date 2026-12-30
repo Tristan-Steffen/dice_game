@@ -33,9 +33,13 @@ func pick_block(sim) -> int:
 func pick_bar(_sim, _slots: Array[int]) -> int:
 	return Stage.CENTER
 
-## Die gesicherte Etappe jetzt beenden? Gefragt vor jeder weiteren Hand. Freie Etappen sammeln Level für den Boss.
+## Die gesicherte Etappe jetzt beenden? Gefragt vor jeder weiteren Hand. Freie Etappen sammeln Level für das Ziel.
 func wants_finish(sim) -> bool:
-	return (sim.run as GameRun).stage.boss
+	return (sim.run as GameRun).stage.goal_stage
+
+## Das offene Angebot run.offer: {"index", "charm", "block"} (die letzten beiden, wo die Karte sie verlangt) oder {} = ablehnen.
+func pick_offer(_sim) -> Dictionary:
+	return {}
 
 ## Prognose: need Kombinationen ansagen (1 oder 3).
 func pick_calls(_sim, need: int) -> Array:

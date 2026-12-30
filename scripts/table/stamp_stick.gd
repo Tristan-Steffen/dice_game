@@ -450,6 +450,9 @@ func _build_vial() -> void:
 	sign.pixel_size *= minf(1.0, room / maxf(span, 0.001))
 	if across:
 		sign.transform = Transform3D(Basis(Vector3.UP, PI * 0.5) * sign.transform.basis, at)
+	# Nur eine ausgebaute Essenz hat mehr als eine Ladung und zeigt sie am vorderen Kragen.
+	if pack.charges_max > 1:
+		_build_lamps(self, pack.charges_max, LENGTH - COLLAR_LEN * 0.5, VIAL_TOP + 0.004)
 	_write_lamps()
 	_write_tubes()
 
@@ -529,16 +532,17 @@ func _write_display() -> void:
 	label.transform = Transform3D(upright * label.transform.basis, at_value)
 	_rarity_lamp = StationParts.cyl(_display, "Seltenheit", RARITY_R, 0.03,
 		Vector3(LENGTH - RARITY_AT, THICK + 0.015, -(WIDTH * 0.5 - 0.3)), _skin(rarity * RARITY_GAIN), 16)
-	for k in cap:
+	_build_lamps(_display, cap, LENGTH - LAMP_AT, THICK + 0.015)
+
+func _build_lamps(parent: Node3D, count: int, x: float, y: float) -> void:
+	for k in count:
 		var skin := _skin(LAMP_OFF)
-		var lamp := StationParts.cyl(_display, "Ladung%d" % k, LAMP_R, 0.03,
-			Vector3(LENGTH - LAMP_AT, THICK + 0.015, (float(k) - float(cap - 1) * 0.5) * LAMP_PITCH), skin, 16)
-		_lamps.append(lamp)
+		_lamps.append(StationParts.cyl(parent, "Ladung%d" % k, LAMP_R, 0.03,
+			Vector3(x, y, (float(k) - float(count - 1) * 0.5) * LAMP_PITCH), skin, 16))
 		_lamp_skins.append(skin)
 
 func _write_lamps() -> void:
 	var lit := pack.charges if pack != null else 0
-	# Eine Essenz zeigt keine Lampen: sie hat immer genau eine Ladung.
 	_lit = maxi(lit, 0) if is_vial() else mini(maxi(lit, 0), _lamps.size())
 	for k in _lamp_skins.size():
 		_lamp_skins[k].set_shader_parameter("base", LAMP_ON if k < lit else LAMP_OFF)
@@ -546,7 +550,7 @@ func _write_lamps() -> void:
 ## Der EINE Schreiber von Lampen und Anzeige (nach dem Prägen, nach einem Wechsel).
 func set_pack(p: Pack) -> void:
 	var rebuild := is_vial() or (p != null and p.targets_die())
-	rebuild = rebuild and (pack == null or p == null or pack.essence_id != p.essence_id)
+	rebuild = rebuild and (pack == null or p == null or pack.essence_id != p.essence_id or pack.charges_max != p.charges_max)
 	pack = p
 	var tint := tint_of(p)
 	if rebuild or not tint.is_equal_approx(_tint):

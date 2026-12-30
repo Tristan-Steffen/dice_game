@@ -376,7 +376,7 @@ func test_randomize_gives_each_die_an_independent_array():
 
 func test_randomize_also_raises_some_faces():
 	# Testmodus zeigt die Stufen-Wirkungen ohne Gravur-Grind: ein Teil der
-	# Material-Seiten kommt gehoben (30 Würfel × 6 Seiten - nie alles auf I).
+	# Material-Seiten kommt gehoben (18 Würfel × 6 Seiten - nie alles auf I).
 	run.randomize_all_materials()
 	var raised := 0
 	for die in run.owned_pool:
@@ -411,7 +411,7 @@ func test_randomize_all_essences_gives_every_die_a_real_soul():
 		assert_not_null(Essence.by_id(die.essence_id), "echte Essenz: %s" % die.essence_id)
 
 func test_randomize_all_essences_deals_instead_of_drawing():
-	# Ausgeteilt, nicht gewürfelt: 30 Würfel aus 33 Essenzen heißt 30 verschiedene -
+	# Ausgeteilt, nicht gewürfelt: 18 Würfel aus 33 Essenzen heißt 18 verschiedene -
 	# nur so liegen alle Raritätsstufen zum Vergleich nebeneinander.
 	run.randomize_all_essences()
 	var seen := {}
@@ -420,7 +420,7 @@ func test_randomize_all_essences_deals_instead_of_drawing():
 	assert_eq(seen.size(), run.owned_pool.size(), "keine Essenz doppelt")
 
 func test_randomize_all_essences_covers_every_rarity():
-	# Gesät: ausgeteilt werden 30 von 33 Essenzen - fielen die drei Übrigen zufällig
+	# Gesät: ausgeteilt werden 18 von 33 Essenzen - fielen die Übrigen zufällig
 	# alle auf eine Stufe, wäre der Test flatterhaft statt aussagekräftig.
 	seed(20260808)
 	run.randomize_all_essences()

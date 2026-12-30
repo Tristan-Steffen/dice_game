@@ -512,6 +512,33 @@ static func roll_card(category: String, card_rarity: int, rng: RandomNumberGener
 		cell_list.append(cell.duplicate())
 	return make(shape, cell_list)
 
+## Eine Kopie mit extra Augen mehr je Zahl-Zelle.
+func with_eyes(extra: int) -> BossStamp:
+	var out := copy()
+	for entry in out.cells:
+		var cell: Dictionary = entry["cell"]
+		if StampNet.kind_of(cell) == StampNet.KIND_VALUE:
+			cell["value"] = int(cell["value"]) + extra
+	return out
+
+## Eine Form mit extra Zellen mehr, jede mit der Wirkung der ersten; über SHAPES hinaus bleibt der Stempel, wie er ist.
+func grown(extra: int, rng: RandomNumberGenerator = null) -> BossStamp:
+	var count := size() + extra
+	var shapes := material_shapes_of_size(count)
+	if extra <= 0 or shapes.is_empty():
+		return self
+	var cell_list: Array[Dictionary] = []
+	for i in count:
+		cell_list.append(cell_at(0))
+	return make(String(shapes[StampNet._range(rng, 0, shapes.size() - 1)]), cell_list, tier)
+
+## Die Material-Formen dieser Zellzahl; führt MATERIAL_SHAPES keine, alle.
+static func material_shapes_of_size(count: int) -> Array:
+	var out: Array = []
+	for list: Array in MATERIAL_SHAPES.values():
+		out.append_array(list.filter(func(shape: String) -> bool: return (SHAPES[shape] as Array).size() == count))
+	return out if not out.is_empty() else shapes_of_size(count)
+
 ## Ein Faktor-Stempel (×2, ×4 auf den aktuellen Wert der Seite)?
 func is_factor() -> bool:
 	return StampNet.kind_of(cell_at(0)) == StampNet.KIND_FACTOR

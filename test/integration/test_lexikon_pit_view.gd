@@ -141,7 +141,7 @@ func test_ein_verweis_wort_ist_ein_klickziel() -> void:
 
 func test_leiste_teilt_auf_und_faehrt_zu_kapiteln() -> void:
 	var bars := pit.rail.bars()
-	assert_eq(bars.size(), 8)
+	assert_eq(bars.size(), 7)
 	var last: Dictionary = bars[-1]
 	assert_lte(float(last["y"]) + float(last["h"]), LexikonPitView.SIZE.y + 0.01)
 	for v: float in [0.0, 120.0, 400.0, 700.0]:

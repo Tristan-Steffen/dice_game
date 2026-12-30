@@ -153,7 +153,7 @@ func text_of(i: int) -> String:
 	var t := card.find_child("Text", true, false) as Label if card != null else null
 	return t.text if t != null else ""
 
-## Kopfzeile nach der Art der Wahl, die der Sieg gibt (Kacheln heißen Patch oder Firmware).
+## Kopfzeile nach der Art der Wahl, die die gewonnene Etappe gibt (Kacheln heißen Patch oder Firmware).
 func kicker_text() -> String:
 	if not firmware:
 		return KICKER_EXPANSION % stage

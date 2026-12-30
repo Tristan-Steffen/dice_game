@@ -85,6 +85,8 @@ const TYPE_NAMES := {
 @export var essence_id: String = ""
 ## Sonderbestand nach Inhalt (Stempel mit Pfeil oder Operator).
 @export var special: bool = false
+## Die Aufwertungen des Laufs stecken schon in dieser Karte (lift): nie ein zweites Mal.
+@export var lifted: bool = false
 
 ## Preis einer Essenz-Karte je Seltenheit der Essenz.
 const ESSENCE_CARD_PRICES := {
@@ -107,6 +109,49 @@ static func essence_card(soul_id: String) -> Pack:
 	pack.rarity = int(essence.rarity)
 	_set_stamp(pack, null, 1)
 	return pack
+
+## Essenzen, deren Meisterschritt eine zweite Ladung ist (ItemPath).
+const TWICE_ESSENCES: Array[String] = [Essence.HALOGEN, Essence.HELIUM, Essence.ARGON]
+
+## Legt die Aufwertungen (Upgrade-id -> Stufe) und Wege eines Laufs auf eine frisch gewürfelte Karte, genau einmal. Seltenheit,
+## Name und Preis bleiben. Der EINE Ort; gerufen über GameRun.lift_pack.
+func lift(perks: Dictionary, paths: Dictionary, rng: RandomNumberGenerator = null) -> Pack:
+	if lifted:
+		return self
+	lifted = true
+	if targets_die():
+		var key := ItemPath.essence(essence_id)
+		if ItemPath.step_in(paths, key) > 0:
+			description = ItemPath.text(key, ItemPath.step_in(paths, key))
+		if TWICE_ESSENCES.has(essence_id) and ItemPath.mastered(paths, key):
+			_charge_at_least(2)
+		return self
+	if stamp == null:
+		return self
+	var charge := int(perks.get(Upgrade.STAMP_CHARGE, 0))
+	match shelf_of(self):
+		Engraving.CATEGORY_NUMBER:
+			var eyes := int(perks.get(Upgrade.STAMP_VALUE, 0))
+			if eyes > 0:
+				stamp = stamp.with_eyes(eyes)
+			if charge >= 1:
+				_charge_at_least(2)
+		Engraving.CATEGORY_MATERIAL:
+			# Die Ladungen sind schon für die kleinere Form gewürfelt: größer ist nie schlechter.
+			var extra := int(perks.get(Upgrade.STAMP_SIZE, 0))
+			if extra > 0:
+				stamp = stamp.grown(extra, rng)
+			if charge >= 2:
+				_charge_at_least(2)
+		SHELF_SPECIAL:
+			if int(perks.get(Upgrade.SPECIAL_CHARGE, 0)) > 0:
+				_charge_at_least(2)
+	return self
+
+func _charge_at_least(amount: int) -> void:
+	var more := maxi(0, amount - charges_max)
+	charges_max += more
+	charges += more
 
 ## Eine Essenz-Karte? Ihr Ziel ist ein ganzer Würfel, keine Seite.
 func targets_die() -> bool:

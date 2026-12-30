@@ -6,7 +6,8 @@ extends RefCounted
 ## Zufalls-Index je Würfel.
 ##
 ## Ablauf: begin_stage → je Hand choose_block → throw (beliebig oft) → take(slots, bar) → mit der letzten
-## Hand oder finish_stage() endet die Etappe → finish → take_pot → Laden.
+## Hand oder finish_stage() endet die Etappe → finish → take_pot → liegt run.offer aus: run.book_offer oder
+## run.decline_offer → Laden.
 ##
 ## Expansions (geparkt): Etappenbeginn bucht das Rig (run.rig_round_begin), danach Ansage (run.announce)
 ## solange run.call_pending(). Hand: run.begin_hand() → run.note_throw(pit) → Fumble-Prüfung → Anker,
@@ -21,7 +22,7 @@ const REASON_NONE := ""
 const REASON_REROLL := "reroll"  # Neuwurf ohne Verbesserung
 const REASON_ANCHOR := "anchor"
 const REASON_SMOTHER := "smother"
-## Sonst nennt reason den Charm, der den Fumble abfing (GameRun.forgive_fumble).
+## Sonst nennt reason, was den Fumble abfing (GameRun.fumble_shield).
 
 var run: GameRun
 
@@ -298,7 +299,7 @@ func _line_up() -> void:
 
 # --- Fumble ----------------------------------------------------------------------
 
-## Ein Fumble: Schornsteinfeger, Phönixfeder oder Flickenteppich fangen ihn ab, sonst bucht GameRun.book_fumble alles
+## Ein Fumble: Schornsteinfeger, Freiwurf, Phönixfeder oder Flickenteppich fangen ihn ab, sonst bucht GameRun.book_fumble alles
 ## (Einsatz, Topf, Zähler, Niederlage); hier bleibt nur die Grube. last_fumble = sein Beleg.
 var last_fumble: Dictionary = {}
 
@@ -307,7 +308,7 @@ func _on_farkle(_forgivable: bool, cause: String) -> Dictionary:
 	if not forgiven.is_empty():
 		first_hand_after_farkle = first_hand_after_farkle or forgiven["by"] == Charm.PHOENIX_FEATHER
 		_read_values()  # die Narbe wächst mit
-		hand_note = String(forgiven["by"])
+		hand_note = "Freiwurf" if forgiven["by"] == Upgrade.FREE_THROW else String(forgiven["by"])
 		_resume_hand(true)
 		return _result(false, true, String(forgiven["by"]))
 	var thrown_eyes := 0
@@ -533,7 +534,7 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 	if not run.stage.broken(bar, facts).is_empty():
 		return _take_nothing(hand_slots, bar, facts)
 	var first := run.first_hand(bar)
-	var under_rule := run.under_rule(bar)
+	var at_goal := run.at_goal(bar)
 	var ids := run.charm_ids()
 	var materials := rolled_materials()
 	var sel_values: Array[int] = []
@@ -563,12 +564,13 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 	ScoreBreakdown.attach_activation_money(breakdown, MaterialEffects.plan_activation_money(
 		sel_defs, sel_faces, sel_materials, sel_scored, ids,
 		int(sel_shape["echo_slot"]), DiceScoring.counted_essences(sel_ctx, sel_order, ids), sel_order,
-		under_rule, run.block_mark(GameRun.MARK_HANDS), sel_participating, run.scoring_chip(key), breakdown.get("rig", {}),
-		0))
+		at_goal, run.block_mark(GameRun.MARK_HANDS), sel_participating, run.scoring_chip(key), breakdown.get("rig", {}),
+		0, run.paths))
 	remap_breakdown_to_slots(breakdown, hand_slots)
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
 		scored_slots.append(hand_slots[p])
+	run.measure_hand(key, sel_values, sel_materials, sel_ctx, float(breakdown["total"]))
 	var take_parts := run.scoring_chip(key)
 	run.book_combo_scored(key)
 	run.book_part_energy(key)
@@ -586,9 +588,9 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 	var report := MaterialEffects.apply_take_effects(active, faces, materials, participating,
 		ids, echo_slot, EssenceEffects.effective_sets(_slot_essences(), take_order,
 			EssenceEffects.borrows_whole_hand(ids)), take_order,
-		under_rule, visible_slots(),
+		at_goal, visible_slots(),
 		run.block_mark(GameRun.MARK_HANDS), run.block_mark(GameRun.MARK_BARE), discarded, combination,
-		0, take_parts, breakdown.get("rig", {}))
+		0, take_parts, breakdown.get("rig", {}), run.paths)
 	run.note_bare_dice(report.bare_dice)
 	run.note_phosphor_stores(active, breakdown)
 	run.note_hand_counters(breakdown)
@@ -634,8 +636,10 @@ func _book_take_ceremony(breakdown: Dictionary, key: String) -> void:
 	var ids := run.charm_ids()
 	var musicians := ids.count(Charm.STREET_MUSICIAN)
 	for step: Dictionary in breakdown["die_steps"]:
-		for _c in musicians:
-			run.add_money(1)
+		if musicians > 0:
+			var paid := musicians * CharmEffects.musician_income(run.paths)
+			run.add_money(paid)
+			run.note_path_paid(Charm.STREET_MUSICIAN, paid)
 		var money := _die_step_money(step)
 		if money > 0:
 			run.add_money(money)
@@ -792,13 +796,13 @@ func finish() -> Dictionary:
 		run.old_penny_payouts += 1
 	var cleared_income := run.round_cleared_income()
 	return {"won": true, "win": run.last_win, "money": run.money - money_before, "energy": run.energy - energy_before,
-		"run_won": run.victory_pending(), "cleared_income": cleared_income}
+		"cleared_income": cleared_income}
 
 ## _play_round_end_charm_ceremony: strikt in Dock-Reihenfolge, Beträge einmal vorab.
 func _book_stage_end_charms(ids: Array[String], penny_basis: int) -> void:
 	var amounts := {}
 	for entry in CharmEffects.stage_end_income_entries(run.money, penny_basis, ids,
-			run.old_penny_payouts, run.owned_packs.size(), run.stage_fumbles == 0):
+			run.old_penny_payouts, run.owned_packs.size(), run.stage_fumbles == 0, run.paths):
 		amounts[int(entry["charm_index"])] = int(entry["amount"])
 	for j in ids.size():
 		match ids[j]:
@@ -806,6 +810,7 @@ func _book_stage_end_charms(ids: Array[String], penny_basis: int) -> void:
 					Charm.DEPOSIT_SHELF:
 				if amounts.has(j):
 					run.add_money(amounts[j])
+					run.note_path_paid(ids[j], amounts[j])
 			Charm.STAMP_MACHINE:
 				for i in GameRun.STAMP_PACKS:
 					run.grant_pack(run.roll_stamp_pack())
@@ -909,7 +914,7 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),
 		DiceScoring.CTX_ESSENCES: _slot_essences(),
 		DiceScoring.CTX_EQUAL_FACES: equal_face_values(slot_defs, SLOT_COUNT),
-		DiceScoring.CTX_UNDER_RULE: false,
+		DiceScoring.CTX_AT_GOAL: false,
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),
 		DiceScoring.CTX_BLOCK_TRIGGERS: run.block_mark(GameRun.MARK_TRIGGERS),

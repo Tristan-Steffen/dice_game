@@ -49,8 +49,7 @@ const COLUMN_GAP_UNITS := 5.3
 const SOCKET_CELLS := 1.0
 const PLATE_CELLS := 0.5
 const STRIP_GAP_UNITS := 4.0
-## Vom Vorrat zum Lager: seine Fassung steht unten noch über die Reihe hinaus; mehr Luft haben fünf Reihen
-## und sieben Lager-Reihen bis zur Hub-Kante nicht.
+## Mindestluft vom Vorrat zum Lager: seine Fassung steht unten noch über die Reihe hinaus.
 const MATRIX_GAP_UNITS := 7.5
 const STRIP_UNITS := 42.0
 const PART_GAP_UNITS := 4.0
@@ -113,6 +112,8 @@ const BLOCK_INFO_SUB_ON := "liegt auf der Bank"
 const BLOCK_INFO_SUB_PICK := "Klick legt ihn auf die Bank"
 const BLOCK_INFO_SUB_LOCKED := "gesperrt"
 const BLOCK_INFO_SUB_PRESSED := "schon geprägt"
+const BLOCK_INFO_SUB_SECOND := "geprägt · Zweiter Druck frei"
+const BLOCK_INFO_SECOND := "Ein Block darf in diesem Besuch zweimal geprägt werden."
 const BLOCK_INFO_BODY := "Wähle, welcher Block auf die Bank kommt. Jeder Block nimmt eine Prägung je Besuch. Ein Wechsel schickt gesteckte Stempel heim."
 const DONE_TEXT := "FERTIG"
 const DONE_SUB := "zur Grube"
@@ -121,6 +122,8 @@ const DIGITS_BODY := "Zeigt auf dem Brett von jeder Zahl nur die letzte Ziffer �
 const STEP_CARD := "Stempel aus dem Lager wählen"
 const STEP_NO_STAMP := "Keine Stempel im Lager – Nachschub gibt es an der Theke"
 const STEP_NEXT_BLOCK := "Block geprägt – den nächsten im Vorrat wählen"
+const STEP_SECOND := "Zweiter Druck frei – Stempel wählen"
+const STEP_SECOND_READY := "Zweiter Druck – ANWENDEN drücken"
 const STEP_LOCKED := "Die Etappe läuft – geprägt wird danach"
 ## Dieselben Gründe kurz, unter ANWENDEN.
 const KEY_NO_STAMP := "Lager leer"
@@ -451,21 +454,26 @@ func block_enabled(k: int) -> bool:
 	return run != null and not choice_locked and _cer.is_empty() and k >= 0 and k < run.block_count() \
 		and run.shop_open()
 
-## Stand eines Blocks für sein Nummernschild am Vorrat: {number, selected, enabled, pressed, exists}.
+## Stand eines Blocks für sein Nummernschild am Vorrat: {number, selected, enabled, pressed, second (geprägt, aber der Zweite Druck
+## ist noch frei), exists}.
 func block_state(k: int) -> Dictionary:
 	var exists := run != null and k < run.block_count()
 	return {"number": k + 1, "selected": exists and row_of(0) == k, "enabled": block_enabled(k),
-		"pressed": exists and run.pressed_blocks.has(k), "exists": exists}
+		"pressed": exists and run.pressed_blocks.has(k), "second": exists and _second_open(k), "exists": exists}
+
+## Block k ist geprägt und nimmt noch den Zweiten Druck.
+func _second_open(k: int) -> bool:
+	return run != null and run.pressed_blocks.has(k) and run.block_pressable(k)
 
 func show_block_info(k: int) -> void:
 	var state := block_state(k)
 	var sub := BLOCK_INFO_SUB_ON if bool(state["selected"]) \
 		else (BLOCK_INFO_SUB_PICK if bool(state["enabled"]) else BLOCK_INFO_SUB_LOCKED)
 	if bool(state["pressed"]):
-		sub = BLOCK_INFO_SUB_PRESSED
+		sub = BLOCK_INFO_SUB_SECOND if bool(state["second"]) else BLOCK_INFO_SUB_PRESSED
 	show_text_info({"title": BLOCK_INFO_TITLE % (k + 1), "sub": sub,
 		"sub_tint": GOLD if bool(state["selected"]) else (MUTED if bool(state["enabled"]) else INVALID_RIM),
-		"body": BLOCK_INFO_BODY})
+		"body": BLOCK_INFO_BODY + (" " + BLOCK_INFO_SECOND if run != null and run.second_press_open() else "")})
 
 func show_done_info() -> void:
 	show_text_info({"title": DONE_TEXT, "sub": DONE_SUB, "body": DONE_BODY})
@@ -588,10 +596,10 @@ func next_step_text() -> String:
 		var pack := held_pack()
 		return STEP_SOUL if pack != null and pack.targets_die() else STEP_PLACE
 	if plan().is_empty():
-		return String({"": STEP_CARD, "none": STEP_NO_STAMP, "locked": STEP_LOCKED,
+		return String({"": STEP_SECOND if _second_open(row_of(0)) else STEP_CARD, "none": STEP_NO_STAMP, "locked": STEP_LOCKED,
 			"next": STEP_NEXT_BLOCK, "spent": WorkshopInfoView.STEP_SPENT}[idle_block()])
 	if plan_ready():
-		return STEP_READY
+		return STEP_SECOND_READY if _second_open(row_of(0)) else STEP_READY
 	var err := error_text()
 	return err if err != "" else STEP_PLACE
 
@@ -815,7 +823,7 @@ func reader_state(k: int) -> Dictionary:
 		elif not _cer.is_empty():
 			pinned = true
 	return {"uid": uid, "tint": StampStick.tint_of(pack), "cells": StampStick.cells_of(pack, turns),
-		"level": StampStick.level_of(pack), "turns": turns, "word": StampStick.word_of(pack), "essence": pack.essence_id, "charges": pack.charges,
+		"level": StampStick.level_of(pack), "turns": turns, "word": StampStoreView.window_word(pack), "essence": pack.essence_id, "charges": pack.charges,
 		"charges_max": pack.charges_max, "active": active_uid() == uid, "pinned": pinned,
 		"discharge": discharge, "deny": deny_now}
 

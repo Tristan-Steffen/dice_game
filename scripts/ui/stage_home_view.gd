@@ -1,9 +1,9 @@
 class_name StageHomeView
 extends Control
-## Die HEIMSEITE des Hubs, Bilder und Zahlen statt Sätzen. Von oben: Geld, Energie (HubView) und Hände; der WEG des
-## laufenden Akts mit dem Boss als Sechseck, dessen Rand sich mit den Leveln füllt; EINE Zeile, seine Regel; die
-## HANDLEISTE, je Hand der Etappe eine Säule gegen die Linie, die jede bis zum Boss schaffen muß; die BEUTE und was ein
-## Fumble davon nimmt (im Laden die Blöcke, die noch eine Prägung annehmen); im Fuß klein der ganze Lauf.
+## Die HEIMSEITE des Hubs, Bilder und Zahlen statt Sätzen. Von oben: Geld, Energie (HubView) und Hände; der WEG zum
+## ZIEL als Sechseck, dessen Rand sich mit den Leveln füllt; EINE Zeile, der Vorsprung und wann es fällig ist; die
+## HANDLEISTE, je Hand der Etappe eine Säule gegen die Linie, die jede bis zum Ziel schaffen muß; die BEUTE und was ein
+## Fumble davon nimmt (im Laden die Blöcke, die noch eine Prägung annehmen); im Fuß, was der Lauf an PRESTIGE wert ist.
 ## Sätze kommen erst unter dem Zeiger. Von der Grube aus sieht der Spieler nur bis PIT_SIGHT.
 
 ## Zeichenmaße bei einer Breite von DRAW_WIDE.
@@ -20,12 +20,11 @@ const STAGE_END := 1134.0
 const PATH_Y := 116.0
 const PATH_HIGH := 120.0
 const STOP := 46.0
-const STOP_BOSS := 68.0
+const STOP_GOAL := 68.0
 const STOP_FONT := 44
 const GOAL_FONT := 42
 const LINE_Y := 270.0
 const LINE_FONT := 40
-const GLYPH := 34.0
 const HINT_FONT := 34
 const HINT_STEP := 40.0
 const LOG_Y := 392.0
@@ -34,8 +33,6 @@ const LOG_FONT := 36
 const LOG_CAPTION := 40.0
 const LOG_VALUES := 52.0
 const VALUE_FONT := 30
-## So viele Säulen haben Platz, bevor sie schmaler werden: die Hände einer Etappe.
-const LOG_COLUMNS := 10
 const COLUMN_GAP := 12.0
 ## Die Linie liegt nie tiefer als bei diesem Teil der Höhe; was darüber hinausschießt, stößt oben an.
 const NEED_LEAST := 0.4
@@ -45,14 +42,14 @@ const STAKE_HIGH := 250.0
 const STAKE_FONT := 36
 const PIECE := 92.0
 const BLOCK_HIGH := 116.0
-const RUN_WIDE := 620.0
-const RUN_STOP := 11.0
-const RUN_BOSS := 24.0
-const RUN_FONT := 20
+const WORTH_WIDE := 700.0
+const WORTH_FONT := 44
+const WORTH_WORD_FONT := 34
 
 ## Was der Zeiger auf der Seite trifft.
-const SPOT_BOSS := "boss"
+const SPOT_GOAL := "goal"
 const SPOT_STAKE := "stake"
+const SPOT_WORTH := "worth"
 
 const RIM := Color(0.3, 0.32, 0.5)
 const PAGE := Color(0.04, 0.035, 0.09)
@@ -107,13 +104,15 @@ func set_loot(loot: Array, fumble: String) -> void:
 func state() -> Dictionary:
 	return _state
 
-## Die Auskunft unter dem Zeiger, {} = keine: dann steht dort die Regel des Bosses.
+## Die Auskunft unter dem Zeiger, {} = keine: dann steht dort der Vorsprung.
 func lines() -> Dictionary:
 	if not _peek.is_empty():
 		return _peek
 	match spot:
-		SPOT_BOSS:
-			return StageText.peek_boss(_state)
+		SPOT_GOAL:
+			return StageText.peek_goal(_state)
+		SPOT_WORTH:
+			return StageText.peek_prestige(_state)
 		SPOT_STAKE:
 			return StageText.peek_fumble(_fumble)
 	return StageText.hand_lines(_state, _preview, _hovered)
@@ -132,12 +131,14 @@ func spot_at(at: Vector2) -> String:
 	if veiled or _state.is_empty():
 		return ""
 	var plan := layout(size)
-	if (plan["boss"] as Rect2).has_point(at) and not StageText.boss_card(_state).is_empty():
-		return SPOT_BOSS
+	if (plan["goal"] as Rect2).has_point(at) and not StageText.goal_card(_state).is_empty():
+		return SPOT_GOAL
+	if (plan["worth"] as Rect2).has_point(at) and not StageText.prestige_card(_state).is_empty():
+		return SPOT_WORTH
 	return SPOT_STAKE if StageText.running(_state) and (plan["stake"] as Rect2).has_point(at) else ""
 
-## Rechtecke in eigenen Pixeln: head (Geld und Energie), hands, stage (alles unter dem Kopf), path (der laufende Akt),
-## darin boss, line, log (die Handleiste oder die Matrix), stake, foot, darin links run (der ganze Lauf).
+## Rechtecke in eigenen Pixeln: head (Geld und Energie), hands, stage (alles unter dem Kopf), path (der Weg zum Ziel),
+## darin goal, line, log (die Handleiste oder die Matrix), stake, foot, darin links worth (das Prestige).
 static func layout(area: Vector2) -> Dictionary:
 	var k := area.x / DRAW_WIDE
 	var wide := DRAW_WIDE - SIDE * 2.0
@@ -145,11 +146,11 @@ static func layout(area: Vector2) -> Dictionary:
 		"hands": _rect(DRAW_WIDE - SIDE - HANDS_WIDE, HEAD_Y, HANDS_WIDE, HEAD_HIGH, k),
 		"stage": _rect(SIDE, STAGE_TOP, wide, STAGE_END - STAGE_TOP, k),
 		"path": _rect(SIDE, PATH_Y, wide, PATH_HIGH, k),
-		"boss": _rect(DRAW_WIDE - SIDE - STOP_BOSS * 2.0, PATH_Y, STOP_BOSS * 2.0, PATH_HIGH, k),
+		"goal": _rect(DRAW_WIDE - SIDE - STOP_GOAL * 2.0, PATH_Y, STOP_GOAL * 2.0, PATH_HIGH, k),
 		"line": _rect(SIDE, PATH_Y + PATH_HIGH, wide, LOG_Y - PATH_Y - PATH_HIGH, k),
 		"log": _rect(SIDE, LOG_Y, wide, LOG_HIGH, k),
 		"stake": _rect(SIDE, STAKE_Y, wide, STAKE_HIGH, k),
-		"run": Rect2(SIDE * k, STAGE_END * k, RUN_WIDE * k, maxf(area.y - STAGE_END * k, 0.0)),
+		"worth": Rect2(SIDE * k, STAGE_END * k, WORTH_WIDE * k, maxf(area.y - STAGE_END * k, 0.0)),
 		"foot": Rect2(SIDE * k, STAGE_END * k, wide * k, maxf(area.y - STAGE_END * k, 0.0))}
 	return out
 
@@ -172,18 +173,17 @@ func _draw() -> void:
 	_hands(rects["hands"], k)
 	if veiled:
 		return
-	var path := StageText.path(_state)
-	var card := StageText.boss_card(_state, _preview)
-	_act(rects["path"], path["now"], card, k)
+	var card := StageText.goal_card(_state, _preview)
+	_way(rects["path"], StageText.path(_state), card, k)
 	var said := lines()
 	if not said.is_empty():
 		_say(rects["line"], said, k)
 	elif not card.is_empty():
-		_rule(card, k)
+		_lead(rects["line"], card, k)
 	if not shows_matrix():
 		_log(rects["log"], hand_log(), k)
 	_stake(rects["stake"], stake(), k)
-	_run(rects["run"], path["run"], k)
+	_worth(rects["worth"], StageText.prestige_card(_state), k)
 
 ## „9 Hände“ rechts oben, die Zahl groß.
 func _hands(box: Rect2, k: float) -> void:
@@ -194,15 +194,15 @@ func _hands(box: Rect2, k: float) -> void:
 	var word := _text(Vector2(box.end.x, base), said[1], HANDS_WORD_FONT * k, StageBarsView.MUTED, 2, box.size.x * 0.68)
 	_text(Vector2(box.end.x - word - 14.0 * k, base), said[0], HANDS_FONT * k, StageText.tone_color(said[2]), 2)
 
-## Der laufende Akt: Gespieltes gefüllt, die laufende Etappe golden, im Sechseck das Level der Mitte und das verlangte.
-func _act(box: Rect2, row: Array, card: Dictionary, k: float) -> void:
-	var at := stops(box, row.size(), box.get_center().y, STOP * k, STOP_BOSS * k)
+## Der Weg zum Ziel: Gespieltes gefüllt, die laufende Etappe golden, im Sechseck das Level der Mitte und das verlangte.
+func _way(box: Rect2, row: Array, card: Dictionary, k: float) -> void:
+	var at := stops(box, row.size(), box.get_center().y, STOP * k, STOP_GOAL * k)
 	for i in at.size() - 1:
 		draw_line(at[i], at[i + 1], StageBarsView.CYAN if row[i]["state"] == "done" else RIM, 7.0 * k)
 	for i in at.size():
 		var stop: Dictionary = row[i]
-		if bool(stop["boss"]):
-			_boss(at[i], stop, card, k)
+		if bool(stop["goal"]):
+			_goal(at[i], stop, card, k)
 			continue
 		var done: bool = stop["state"] == "done"
 		var tint := StageBarsView.CYAN if done else (StageBarsView.GOLD if stop["state"] == "now" else StageBarsView.MUTED)
@@ -211,15 +211,15 @@ func _act(box: Rect2, row: Array, card: Dictionary, k: float) -> void:
 			draw_circle(at[i], (STOP - 6.0) * k, PAGE, true, -1.0, true)
 		_text(at[i] + Vector2(0.0, 16.0 * k), str(stop["number"]), STOP_FONT * k, PAGE if done else tint, 1)
 
-func _boss(at: Vector2, stop: Dictionary, card: Dictionary, k: float) -> void:
-	var tint := RuleGlyph.TINT
+func _goal(at: Vector2, stop: Dictionary, card: Dictionary, k: float) -> void:
+	var tint := StageBarsView.ORANGE
 	if stop["state"] == "now":
 		tint = StageBarsView.GOLD
 	if card.get("tone", "") == StageText.TONE_GOOD:
 		tint = StageBarsView.GREEN
-	var radius := (STOP_BOSS - 5.0) * k
+	var radius := (STOP_GOAL - 5.0) * k
 	draw_colored_polygon(_hexagon(at, radius), PAGE)
-	_rim(at, radius, 0.0, 1.0, RuleGlyph.TINT.darkened(0.55), 9.0 * k)
+	_rim(at, radius, 0.0, 1.0, StageBarsView.ORANGE.darkened(0.55), 9.0 * k)
 	var way := StageText.progress(_state, _preview)
 	_rim(at, radius, float(way["now"]), float(way["after"]), Color(StageBarsView.GOLD, 0.5), 9.0 * k)
 	_rim(at, radius, 0.0, float(way["now"]), StageBarsView.GREEN if float(way["now"]) >= 1.0 else StageBarsView.GOLD, 9.0 * k)
@@ -248,13 +248,10 @@ static func _along(corners: PackedVector2Array, share: float) -> Vector2:
 	var i := mini(int(way), 5)
 	return corners[i].lerp(corners[(i + 1) % 6], way - float(i))
 
-## Die Regel des Bosses, Bild und Kurzform; hell erst, wenn er läuft.
-func _rule(card: Dictionary, k: float) -> void:
-	if String(card["rule"]) == "":
-		return
-	var tint: Color = StageBarsView.MUTED if card["tone"] == StageText.TONE_CALM else RuleGlyph.TINT
-	RuleGlyph.draw(self, card["group"], Vector2(SIDE, LINE_Y - GLYPH * 0.88) * k, GLYPH * k, tint)
-	_text(Vector2(SIDE + GLYPH + 16.0, LINE_Y) * k, String(card["rule"]), LINE_FONT * k, tint, 0, (DRAW_WIDE - SIDE * 2.0 - GLYPH - 16.0) * k)
+## Links der Vorsprung, rechts, wann das Ziel fällig ist.
+func _lead(box: Rect2, card: Dictionary, k: float) -> void:
+	_text(Vector2(box.position.x, LINE_Y * k), String(card["lead"]), LINE_FONT * k, StageText.tone_color(String(card["lead_tone"])), 0, box.size.x * 0.5)
+	_text(Vector2(box.end.x, LINE_Y * k), String(card["due"]), LINE_FONT * k, StageBarsView.MUTED, 2, box.size.x * 0.48)
 
 func _say(box: Rect2, said: Dictionary, k: float) -> void:
 	_text(Vector2(SIDE, LINE_Y) * k, String(said["line"]), LINE_FONT * k, StageText.tone_color(String(said["tone"])), 0, box.size.x)
@@ -283,7 +280,7 @@ static func split_lines(text: String) -> PackedStringArray:
 	return PackedStringArray([text]) if best < 0 else PackedStringArray([text.left(best), text.substr(best + 1)])
 
 ## Je verbrauchter Hand eine Säule mit ihren Punkten: hell, wenn sie die Linie schafft; ein Fumble ist ein rotes Kreuz.
-## Golden schraffiert die gezeigte Hand, leer, was noch zu spielen ist.
+## Golden schraffiert die gezeigte Hand, leer, was noch zu spielen ist, zuletzt die Zugabe.
 func _log(box: Rect2, card: Dictionary, k: float) -> void:
 	var need := float(card["need"])
 	var base := box.position.y + LOG_CAPTION * 0.8 * k
@@ -297,7 +294,7 @@ func _log(box: Rect2, card: Dictionary, k: float) -> void:
 	var hands: Array = card["hands"]
 	var ghost := float(card["ghost"])
 	var played := hands.size() + (1 if ghost >= 0.0 else 0)
-	var count := maxi(LOG_COLUMNS, played + int(card["left"]))
+	var count := maxi(maxi(1, int(card["columns"])), played + int(card["left"]))
 	var field := Rect2(box.position + Vector2(0.0, (LOG_CAPTION + LOG_VALUES) * k), box.size - Vector2(0.0, (LOG_CAPTION + LOG_VALUES) * k))
 	var each := field.size.x / float(count)
 	var wide := each - COLUMN_GAP * k
@@ -309,6 +306,9 @@ func _log(box: Rect2, card: Dictionary, k: float) -> void:
 		var column := Rect2(field.position.x + each * float(i) + COLUMN_GAP * 0.5 * k, field.position.y, wide, field.size.y)
 		if i >= played:
 			_box(column, Color(PAGE, 0.45), Color(RIM, 0.85), 2.0 * k, 6.0 * k)
+			if i == count - 1 and String(card["encore"]) != "":
+				_text(Vector2(column.get_center().x, column.end.y - 18.0 * k), "Zugabe", VALUE_FONT * k,
+					StageBarsView.GOLD if String(card["encore"]) == GameRun.ENCORE_OPEN else StageBarsView.MUTED, 1, wide)
 			continue
 		var live := i == hands.size()
 		if not live and bool(hands[i]["fumble"]):
@@ -349,6 +349,9 @@ func _stake(box: Rect2, card: Dictionary, k: float) -> void:
 	for i in blocks.size():
 		var each := inner.size.x / float(blocks.size())
 		var tile := Rect2(inner.position.x + each * float(i) + 8.0 * k, box.position.y + 96.0 * k, each - 16.0 * k, BLOCK_HIGH * k)
+		if i in (card["gone"] as Array):
+			_box(tile, Color(PAGE, 0.35), Color(RIM, 0.3), 2.0 * k, 10.0 * k)
+			continue
 		var free := bool(blocks[i])
 		_box(tile, PAGE, StageBarsView.GOLD if free else Color(RIM, 0.6), 4.0 * k, 10.0 * k)
 		_text(tile.get_center() + Vector2(0.0, 20.0 * k), str(i + 1), 56.0 * k, StageBarsView.GOLD if free else RIM, 1)
@@ -400,20 +403,19 @@ func _piece(kind: String, at: Rect2, tint: Color) -> void:
 			draw_rect(at, tint, false, line)
 			draw_circle(mid, u * 0.2, tint, true, -1.0, true)
 
-## Der ganze Lauf, klein: Punkte und Bosse mit ihrem Level.
-func _run(box: Rect2, row: Array, k: float) -> void:
-	var at := stops(box, row.size(), box.get_center().y, RUN_STOP * k, RUN_BOSS * k)
-	draw_line(at[0], at[at.size() - 1], RIM, 3.0 * k)
-	for i in at.size():
-		var tint: Color = {"done": StageBarsView.CYAN, "now": StageBarsView.GOLD}.get(row[i]["state"], StageBarsView.MUTED)
-		if bool(row[i]["boss"]):
-			draw_colored_polygon(_hexagon(at[i], RUN_BOSS * k), PAGE)
-			_rim(at[i], (RUN_BOSS - 2.0) * k, 0.0, 1.0, tint, 3.0 * k)
-			_text(at[i] + Vector2(0.0, 7.0 * k), str(row[i]["target"]), RUN_FONT * k, tint, 1)
-			continue
-		draw_circle(at[i], RUN_STOP * k, tint, true, -1.0, true)
-		if row[i]["state"] == "ahead":
-			draw_circle(at[i], (RUN_STOP - 3.0) * k, PAGE, true, -1.0, true)
+## Was der Lauf jetzt wert ist: „PRESTIGE 237“, dahinter der enthaltene Bonus, darunter ein wartendes Angebot.
+func _worth(box: Rect2, card: Dictionary, k: float) -> void:
+	if card.is_empty():
+		return
+	var waits := String(card["pending"]) != ""
+	var base := box.get_center().y + (-14.0 if waits else 15.0) * k
+	var x := box.position.x
+	x += _text(Vector2(x, base), "PRESTIGE", WORTH_WORD_FONT * k, StageBarsView.MUTED) + 16.0 * k
+	x += _text(Vector2(x, base), String(card["value"]), WORTH_FONT * k, PrestigeView.PRESTIGE_COLOR) + 20.0 * k
+	if String(card["bonus"]) != "":
+		_text(Vector2(x, base), "mit " + String(card["bonus"]), WORTH_WORD_FONT * k, StageBarsView.GOLD, 0, box.end.x - x)
+	if waits:
+		_text(Vector2(box.position.x, base + 42.0 * k), String(card["pending"]), WORTH_WORD_FONT * k, StageBarsView.GOLD, 0, box.size.x)
 
 func _box(rect: Rect2, fill: Color, rim: Color, width: float, radius: float) -> void:
 	var box := StyleBoxFlat.new()
