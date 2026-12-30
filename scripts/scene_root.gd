@@ -8701,13 +8701,23 @@ func _score_take(bar: int, plans: Dictionary) -> Dictionary:
 	var facts := run.hand_facts(_scoring_slots().size())
 	var ruled := not (run.stage.bars[bar]["rules"] as Array).is_empty()
 	var broken: Array[String] = []
-	var first := run.first_hand(bar)
 	for rule in run.stage.broken(bar, facts):
 		broken.append(rule.id)
 	var legal := DiceScoring.legal_indices(_shown_pit_values(), run.bar_score_ctx(bar))
 	var visible_slots := _visible_pit_slots()
 	var take := {"facts": facts, "broken": broken, "key": "", "total": 0.0, "mult": 0.0,
 		"hidden": visible_slots.filter(func(slot: int) -> bool: return not legal.has(slot)),
+		"free": _free_score(slots, bar) if ruled else 0.0}
+	if not broken.is_empty():
+		return take
+	var ids := run.charm_ids()
+	var first := run.first_hand(bar)
+	var materials := _rolled_materials()
+	var sel_values: Array[int] = []
+	var sel_materials: Array[String] = []
+	for s in slots:
+		sel_values.append(dice.values[s])
+		sel_materials.append(materials[s])
 	var ctx := _score_ctx_for_slots(slots)
 	ctx.merge(run.bar_score_ctx(bar), true)
 	var key := String(DiceScoring.best_hand(sel_values, ids, first, sel_materials, run.scoring_parts(), ctx)["key"])
@@ -8760,16 +8770,6 @@ func _count_hand() -> void:
 		return  # Reset während der Animation - nichts mehr anwenden
 	phase = Phase.ASSIGN
 	_refresh_bar_values()
-		"free": _free_score(slots, bar) if ruled else 0.0}
-	if not broken.is_empty():
-		return take
-	var ids := run.charm_ids()
-	var materials := _rolled_materials()
-	var sel_values: Array[int] = []
-	var sel_materials: Array[String] = []
-	for s in slots:
-		sel_values.append(dice.values[s])
-		sel_materials.append(materials[s])
 
 ## Gibt die gezählte Hand Balken bar, gewertet unter dessen Regeln. Reihenfolge wie RoundEngine.take: alles Übrige
 ## zuerst, run.book_hand zuletzt.
@@ -8847,10 +8847,6 @@ func _take_hand(bar: int) -> void:
 	# der Speicher zieht sich still aus energy_changed nach.
 	report.energy_spent = int(breakdown.get("energy_spent", 0))
 	if report.energy_spent > 0:
-	# Zahlt der Balken mehr, als die Zählung zeigte (die Mitte am Ziel), kommt der Rest hier nach.
-	if not is_same(breakdown, counted["breakdown"]):
-		take_money += maxi(0, RoundEngine.ceremony_money(breakdown, ids, run.paths)
-			- RoundEngine.ceremony_money(counted["breakdown"], ids, run.paths))
 		run.spend_energy(report.energy_spent)
 	# Kupfer speist je Zündung; was über den Speicher hinausläuft, verfällt.
 	# Gebucht wird SOFORT, das Licht fliegt hinterher - wie beim Funkenflug.
@@ -8861,6 +8857,10 @@ func _take_hand(bar: int) -> void:
 	# Nur der REST des Zug-Geldes: was an einer Zündung hing (Goldseiten,
 	# Essenz-Geld), ist längst gebucht - Paket für Paket in seinem Moment.
 	var take_money := report.money
+	# Zahlt der Balken mehr, als die Zählung zeigte (die Mitte am Ziel), kommt der Rest hier nach.
+	if not is_same(breakdown, counted["breakdown"]):
+		take_money += maxi(0, RoundEngine.ceremony_money(breakdown, ids, run.paths)
+			- RoundEngine.ceremony_money(counted["breakdown"], ids, run.paths))
 	if not report.grown.is_empty() or not report.shrunk.is_empty() \
 			or report.discard_grown:
 		# Knochen/Glas haben Pool-Würfel verändert - die in der Grube
@@ -10430,7 +10430,6 @@ func _sync_pit_bet_offer() -> void:
 		return
 	var pit := _pit_screen_rect()
 	var inset := pit.size.x * PIT_FLOOR_INSET * 0.5
-	_takes = []
 	pit_bet_offer_view.position = pit.position + Vector2(inset, inset)
 	pit_bet_offer_view.size = pit.size - Vector2(inset, inset) * 2.0
 	pit_bet_offer_view.show_offers(table_screen.side_bet_window)
@@ -10442,6 +10441,7 @@ func _on_pit_bet_place(index: int) -> void:
 
 func _start_new_hand() -> void:
 	has_rolled_current_hand = false
+	_takes = []
 	active_kinds = []
 	smother_used_this_hand = false
 	run.begin_hand()
@@ -11426,7 +11426,6 @@ func _on_run_lost() -> void:
 	_lost_skip = false
 	var left := LOST_HOLD
 	while left > 0.0 and not _lost_skip and run == launched:
-	_takes = []
 		await get_tree().process_frame
 		left -= get_process_delta_time()
 	if run == launched and phase == Phase.GAME_OVER:
@@ -11438,6 +11437,7 @@ func _stage_hard() -> void:
 	_stage_seen = {}
 	_offer_seen = []
 	_hub_seen = []
+	_takes = []
 	_bar_values = []
 	_bar_dimmed = []
 	_finish_asking = false
@@ -13277,6 +13277,17 @@ func _log_record_throw() -> void:
 ## Der Zug, aufgezeichnet VOR jeder Buchung: die Schrittliste kommt aus der
 ## fertigen (schon auf echte Slots geremappten) Zerlegung, die Dock-Plätze der
 ## Charms reisen mit - der Erinnerungs-Modus fragt den Lauf nie nach ihnen.
+func _log_begin_take(breakdown: Dictionary, key: String, ids: Array[String]) -> void:
+	if run == null:
+		return
+	var entry := _log_entry_base(RoundLog.ENTRY_TAKE, _take_label(breakdown, key))
+	entry["breakdown"] = breakdown.duplicate(true)
+	entry["steps"] = RoundLog.flatten(entry["breakdown"], ids)
+	entry["charm_ids"] = ids.duplicate()
+	entry["charm_slots"] = run.charm_slots().duplicate()
+	entry["post_state"] = entry["state"].duplicate(true)
+	round_log.add_entry(entry)
+
 ## Der gewählte Balken wertet anders als die Zählung: die Chronik zeigt, was gebucht wird.
 func _log_retake(breakdown: Dictionary, key: String, ids: Array[String]) -> void:
 	if round_log.is_empty():
@@ -13288,17 +13299,6 @@ func _log_retake(breakdown: Dictionary, key: String, ids: Array[String]) -> void
 
 func _take_label(breakdown: Dictionary, key: String) -> String:
 	return "Zug: %s — %s Punkte" % [DiceScoring.label_for(key), ScoreBreakdown.format_points(float(breakdown["total"]))]
-
-func _log_begin_take(breakdown: Dictionary, key: String, ids: Array[String]) -> void:
-	if run == null:
-		return
-	var entry := _log_entry_base(RoundLog.ENTRY_TAKE, _take_label(breakdown, key))
-	entry["breakdown"] = breakdown.duplicate(true)
-	entry["steps"] = RoundLog.flatten(entry["breakdown"], ids)
-	entry["charm_ids"] = ids.duplicate()
-	entry["charm_slots"] = run.charm_slots().duplicate()
-	entry["post_state"] = entry["state"].duplicate(true)
-	round_log.add_entry(entry)
 
 ## Der Stand NACH den Buchungen des Zuges - der Ergebnis-Schritt zeigt ihn.
 func _log_finish_entry() -> void:
