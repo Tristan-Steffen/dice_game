@@ -43,7 +43,12 @@ func _score(charms: Array, ctx: Dictionary, hint: String, key := PAIR, dice := D
 func _last_stand(built: Dictionary) -> Array:
 	var base := float(built["combo"]["base_add"])
 	var mult := float(built["combo"]["mult_add"])
+	for step: Dictionary in built["combo_factor_steps"]:
+		base *= step["factor"]
 	for step: Dictionary in built["part_steps"]:
+		base += step["base_add"]
+		mult += step["mult_add"]
+	for step: Dictionary in built["combo_repeat_steps"]:
 		base += step["base_add"]
 		mult += step["mult_add"]
 	for step: Dictionary in built["die_steps"]:
@@ -63,14 +68,18 @@ func _last_stand(built: Dictionary) -> Array:
 func test_every_path_scores_the_same_in_both_runs_at_every_step() -> void:
 	var charms := [Charm.HOUSE_JOKER, Charm.LUCKY_CIGARETTES, Charm.PENCIL_STUB, Charm.FOX_TAIL, Charm.TOP_HAT, Charm.SILVER_DOLLAR,
 		Charm.EIGHT_KNOT, Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER, Charm.FREE_DRINK, Charm.BROADBAND, Charm.STREET_MUSICIAN,
-		Charm.INTEREST_PENNY, Charm.EVEN_COMPANY]
+		Charm.INTEREST_PENNY, Charm.EVEN_COMPANY, Charm.TWIN_RING, Charm.STREET_SWEEPER, Charm.SMALL_FRY,
+		Charm.EQUAL_GRIND, Charm.BEHERIT, Charm.HIGH_STACKER, Charm.FRONT_RUNNER, Charm.QUADRATURE, Charm.SIX_PACK, Charm.FULL_COUNTER,
+		Charm.AFTER_WORK_BEER, Charm.ODD_PATH, Charm.SNAKE_EYES, Charm.DOUBLE_BOTTOM, Charm.BROKEN_MIRROR, Charm.GALLOWS_HUMOR]
 	var essences := {0: Essence.HALOGEN, 1: Essence.HELIUM, 2: Essence.ARGON, 5: Essence.KRYPTON}
 	var layout := {2: [ComboPart.solder_joint(), ComboPart.relay(), ComboPart.output_stage()], 3: [ComboPart.starter(), ComboPart.series_resistor()]}
 	for key in ItemPath.keys():
 		for step in ItemPath.last(key) + 1:
 			var paths := _paths(key, step)
 			var ctx := _with({DiceScoring.CTX_ESSENCES: essences, CharmEffects.CTX_PATH_PAID: {Charm.STREET_MUSICIAN: 80, Charm.INTEREST_PENNY: 35},
-				DiceScoring.CTX_ROW_CRITS: {LOWEST: 1.5}}, paths)
+				DiceScoring.CTX_ROW_CRITS: {LOWEST: 1.5}, DiceScoring.CTX_EQUAL_FACES: {0: [1, 1], 1: [6, 4], 2: [6, 6]},
+				CharmEffects.CTX_LAST_USE: true, CharmEffects.CTX_SPENT_BLOCKS: 1, CharmEffects.CTX_FARKLE_STACKS: 3,
+				CharmEffects.CTX_AFTER_FARKLE: true, CharmEffects.CTX_ALL_EYES: 130.0, CharmEffects.CTX_STAGE_DICE: 40.0}, paths)
 			var got := _score(charms, ctx, "%s %d" % [key, step], PAIR, [1, 6, 6, 2, 9, 7], ComboPartEffects.with_guests(layout, paths))
 			if step == 0:
 				ctx.erase(DiceScoring.CTX_PATHS)
@@ -97,7 +106,6 @@ func test_a_master_crit_needs_the_condition_of_its_charm() -> void:
 
 func test_base_charms_add_mult_per_ten() -> void:
 	var bare := _score([], {}, "ohne")
-	assert_eq(_score([Charm.FREE_DRINK], _with({}, _master("charm:free_drink")), "Freigetränk"), [bare[0] + 160, bare[1] + 16])
 	assert_eq(_score([Charm.BROADBAND], _with({}, _master("charm:broadband")), "Mehrfachstecker"), [bare[0] + 56, bare[1] + 4],
 		"je Würfel 28 Basis, davon 2 volle Zehner")
 
@@ -120,26 +128,10 @@ func test_penny_income_follows_rate_and_cap() -> void:
 
 func test_the_chain_table_is_the_chain() -> void:
 	var all := _s(CharmEffects.CONVERTERS.keys())
-	for pair: Array in [[1, 6], [2, 6], [3, 6], [4, 6], [5, 6], [6, 6], [7, 8], [8, 8], [9, 8], [10, 10], [12, 16], [27, 28]]:
+	for pair: Array in [[1, 6], [11, 16], [2, 6], [3, 6], [4, 6], [5, 6], [6, 6], [7, 8], [8, 8], [9, 8], [10, 10], [12, 16], [27, 28]]:
 		assert_eq(CharmEffects.transform_value(pair[0], all), pair[1])
 	assert_eq(CharmEffects.transform_value(2, _s([Charm.PENCIL_STUB])), 3)
-
-func test_converters_pay_per_scored_die_once_a_hand() -> void:
-	var stub := Charm.PENCIL_STUB
-	var key := ItemPath.charm(stub)
-	# 2 und 12 werden 3 und 13, die 5 wertet nicht; Argon läßt nichts doppelt zahlen.
-	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.ARGON}}
-	var bare := _score([stub], ctx, "Schritt 0", PAIR, [2, 12, 5])
-	assert_eq(_score([stub], _with(ctx, _paths(key, 1)), "Schritt 1", PAIR, [2, 12, 5]), [bare[0] + 30, bare[1]])
-	var natural := _score([stub], {}, "natürlich", PAIR, [2, 3])
-	assert_eq(_score([stub], _with({}, _paths(key, 3)), "Zahlenschritt", PAIR, [2, 3])[0], natural[0] + 50.0, "nur die verwandelte")
-	assert_eq(_score([stub], _with({}, _master(key)), "Meister", PAIR, [2, 3])[0], natural[0] + 100.0, "jede 3")
-
-func test_a_chain_pays_every_link() -> void:
-	var charms := [Charm.PENCIL_STUB, Charm.FOX_TAIL]
-	var bare := _score(charms, {}, "Kette ohne")
-	var paths := {ItemPath.charm(Charm.PENCIL_STUB): 1, ItemPath.charm(Charm.FOX_TAIL): 2}
-	assert_eq(_score(charms, _with({}, paths), "Kette")[0], bare[0] + 2 * 15 + 2 * 30)
+	assert_eq(CharmEffects.transform_value(1, _s([Charm.LUCKY_CIGARETTES])), 2)
 
 func test_rabbits_foot_and_echo_chamber_retrigger_more() -> void:
 	var order := _d([0, 1, 2])
@@ -151,8 +143,9 @@ func test_rabbits_foot_and_echo_chamber_retrigger_more() -> void:
 	var none := _score([], {}, "6er ohne", PAIR, [6, 6])
 	assert_eq(_score(foot, _with({}, _master("charm:rabbits_foot")), "6er", PAIR, [6, 6])[0], none[0] + 6 * (2 + 3))
 	var echo := _s([Charm.ECHO_CHAMBER])
-	assert_eq(_score(echo, _with({}, _paths("charm:echo_chamber", 1)), "Echo", PAIR, [6, 6])[0], none[0] + 12.0)
-	assert_eq(_score(echo, _with({}, _master("charm:echo_chamber")), "Echo Meister", PAIR, [6, 6])[0], none[0] + 24.0)
+	for step in 4:
+		assert_eq(_score(echo, _with({}, _paths("charm:echo_chamber", step)), "Echo", PAIR, [6, 6])[0], none[0] + 6.0 * (step + 1))
+	assert_eq(_score(echo, _with({}, _master("charm:echo_chamber")), "Echo Meister", PAIR, [6, 6])[0], none[0] + 36.0)
 
 func test_essences_follow_their_step() -> void:
 	var bare := _score([], {}, "ohne")
@@ -169,8 +162,8 @@ func test_essences_follow_their_step() -> void:
 
 ## Was die Wertung an Wert wachsen läßt, steht danach auf der Seite.
 func test_take_effects_use_the_same_paths() -> void:
-	var paths := {"essence:helium": 1, "charm:rabbits_foot": 2, "charm:echo_chamber": 2, "essence:argon": 1}
-	var charms := _s([Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER])
+	var paths := {"essence:helium": 1, "charm:rabbits_foot": 2, "charm:echo_chamber": 4, "charm:equal_grind": 3, "essence:argon": 1}
+	var charms := _s([Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER, Charm.EQUAL_GRIND])
 	var essences := {0: Essence.HELIUM, 1: Essence.HELIUM, 2: Essence.ARGON}
 	var defs: Array[DieDefinition] = []
 	for i in 3:
@@ -179,7 +172,8 @@ func test_take_effects_use_the_same_paths() -> void:
 		die.essence_id = essences[i]
 		defs.append(die)
 	var mats := _s([DieMaterial.GOLD, DieMaterial.BONE, DieMaterial.BONE])
-	var built := ScoreBreakdown.build(DiceScoring.THREE_KIND, _d([6, 6, 6]), charms, false, mats, {}, _with({DiceScoring.CTX_ESSENCES: essences}, paths))
+	var built := ScoreBreakdown.build(DiceScoring.THREE_KIND, _d([6, 6, 6]), charms, false, mats, {}, _with({DiceScoring.CTX_ESSENCES: essences,
+		DiceScoring.CTX_EQUAL_FACES: MaterialEffects.equal_face_info(defs, _d([0, 0, 0]))}, paths))
 	var order := _d(built["eye_slots"])
 	var plan := MaterialEffects.plan_activation_money(defs, _d([0, 0, 0]), mats, _d([0, 1, 2]), charms, order[0], essences, order,
 		false, 0, _d([]), [], {}, 0, paths)
@@ -201,7 +195,7 @@ func test_mastered_converters_write_the_digit() -> void:
 		return [die.faces[0], report.grown, report.shrunk]
 	var stub := _master(ItemPath.charm(Charm.PENCIL_STUB))
 	assert_eq(faces.call(12, [Charm.PENCIL_STUB, Charm.FOX_TAIL], stub), [13, [0], []], "nur der Meister bleibt, der Zehner auch")
-	assert_eq(faces.call(12, [Charm.PENCIL_STUB], _paths(ItemPath.charm(Charm.PENCIL_STUB), 3)), [12, [], []])
+	assert_eq(faces.call(12, [Charm.PENCIL_STUB], {}), [12, [], []])
 	assert_eq(faces.call(9, [Charm.EIGHT_KNOT], _master(ItemPath.charm(Charm.EIGHT_KNOT))), [8, [], [0]])
 	assert_eq(faces.call(5, [], stub), [5, [], []])
 

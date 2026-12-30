@@ -194,10 +194,10 @@ func _play() -> void:
 	_shot("nach_klick")
 	print("PROBE klick: level %d, beute %d, koerper %d" % [run.stage.level(), run.pot.loot.size(), (game.get("pot_loot") as PotLootBody).piece_count()])
 	await _wait(0.8)
-	# Galgenfrist: ein Fumble senkt die Kosten, die Mitte und die Menge laufen dadurch voll.
+	# Galgenfrist: ein Fumble füllt die Balken, an der Mitte über die Grenze eines Abschnitts.
 	run._grant_charm(Charm.gallows_reprieve())
 	for i: int in [Stage.CENTER, Stage.AMOUNT]:
-		run.stage.bars[i]["points"] = float(run.stage.bars[i]["goal"]) * 0.95
+		run.stage.bars[i]["points"] = floorf(float(run.stage.bars[i]["goal"]) * 0.48)
 	await _throw(false)
 	game.call("_on_farkle")
 	await _until("licht", func() -> bool: return bool(game.get("_assign_running")))

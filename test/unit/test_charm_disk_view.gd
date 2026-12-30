@@ -34,7 +34,7 @@ func test_a_live_line_refits_the_text() -> void:
 
 func test_short_texts_grow_and_the_cap_holds() -> void:
 	var short := CharmDiskView.fit_size("Jede 3 zählt als 4.", WIDTH, HEIGHT, BIGGEST)
-	var long := CharmDiskView.fit_size(Charm.phoenix_feather().description, WIDTH, HEIGHT, BIGGEST)
+	var long := CharmDiskView.fit_size(Charm.spotlight().description, WIDTH, HEIGHT, BIGGEST)
 	assert_gt(short, long, "ein kurzer Text wird größer")
 	assert_eq(CharmDiskView.fit_size("x", WIDTH, HEIGHT, BIGGEST), BIGGEST, "der Deckel hält")
 
@@ -49,9 +49,9 @@ func test_leds_count_the_rarity() -> void:
 	}
 	for rarity: String in cases:
 		assert_eq(CharmDiskView.rarity_tier(rarity), cases[rarity], rarity)
-	var disk := _disk(Charm.phoenix_feather())
+	var disk := _disk(Charm.spotlight())
 	assert_eq(disk.leds.size(), 5, "immer eine je Stufe")
-	assert_eq(disk.led_lit_count(), CharmDiskView.rarity_tier(Charm.phoenix_feather().rarity))
+	assert_eq(disk.led_lit_count(), CharmDiskView.rarity_tier(Charm.spotlight().rarity))
 
 func test_frame_wears_the_rarity_color() -> void:
 	var common := _disk(Charm.rabbits_foot())
@@ -62,11 +62,11 @@ func test_frame_wears_the_rarity_color() -> void:
 
 func test_the_text_lives_outside_the_slot() -> void:
 	# Lokal +X steckt zuerst: die Wirkung liegt im Teil, der draußen bleibt.
-	var disk := _disk(Charm.anchor())
+	var disk := _disk(Charm.pendulum())
 	var mouth := CharmDiskView.SIZE.x * 0.5 - CharmDiskView.INSERT_DEPTH
 	assert_lt(disk.desc_label.position.x, mouth, "die Wirkung beginnt vor dem Schlitz")
 	assert_eq(disk.find_children("*", "Label3D", true, false).filter(
-		func(label: Label3D) -> bool: return label.text.contains(Charm.anchor().display_name.to_upper())
+		func(label: Label3D) -> bool: return label.text.contains(Charm.pendulum().display_name.to_upper())
 	).size(), 0, "den Namen trägt der Projektor, nicht die Diskette")
 
 func test_one_size_everywhere() -> void:
@@ -75,14 +75,14 @@ func test_one_size_everywhere() -> void:
 	assert_lt(CharmDiskView.SIZE.z, CharmRowView.LINE_SPACING, "paßt zwischen zwei Plätze")
 
 func test_the_price_tag_shows_and_hides() -> void:
-	var disk := _disk(Charm.anchor())
+	var disk := _disk(Charm.pendulum())
 	disk.set_tag("$12")
 	assert_eq(disk.tag_text(), "$12")
 	disk.set_tag("")
 	assert_eq(disk.tag_text(), "", "im Laufwerk trägt sie kein Schild")
 
 func test_lift_and_carry_end_in_their_end_state() -> void:
-	var disk := _disk(Charm.anchor())
+	var disk := _disk(Charm.pendulum())
 	disk.set_lifted(true)
 	await wait_seconds(CharmDiskView.LIFT_TIME + 0.05)
 	assert_true(disk.lifted())

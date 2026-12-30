@@ -161,21 +161,6 @@ func test_earned_pieces_stay_with_their_section() -> void:
 	assert_eq(run.stage.bars[Stage.CENTER]["earned"].map(func(pieces: Array) -> int: return pieces.size()), [1, 0])
 	assert_same(run.stage.bars[Stage.CENTER]["earned"][0][0]["item"], run.pot.loot[3])
 
-## Die Mitte zahlt mit dem Stand vor dem Schlag; die Menge hebt danach die nächste.
-func test_the_centre_eases_before_the_sides() -> void:
-	run.owned_charms.append(Charm.gallows_reprieve())
-	run.begin_stage(_rng())
-	for i in Stage.BAR_COUNT:
-		run.stage.assign(i, 460.0)
-	run.choose_block(0)
-	var eased: Array = run.book_fumble(false, {"rng": _rng()})["eased"]
-	assert_eq(eased.map(func(e: Dictionary) -> int: return e["bar"]), [Stage.CENTER, Stage.AMOUNT, Stage.RARITY])
-	assert_eq(eased[0]["pieces"].map(func(p: Dictionary) -> bool: return p["extra"]), [false, false])
-	assert_eq(eased[0]["rise_chance"], Stage.rise_at(0))
-	assert_eq([run.stage.level(), run.stage.bars[1]["points"], run.stage.bars[0]["points"]], [1, 10.0, 0.0], "nur die Mitte nimmt den Rest mit")
-	assert_eq(run.stage.bars[1]["kinds"].map(func(slot: Dictionary) -> int: return slot["bonus"]), [1, 1])
-	assert_true(eased[0]["steps"][0].has("view"))
-
 func test_the_paid_pieces_reach_the_player() -> void:
 	for i in 12:
 		var game := GameRun.new_run()

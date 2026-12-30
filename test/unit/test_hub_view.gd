@@ -176,6 +176,17 @@ func test_debug_storage_button_emits_and_keeps_menu_open() -> void:
 	assert_signal_emit_count(hub, "debug_energy_cap_requested", 1)
 	assert_true(hub.debug_menu.visible, "Menü bleibt für Mehrfach-Klick offen")
 
+func test_debug_stage_and_level_buttons_emit_and_keep_the_menu_open() -> void:
+	watch_signals(hub)
+	hub.debug_button.pressed.emit()
+	for button: Button in hub.debug_menu.get_node("Box").get_children():
+		if button.text in ["+1 Etappe", "+5 Level"]:
+			button.pressed.emit()
+			button.pressed.emit()
+	assert_signal_emit_count(hub, "debug_add_stage_requested", 2)
+	assert_signal_emit_count(hub, "debug_add_levels_requested", 2)
+	assert_true(hub.debug_menu.visible, "Menü bleibt für Mehrfach-Klick offen")
+
 func test_settings_menu_holds_only_real_menu_entries() -> void:
 	var box: VBoxContainer = hub.settings_menu.get_node("Box")
 	for button: Button in box.get_children():
@@ -194,6 +205,7 @@ func test_debug_entries_emit_their_action_and_close_the_menu() -> void:
 	watch_signals(hub)
 	var wanted := {
 		"Etappe gewinnen": "debug_win_round_requested",
+		"Charms": "debug_charms_requested",
 	}
 	for label: String in wanted:
 		hub.debug_button.pressed.emit()

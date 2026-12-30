@@ -108,7 +108,30 @@ func test_the_protection_money_grows_the_dice_of_a_taken_hand() -> void:
 	_hand(0)
 	assert_eq(run.money, 100 - 6 * CharmEffects.PROTECTION_FEE)
 	for i in 6:
-		assert_eq(run.owned_pool[i].faces.max(), 6 + CharmEffects.PROTECTION_GROWTH)
+		assert_eq(run.owned_pool[i].faces.max(), 6 + 10)
+
+func test_the_mastered_protection_money_works_in_a_taken_hand_until_it_is_switched_off() -> void:
+	_fixed_pool()
+	run.paths = {ItemPath.charm(Charm.PROTECTION_MONEY): 3}
+	run.owned_charms.append(Charm.protection_money())
+	_begin()
+	run.money = 95
+	_hand(0)
+	assert_eq([run.money, run.owned_pool[0].faces.max()], [85, 6 + 100])
+	assert_true(run.toggle_charm(0))
+	_hand(1)
+	assert_eq([run.money, run.owned_pool[6].faces.max()], [85, 6])
+
+func test_a_taken_hand_claims_only_its_own_spotlight() -> void:
+	_fixed_pool()
+	run.paths = {ItemPath.charm(Charm.SPOTLIGHT): 3}
+	run.owned_charms.append(Charm.spotlight())
+	_begin()
+	run.spotlight_combos.assign([DiceScoring.TWO_KIND, DiceScoring.SIX_KIND])
+	assert_eq(String(_hand(0)["key"]), DiceScoring.SIX_KIND)
+	assert_eq([run.spotlight_combos, run.growth_of(DiceScoring.SIX_KIND)], [[DiceScoring.TWO_KIND], Vector2i(12, 4)])
+	_hand(1)
+	assert_eq(run.growth_of(DiceScoring.SIX_KIND), Vector2i(12, 4), "einmal je Etappe")
 
 # --- Letzter Einsatz ---
 
@@ -223,21 +246,18 @@ func test_a_fumble_costs_the_use_not_the_points() -> void:
 	assert_eq(float(run.stage.bars[Stage.CENTER]["points"]), points)
 	assert_eq(run.hands_left(), left - 1)
 
-func test_the_phoenix_feather_keeps_the_hand_for_money() -> void:
+func test_a_fumble_fills_the_bars_the_same_way_at_the_engine() -> void:
 	_fixed_pool()
-	run.owned_charms.append(Charm.phoenix_feather())
+	run.owned_charms.append(Charm.gallows_reprieve())
 	_begin()
-	run.money = CharmEffects.PHOENIX_FEE
-	assert_eq(String(_fumble(0)["reason"]), Charm.PHOENIX_FEATHER)
-	assert_true(engine.has_rolled, "die Hand liegt noch")
-	assert_eq(run.money, 0)
-	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK)
-	assert_true(engine.throw([0] as Array[int])["fumble"], "ohne Geld ein echter")
-	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK - 1)
+	_fumble(0)
+	for bar in run.stage.bars:
+		assert_eq(float(bar["points"]), floorf(float(bar["goal"]) * 0.1))
+	assert_eq((engine.last_fumble["eased"] as Array).size(), 3)
 
 # --- Texte ---
 
-## Die Zahlen in charm.gd stehen als Wort, die Wirkung als Konstante: beide müssen gleich lauten.
+## Die Zahlen in charm.gd stehen als Wort, die Wirkung als Konstante: beide müssen gleich lauten. Zahlen eines Weges prüft test_item_path.
 func test_the_texts_name_the_built_numbers() -> void:
 	var wants := {
 		Charm.old_penny(): ["+$%d" % CharmEffects.OLD_PENNY_BASE, "$%d mehr" % CharmEffects.OLD_PENNY_STEP],
@@ -247,20 +267,16 @@ func test_the_texts_name_the_built_numbers() -> void:
 		Charm.stamp_machine(): ["%d zufällige" % GameRun.STAMP_PACKS],
 		Charm.dynamo(): ["+%d ⚡" % CharmEffects.DYNAMO_ENERGY],
 		Charm.odometer(): ["+%d Mult" % CharmEffects.ODOMETER_MULT],
-		Charm.spotlight(): ["+%d Basispunkte" % GameRun.SPOTLIGHT_POINTS, "+%d Mult" % GameRun.SPOTLIGHT_MULT],
+		Charm.spotlight(): ["+%d Basispunkte" % CharmEffects.spotlight_growth({}).x, "+%d Mult" % CharmEffects.spotlight_growth({}).y],
 		Charm.gold_rush(): ["+%d %%" % CharmEffects.GOLD_RUSH_PERCENT, "$%d)" % CharmEffects.GOLD_RUSH_CAP],
 		Charm.high_flyer(): ["+$%d" % CharmEffects.HIGH_FLYER_PER_LEVEL],
 		Charm.jackpot_bell(): ["+$%d" % CharmEffects.JACKPOT_BELL_MONEY],
 		Charm.free_drink(): ["+30 B"],
 		Charm.sediment(): ["+%d Mult" % CharmEffects.SEDIMENT_MULT],
-		Charm.beherit(): ["Ab %d" % CharmEffects.BEHERIT_MIN_DICE],
-		Charm.after_work_beer(): ["×%d" % int(CharmEffects.AFTER_WORK_BEER_CRIT)],
 		Charm.display_case(): ["+%d / +%d / +%d" % CharmEffects.DISPLAY_CASE_MULTS],
 		Charm.inventory(): ["+%d B" % CharmEffects.INVENTORY_BASE_PER_MATERIAL],
 		Charm.blood_diamond(): ["max. %d)" % MaterialEffects.BLOOD_DIAMOND_CAP],
-		Charm.protection_money(): ["+%d" % CharmEffects.PROTECTION_GROWTH, "$%d" % CharmEffects.PROTECTION_FEE],
-		Charm.phoenix_feather(): ["$%d" % CharmEffects.PHOENIX_FEE],
-		Charm.gallows_reprieve(): ["−%d %%" % roundi(CharmEffects.GALLOWS_REPRIEVE_CUT * 100.0)],
+		Charm.protection_money(): ["+%d" % ItemPath.amount({}, ItemPath.charm(Charm.PROTECTION_MONEY)), "$%d" % CharmEffects.PROTECTION_FEE],
 	}
 	for charm: Charm in wants:
 		for part: String in wants[charm]:

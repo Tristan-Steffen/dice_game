@@ -14,19 +14,19 @@ signal new_game_requested
 signal menu_requested
 signal debug_win_round_requested
 signal debug_fill_bar_requested
+signal debug_add_stage_requested
+signal debug_add_levels_requested
 signal debug_money_requested
 signal debug_energy_requested
 signal debug_energy_cap_requested
 signal debug_parts_requested
 signal debug_random_faces_requested
-signal library_requested
+signal debug_charms_requested
 signal test_materials_requested
 signal test_engravings_requested
 
 ## Aufschrift der Testlieferung - scene_root beschriftet seinen Zwilling damit.
 const TEST_PACKS_LABEL := "🧪 +20 Stempel je Sorte"
-## Das Lexikon soll aufschlagen (scene_root öffnet die Seite am Index).
-signal lexikon_requested
 
 ## Farben des Displays.
 const FRAME_COLOR := Color("#8be9fd")
@@ -40,8 +40,6 @@ var money_label: Label
 var credit_label: Label
 ## Energie-Börse („6 / 20“ hinter dem Blitz).
 var energy_label: Label
-## Einträge des Menüs: das Lexikon und, nur in Debug-Builds, die Test-Abkürzungen.
-var lexikon_button: Button
 
 ## Die Heimseite: Hände, der Weg, eine Zeile, die Handleiste, die Beute.
 var home: StageHomeView
@@ -260,12 +258,8 @@ func _make_popup(node_name: String, u: float) -> VBoxContainer:
 func _build_settings_menu(u: float) -> void:
 	var box := _make_popup("SettingsMenu", u)
 	settings_menu = box.get_parent()
-	lexikon_button = _make_menu_button(box, "Lexikon", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
-		u, lexikon_requested.emit)
 	_make_menu_button(box, "Hauptmenü", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK,
 		u, menu_requested.emit)
-	_make_menu_button(box, "Charm-Bibliothek", CasinoStyle.GREEN, CasinoStyle.GREEN_DARK,
-		u, library_requested.emit)
 	_make_menu_button(box, "Neues Spiel", CasinoStyle.RED, CasinoStyle.RED_DARK,
 		u, new_game_requested.emit)
 	debug_button = _make_menu_button(box, "Debug", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u, _toggle_debug_menu)
@@ -279,6 +273,10 @@ func _build_debug_menu(u: float) -> void:
 		u, debug_win_round_requested.emit)
 	_make_menu_button(box, "Balken füllen", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
 		u, debug_fill_bar_requested.emit, true)
+	_make_menu_button(box, "+1 Etappe", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
+		u, debug_add_stage_requested.emit, true)
+	_make_menu_button(box, "+5 Level", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
+		u, debug_add_levels_requested.emit, true)
 	_make_menu_button(box, "+100$", CasinoStyle.GREEN, CasinoStyle.GREEN_DARK,
 		u, debug_money_requested.emit, true)
 	# Der Speicherdeckel bleibt in Kraft.
@@ -291,6 +289,8 @@ func _build_debug_menu(u: float) -> void:
 	if OS.is_debug_build():
 		_make_menu_button(box, "Module", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
 			u, debug_parts_requested.emit)
+		_make_menu_button(box, "Charms", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
+			u, debug_charms_requested.emit)
 	_test_materials_button = _make_menu_button(box, "🧪 Testmaterialien: aus",
 		CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u, test_materials_requested.emit)
 	# Kein Schalter, eine Lieferung - und sie bleibt offen fürs Nachlegen.

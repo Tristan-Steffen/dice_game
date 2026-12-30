@@ -75,6 +75,13 @@ func test_the_spotlight_falls_on_one_line() -> void:
 	view.set_spotlight(keys[2], false)
 	assert_false(view.is_processing())
 
+func test_two_spotlights_breathe_until_each_goes_out() -> void:
+	view.set_spotlight(keys[0], true)
+	view.set_spotlight(keys[2], true)
+	view.set_spotlight(keys[0], false)
+	assert_eq([view.spotlit(keys[0]), view.spotlit(keys[1]), view.spotlit(keys[2])], [false, false, true])
+	assert_true(view.is_processing(), "die andere atmet weiter")
+
 func test_a_throttled_line_reads_aus_and_leaves_the_modules_alone() -> void:
 	view.set_sockets([ComboPart.relay(), null, null, null, null])
 	_sync(keys[0], 60, 15)

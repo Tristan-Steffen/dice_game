@@ -210,7 +210,6 @@ enum Phase { IDLE, SHELL_ANIMATING, ROLLING, SCORING, ASSIGN, PAYOUT, SHOP, GAME
 @onready var settings_toggle_button: Button = $UI/SettingsToggleButton
 @onready var reset_button: Button = $UI/SettingsMenu/ResetButton
 @onready var debug_win_round_button: Button = $UI/SettingsMenu/DebugWinRoundButton
-@onready var library_button: Button = $UI/SettingsMenu/LibraryButton
 
 ## Testmodus-Knopf (per Code angehängt): zufällige Materialien auf ALLEN
 ## Würfeln + unerschöpfliche Gravuren an/aus.
@@ -225,6 +224,7 @@ const TEST_PACK_COUNT := 20
 ## Die Testlieferung würfelt auf der höchsten Stufe - sonst taugt sie nicht zum Testen.
 const TEST_PACK_TIER := GameRun.TIER_MAX
 
+## Testwerkzeug: jeden Charm gratis in den Lauf legen (Debug-Menü).
 var charm_library: CharmLibraryView
 @onready var hand_label: Label = $UI/HandLabel
 
@@ -471,6 +471,7 @@ var pre_reroll_materials: Array[String] = []
 var pre_reroll_essences: Dictionary = {}  # Essenzen VOR dem Neu-Würfeln
 var pre_reroll_essence_links: Dictionary = {}  # Röntgen-Glieder VOR dem Neu-Würfeln
 var pre_reroll_levels: Dictionary = {}  # Material-Zustände VOR dem Neu-Würfeln
+var pre_reroll_equal: Dictionary = {}  # gleiche Seiten VOR dem Neu-Würfeln
 var pre_reroll_phosphor: Dictionary = {}  # Phosphor-Speicher VOR dem Neu-Würfeln
 var pre_reroll_phosphor_mult: Dictionary = {}  # dito für den Mult-Speicher
 var pre_reroll_order: Array[int] = []  # angesagte Reihenfolge VOR dem Neu-Würfeln
@@ -489,7 +490,7 @@ var player_order: Array[int] = []
 
 # Zustand der Effektkatalog-Charms (ctx-Schlüssel siehe CharmEffects):
 var round_scored_dice: int = 0  # gewertete Würfel aller Hände (Nebenwetten)
-var pendulum_acc: int = 0  # Pendel: akkumulierter Mult, überlebt Etappen (+2/Neuwurf, -1/genommen)
+var pendulum_acc: int = 0  # Pendel: akkumulierter Mult, überlebt Etappen
 var full_reroll_stacks: int = 0  # Roter Knopf
 var _pendulum_shown: int = 0  # zuletzt angezeigter Pendel-Mult (Schwung-Animation)
 var momentum_streak: int = 0  # Schwungrad
@@ -1422,6 +1423,7 @@ func _setup_panels() -> void:
 		title_view.new_game_requested.connect(_on_title_new_game)
 		title_view.resume_requested.connect(_on_title_resume)
 		title_view.give_up_requested.connect(_give_up_run)
+		title_view.wipe_requested.connect(_wipe_progress)
 		title_view.quit_requested.connect(func() -> void:
 			_book_on_quit()
 			get_tree().quit())
@@ -1460,7 +1462,7 @@ func _setup_panels() -> void:
 		opening_page.visible = false
 		table_screen.hub.attach_panel(opening_page)
 
-## Einstellungs-Menü, Charm-Bibliothek und Testmodus-Knopf verdrahten. Das
+## Einstellungs-Menü und Testmodus-Knopf verdrahten. Das
 ## Menü lebt auf dem Display (HubView); die 2D-Knöpfe bleiben als Rückfall
 ## ohne Tisch-Display.
 func _setup_settings_ui() -> void:
@@ -1475,6 +1477,8 @@ func _setup_settings_ui() -> void:
 		table_screen.hub.new_game_requested.connect(_on_reset_button_pressed)
 		table_screen.hub.debug_win_round_requested.connect(_on_debug_win_stage)
 		table_screen.hub.debug_fill_bar_requested.connect(_on_debug_fill_bar)
+		table_screen.hub.debug_add_stage_requested.connect(_on_debug_add_stage)
+		table_screen.hub.debug_add_levels_requested.connect(_on_debug_add_levels)
 		table_screen.hub.debug_money_requested.connect(_on_debug_money_pressed)
 		table_screen.hub.debug_energy_requested.connect(_on_debug_energy_pressed)
 		table_screen.hub.debug_energy_cap_requested.connect(_on_debug_energy_cap_pressed)
@@ -1483,13 +1487,11 @@ func _setup_settings_ui() -> void:
 				run.debug_randomize_faces())
 		table_screen.hub.test_materials_requested.connect(_on_test_materials_pressed)
 		table_screen.hub.test_engravings_requested.connect(_on_test_engravings_pressed)
-		table_screen.hub.lexikon_requested.connect(func() -> void: open_lexikon())
 
 	charm_library = CharmLibraryView.new()
 	$UI.add_child(charm_library)
-	library_button.pressed.connect(charm_library.toggle)
 	if have_hub:
-		table_screen.hub.library_requested.connect(charm_library.toggle)
+		table_screen.hub.debug_charms_requested.connect(charm_library.toggle)
 
 	test_materials_button = Button.new()
 	test_materials_button.custom_minimum_size = Vector2(0, 48)
@@ -1510,7 +1512,6 @@ func _style_ui() -> void:
 	CasinoStyle.style_score_label(hand_label, 30)
 
 	CasinoStyle.style_button(settings_toggle_button, CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, 16)
-	CasinoStyle.style_button(library_button, CasinoStyle.GREEN, CasinoStyle.GREEN_DARK, 16)
 	CasinoStyle.style_button(reset_button, CasinoStyle.RED, CasinoStyle.RED_DARK, 16)
 	CasinoStyle.style_button(debug_win_round_button, CasinoStyle.BLUE, CasinoStyle.BLUE_DARK, 14)
 	CasinoStyle.style_button(game_over_reset_button, CasinoStyle.GOLD, CasinoStyle.GOLD_DARK)
@@ -1631,11 +1632,11 @@ func _combo_row(key: String) -> ComboRowView:
 func _row_view(row: int) -> ComboRowView:
 	return combo_rows[row] if row >= 0 and row < combo_rows.size() else null
 
-## Rampenlicht auf genau eine Kombination ("" = auf keine).
-func _set_spotlight_combo(key: String) -> void:
+## Rampenlicht auf genau diese Kombinationen.
+func _set_spotlights(keys: Array) -> void:
 	for view in combo_rows:
 		for combo_key in ComboRows.keys_of(view.row):
-			view.set_spotlight(combo_key, combo_key == key)
+			view.set_spotlight(combo_key, keys.has(combo_key))
 
 ## Zieht die Zeile einer Kombination auf den Stand ihrer Zelle nach.
 func _sync_combo_line(key: String) -> void:
@@ -1693,16 +1694,15 @@ func _play_spotlight_step(step: Dictionary, combo_key: String) -> bool:
 	await _play_spotlight_gift(charm_index, combo_key)
 	return phase == Phase.SCORING
 
-## Rampenlicht eingelöst: Licht über die Leiterbahn an die Zeile der
-## hervorgehobenen Kombination, danach erlischt das Rampenlicht - die Zelle zeigt
-## ihr gewachsenes Grundwert-Paar erst bei der Ankunft.
+## Rampenlicht eingelöst: ihre Zeile erlischt, eine zweite pulst weiter. Licht reist über die Leiterbahn zu ihr, die
+## Zelle zeigt ihr gewachsenes Grundwert-Paar erst bei der Ankunft.
 func _play_spotlight_gift(charm_index: int, combo_key: String) -> void:
 	_flash_charm_and_pad(charm_index)
 	if table_screen == null or not combo_labels.has(combo_key):
 		_refresh_combo_label_texts()
 		return
 	_pulsing_combos[combo_key] = true
-	_set_spotlight_combo("")
+	_set_spotlights(run.spotlight_combos)
 	await table_screen.play_combo_pulse(combo_key)
 	_pulsing_combos.erase(combo_key)
 	_refresh_combo_display(combo_key)
@@ -1760,10 +1760,10 @@ func _update_charm_badges() -> void:
 		match ids[j]:
 			Charm.ALL_OR_NOTHING:
 				if full_reroll_stacks > 0:
-					texts[slot] = "+%d" % (full_reroll_stacks * CharmEffects.ALL_OR_NOTHING_MULT)
+					texts[slot] = "+%d" % (full_reroll_stacks * ItemPath.amount(run.paths, ItemPath.charm(Charm.ALL_OR_NOTHING)))
 			Charm.MOMENTUM:
 				if momentum_streak > 0:
-					texts[slot] = "+%d" % (momentum_streak * CharmEffects.MOMENTUM_MULT)
+					texts[slot] = "+%d" % (momentum_streak * ItemPath.amount(run.paths, ItemPath.charm(Charm.MOMENTUM)))
 			Charm.PENDULUM:
 				if pendulum > 0:
 					texts[slot] = "+%d" % pendulum
@@ -1776,10 +1776,10 @@ func _update_charm_badges() -> void:
 				texts[slot] = "$%d" % CharmEffects.old_penny_payout(run.old_penny_payouts)
 			Charm.PATCHWORK_RUG:
 				if run.owned_charms[slot].id == Charm.PATCHWORK_RUG:
-					texts[slot] = "%d/%d" % [run.owned_charms[slot].charges, Charm.PATCHWORK_CHARGES]
+					texts[slot] = "%d/%d" % [run.owned_charms[slot].charges_left(run.patchwork_full()), run.patchwork_full()]
 			Charm.BROKEN_MIRROR:
 				if run.farkle_count > 0:
-					texts[slot] = "+%d" % run.farkle_count
+					texts[slot] = CharmEffects.mirror_mark(run.farkle_count, run.paths)
 			Charm.CRYSTAL_BALL:
 				texts[slot] = String(CharmEffects.CALL_MARKS.get(run.called_combo, ""))
 			Charm.BOOTSTRAP:
@@ -1788,6 +1788,8 @@ func _update_charm_badges() -> void:
 			Charm.REVOLVING_DOOR:
 				if run.rerolled_eyes > 0:
 					texts[slot] = "+%d" % run.rerolled_eyes
+			Charm.PROTECTION_MONEY:
+				texts[slot] = _switch_word(slot)
 			Charm.ALTIMETER:
 				if run.stage != null and run.stage.level() > 0:
 					texts[slot] = "+%d" % (run.stage.level() * CharmEffects.ALTIMETER_MULT)
@@ -6205,6 +6207,9 @@ func _handle_charm_drag_input(event: InputEvent) -> void:
 			_finish_charm_drag(event.position)
 		elif charm_row.eject_index_at_screen_pos(camera_rig, event.position) == charm_drag_index:
 			_sell_charm_disk(charm_drag_index)
+		elif run.charm_switchable(charm_drag_index) and not camera_rig.free_camera \
+				and (is_pit_focused or camera_rig.mode == CameraRig.Mode.CHARMS):
+			_toggle_charm(charm_drag_index)
 		elif camera_rig.mode == CameraRig.Mode.CHARMS:
 			_pan_zoom_to_charm(charm_drag_index)
 		elif is_pit_focused or camera_rig.free_camera:
@@ -6213,6 +6218,23 @@ func _handle_charm_drag_input(event: InputEvent) -> void:
 			_pan_zoom_to_charm(charm_drag_index)
 		charm_drag_index = -1
 		charm_is_dragging = false
+
+## Ein Tipp auf einen schaltbaren Charm: aus oder ein. Solange eine genommene Hand zählt oder ihren Balken sucht, steht er fest.
+func _toggle_charm(index: int) -> void:
+	if _hand_taken() or log_open or not run.toggle_charm(index):
+		_sfx(&"ui_denied")
+		return
+	_sfx(&"pool_release" if run.owned_charms[index].switched_off else &"pool_latch")
+	charm_row.flash_charm(index)
+	_update_charm_badges()
+
+## „AN“ oder „AUS“ eines schaltbaren Charms und der Totems, die ihn kopieren, sonst "".
+func _switch_word(index: int) -> String:
+	var at := run.charm_slots().find(index)
+	if at < 0 or run.charm_ids()[at] != Charm.PROTECTION_MONEY \
+			or not ItemPath.mastered(run.paths, ItemPath.charm(Charm.PROTECTION_MONEY)):
+		return ""
+	return "AN" if run.charm_switched_on(index) else "AUS"
 
 ## Schwenkt den Charm-Zoom mittig auf das Laufwerk i.
 func _pan_zoom_to_charm(i: int) -> void:
@@ -6371,7 +6393,8 @@ func _update_charm_hover() -> void:
 	if not _charm_pick.is_empty():
 		charm_row.set_sale(index, _charm_pick["hover"].call(index) if int(_charm_pick["result"]) == -2 else "")
 		return
-	charm_row.set_sale(index, "VERKAUF $%d" % run.charm_sell_value(index))
+	var switch := _switch_word(index)
+	charm_row.set_sale(index, (switch + " · " if switch != "" else "") + "VERKAUF $%d" % run.charm_sell_value(index))
 
 # --- Ein Charm WEICHT: Tausch am vollen Dock, ein Angebot nimmt einen Projektor ---
 
@@ -7896,15 +7919,15 @@ func _score_ctx() -> Dictionary:
 		# Die gelegte Reihenfolge reist wie jeder andere Slot-Zustand im ctx -
 		# Vorschau, Zug, Farkle-Vergleich und Zähl-Animation lesen dieselbe Quelle.
 		DiceScoring.CTX_PLAYER_ORDER: player_order.duplicate(),
-		# Leer, sobald das Rampenlicht diese Etappe kassiert ist - dann bekommt
-		# es auch keinen Schritt mehr in der Zähl-Animation.
-		CharmEffects.CTX_SPOTLIGHT: "" if run.spotlight_claimed else run.spotlight_combo,
+		# Nur die noch offenen: eine kassierte bekommt keinen Schritt mehr in der Zähl-Animation.
+		CharmEffects.CTX_SPOTLIGHT: run.spotlight_combos.duplicate(),
 		DiceScoring.CTX_COMBO_GROWTH: run.scoring_combo_growth(),
 		DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(run.scoring_parts()),
 		DiceScoring.CTX_ESSENCE_LINKS: _essence_links(),  # Röntgenlicht
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),  # Stufen der Seiten
 		DiceScoring.CTX_ESSENCES: _slot_essences(),  # Essenz je Würfel
-		DiceScoring.CTX_EQUAL_FACES: RoundEngine.equal_face_values(dice.slot_defs, dice.count()),  # Gleichschliff
+		DiceScoring.CTX_EQUAL_FACES: MaterialEffects.equal_face_info(dice.slot_defs, dice.face_indices),  # Gleichschliff
+		CharmEffects.CTX_ALL_EYES: RoundEngine.all_eyes(active_kinds),  # Vorreiter
 		DiceScoring.CTX_AT_GOAL: false,  # setzt erst der gewählte Balken (run.bar_score_ctx)
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),  # Speicherlicht
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),  # Speicherlicht + Leuchtstoffröhre
@@ -8184,6 +8207,7 @@ func _on_throw_button_pressed() -> void:
 		pre_reroll_essences = _slot_essences()
 		pre_reroll_essence_links = _essence_links()
 		pre_reroll_levels = _material_levels()
+		pre_reroll_equal = MaterialEffects.equal_face_info(dice.slot_defs, dice.face_indices)
 		pre_reroll_phosphor = _phosphor_stores()
 		pre_reroll_phosphor_mult = _phosphor_mults()
 		pre_reroll_order = declared_before
@@ -8194,8 +8218,8 @@ func _on_throw_button_pressed() -> void:
 			pre_reroll_poses.append(body.global_transform)
 		thrown_indices = reroll_slots.duplicate()
 		# Effektkatalog-Zähler: Pendel, Roter Knopf.
-		pendulum_acc += 2 * thrown_indices.size()  # Pendel schwingt hoch (überlebt Etappen)
-		if thrown_indices.size() == active_kinds.size():
+		pendulum_acc = CharmEffects.swing(pendulum_acc, thrown_indices.size(), run.paths)
+		if CharmEffects.is_full_reroll(thrown_indices.size(), active_kinds.size(), run.paths):
 			full_reroll_stacks += 1
 		_update_charm_badges()
 	last_thrown_slots = thrown_indices.duplicate()
@@ -8460,17 +8484,12 @@ func _on_roll_finished() -> void:
 	var old_ctx := _score_ctx()
 	old_ctx[DiceScoring.CTX_ESSENCE_LINKS] = pre_reroll_essence_links
 	old_ctx[DiceScoring.CTX_MATERIAL_LEVELS] = pre_reroll_levels
+	old_ctx[DiceScoring.CTX_EQUAL_FACES] = pre_reroll_equal
 	old_ctx[DiceScoring.CTX_ESSENCES] = pre_reroll_essences
 	old_ctx[DiceScoring.CTX_PHOSPHOR_STORE] = pre_reroll_phosphor
 	old_ctx[DiceScoring.CTX_PHOSPHOR_MULT] = pre_reroll_phosphor_mult
 	old_ctx[DiceScoring.CTX_PLAYER_ORDER] = pre_reroll_order
 	if last_throw_was_reroll and not DiceScoring.is_strictly_better(dice.values, pre_reroll_values, run.charm_ids(), _rolled_materials(), pre_reroll_materials, run.scoring_parts(), _score_ctx(), old_ctx, run.first_hand()):
-		# Anker: der ERSTE Neuwurf jeder Hand kann nicht farkeln.
-		if CharmEffects.anchor_saves(run.charm_ids(), run.hand_rerolls):
-			hand_note = "Anker: Der erste Neuwurf kann nicht fumblen – die Hand läuft weiter."
-			_flash_charm_and_pad(run.charm_ids().find(Charm.ANCHOR))
-			_resume_hand(true)
-			return
 		# Löschgas: ein beteiligter CO2-Würfel schluckt den Fumble, einmal je Hand.
 		var smother := -1 if smother_used_this_hand else run.smother_slot(active_kinds, _visible_pit_slots())
 		if smother >= 0:
@@ -8514,10 +8533,8 @@ func _note_rig_throw() -> void:
 	for i in dice.count():
 		if dice.roots[i].visible and dice.face_indices[i] >= 0 and not thrown.has(i):
 			kept.append(i)
-	var first := not last_throw_was_reroll
 	var result := run.note_throw({"defs": dice.slot_defs, "faces_before": _throw_faces_before, "faces": dice.face_indices,
-		"thrown": thrown, "kept": kept, "first_throw": first,
-		"anchored": not first and CharmEffects.anchor_saves(run.charm_ids(), run.hand_rerolls + 1),
+		"thrown": thrown, "kept": kept, "first_throw": not last_throw_was_reroll,
 		"order": _throw_order_before})
 	_reread_pit_values()
 	_update_charm_badges()  # Drehtür
@@ -8575,9 +8592,9 @@ func _resume_hand(line_up: bool) -> void:
 func _on_farkle() -> void:
 	var ids := run.charm_ids()
 
-	var forgiven := run.forgive_fumble(_volcanic_in_pit(), {"dice": active_kinds, "faces": dice.face_indices})
-	if not forgiven.is_empty():
-		_continue_forgiven(forgiven, ids)
+	var by := run.forgive_fumble()
+	if by != "":
+		_continue_forgiven(by, ids)
 		return
 
 	# Ein Fumble mit der letzten Hand kann die Etappe gewinnen: das Geld wartet aufs Licht.
@@ -8620,9 +8637,11 @@ func _on_farkle() -> void:
 	momentum_streak = 0
 	_update_charm_badges()
 	first_hand_after_farkle = true
-	# Galgenfrist: gesenkte Ziele können Abschnitte und ganze Durchgänge vollenden.
+	# Galgenfrist: füllt die Balken, an der Mitte auch über Abschnitte.
 	var eased: Array[Dictionary] = []
 	eased.assign(booking["eased"])
+	if not eased.is_empty():
+		_flash_charm_and_pad(ids.find(Charm.GALLOWS_REPRIEVE))
 	_withhold_booked(eased)
 	var before := _stage_seen
 	_play_pot_fumble(booking)
@@ -8636,25 +8655,17 @@ func _on_farkle() -> void:
 		_play_assignments(eased, win, String(booking["lost"]), false)
 
 ## Ein Charm oder der Freiwurf hat den Fumble abgefangen (gebucht): die Würfel bleiben liegen, die Hand läuft weiter.
-func _continue_forgiven(forgiven: Dictionary, ids: Array[String]) -> void:
-	var by := String(forgiven["by"])
+func _continue_forgiven(by: String, ids: Array[String]) -> void:
 	hand_note = String(FORGIVEN_NOTES[by])
 	_flash_charm_and_pad(ids.find(by))
 	if by == Upgrade.FREE_THROW:  # kein Charm blitzt: das Wort steigt aus der Grube
 		table_screen.spawn_gain_number(table_screen.pit_window.position + table_screen.pit_window.size * 0.5, "FREIWURF",
 			PrestigeView.PRESTIGE_COLOR, 1.2, true)
-	if by == Charm.PHOENIX_FEATHER:
-		first_hand_after_farkle = true
-	if int(forgiven["energy"]) > 0:
-		_flash_charm_and_pad(ids.find(Charm.CONSOLATION_PRIZE))
-		_play_pit_energy_volley(int(forgiven["energy"]))
 	_update_charm_badges()
 	_resume_hand(true)
 
 const FORGIVEN_NOTES := {
-	Charm.CHIMNEY_SWEEP: "Schornsteinfeger: Der erste Fumble dieses Blocks ist vergeben.",
 	Upgrade.FREE_THROW: "Freiwurf: Das war kein Fumble, die Hand läuft weiter.",
-	Charm.PHOENIX_FEATHER: "Phönixfeder: $5 bezahlt, die Hand läuft weiter.",
 	Charm.PATCHWORK_RUG: "Flickenteppich: Der Fumble ist vergeben.",
 }
 
@@ -8890,7 +8901,8 @@ func _take_hand(bar: int) -> void:
 		_play_take_money_comet(take_money)
 	var protection := run.apply_protection_money(active_kinds, dice.face_indices, take_order)
 	if int(protection["paid"]) > 0:
-		_flash_charm_and_pad(ids.find(Charm.PROTECTION_MONEY))
+		for payer: int in protection["payers"]:
+			charm_row.flash_charm(payer)
 		for slot: int in protection["slots"]:
 			_flash_scoring_die(slot)
 		hand_note = "Schutzgeld: %d Seiten gewachsen, $%d bezahlt." % [(protection["slots"] as Array).size(), protection["paid"]]
@@ -8939,7 +8951,6 @@ func _book_hand(total: float, key: String, bar: int, facts := {}) -> void:
 	_start_new_hand()
 	var receipts: Array[Dictionary] = [booking["assignment"]]
 	receipts.append_array(booking["flows"])
-	receipts.append_array(booking["eased"])
 	_play_assignments(receipts, booking["win"] if booking["won"] else {},
 		String(booking["lost"]), total > 0.0)
 
@@ -9025,18 +9036,10 @@ func _play_take_animation(breakdown: Dictionary, clears_goal: bool) -> void:
 		return
 
 	# 2b) Dreifacher Boden: je Kopie ein eigener Schlag vom Dock-Pad auf den Zähler.
-	# Die Kombination reist pur, die Verdreifachung der Basis kommt sichtbar
+	# Die Kombination reist pur, ihr Faktor kommt sichtbar
 	# hinterher - sonst stünde am Zähler eine Zahl ohne sichtbare Herkunft.
 	for step: Dictionary in breakdown.get("combo_factor_steps", []):
-		for charm_index: int in step["charm_indices"]:
-			_flash_charm_and_pad(charm_index)
-		var factor_px := _charm_trail_source_px(step["charm_indices"])
-		var factor_base: float = step["base_after"]
-		var factor_mult: float = step["mult_after"]
-		_spawn_score_gains(factor_px, 0, 0, 2, 2.0)
-		var factor_travel := _fire_score_light(factor_px, "charm", ["base", "mult"],
-			func() -> void: table_screen.update_pit_score(factor_base, factor_mult))
-		if not await _score_arrival_gap(factor_travel):
+		if not await _play_combo_factor_step(step):
 			return
 
 	# 2c) Kombi-Module: je Steckplatz ein Schritt aus seinem Sockel.
@@ -9045,6 +9048,10 @@ func _play_take_animation(breakdown: Dictionary, clears_goal: bool) -> void:
 		if not await _play_part_step(step):
 			return
 	_play_part_scored_beat(part_row)
+	# 2d) Dreifacher Boden am Meisterschritt: die Kombination samt Modulen löst noch einmal aus.
+	for step: Dictionary in breakdown.get("combo_repeat_steps", []):
+		if not await _play_combo_factor_step(step):
+			return
 
 	# Straßenmusiker zahlt PRO ausgelöstem Würfel: je Dock-Position ein Chip-Paket,
 	# im Moment des Würfel-Triggers (nicht gebündelt am Ende).
@@ -9519,6 +9526,22 @@ func _play_hot_crit(source_px: Vector2, lane: String, step: Dictionary) -> bool:
 		return false
 	return await _score_step_wait(CRIT_HOLD)
 
+## Ein Schlag des Dreifachen Bodens vom Dock-Pad auf den Zähler; false = abgebrochen.
+func _play_combo_factor_step(step: Dictionary) -> bool:
+	for charm_index: int in step["charm_indices"]:
+		_flash_charm_and_pad(charm_index)
+	var factor_px := _charm_trail_source_px(step["charm_indices"])
+	var factor_base: float = step["base_after"]
+	var factor_mult: float = step["mult_after"]
+	# Ein Faktor trifft nur die Basis, eine Wiederholung bringt Beträge.
+	var factor := roundi(float(step.get("factor", 1.0)))
+	_spawn_score_gains(factor_px, float(step.get("base_add", 0.0)), float(step.get("mult_add", 0.0)), factor)
+	var factor_travel := _fire_score_light(factor_px, "charm", ["base"] if factor != 1 else ["base", "mult"],
+		func() -> void: table_screen.update_pit_score(factor_base, factor_mult))
+	if not await _score_arrival_gap(factor_travel):
+		return false
+	return true
+
 ## Ein Kombi-Modul zählt: sein Sockel blitzt, das Licht fährt über die
 ## Kombi-Leiste in den Zähler. false = Abbruch (Reset).
 func _play_part_step(step: Dictionary) -> bool:
@@ -9567,7 +9590,7 @@ func _play_part_scored_beat(row: int) -> void:
 		var part: ComboPart = sockets[slot]
 		if part == null:
 			continue
-		var weight := ComboPartEffects.weight(sockets, part)
+		var weight := ComboPartEffects.weight(sockets, part) * run.combo_rounds()
 		if part.id == ComboPart.COUNTER:
 			_flash_part_socket(row, slot)
 			_show_part_gain(row, slot, "+%d" % (ComboPartEffects.growth_of(part, tier) * weight), TableScreen.TRAIL_MULT_COLOR, 1)
@@ -9936,10 +9959,9 @@ func _sync_combo_options() -> void:
 		_pit_rule_text = RerollPanelView.reroll_line(String(top.get("label", "")),
 			DiceScoring.top_score(_pit_option_cache), _fumble_price(run.next_fumble_cost()))
 
-## Der Preis des nächsten Fumbles in Worten; vor dem ersten Neuwurf der Hand fängt ihn der Anker ab.
+## Der Preis des nächsten Fumbles in Worten.
 func _fumble_price(cost: Dictionary) -> String:
-	var anchored := has_rolled_current_hand and run.charm_ids().has(Charm.ANCHOR) and run.hand_rerolls == 0
-	return RerollPanelView.fumble_line(cost, Charm.ANCHOR if anchored else run.fumble_shield())
+	return RerollPanelView.fumble_line(cost, run.fumble_shield())
 
 ## Die NEUWURF-AUSKUNFT des Hubs: die Ziffern der ungehaltenen Würfel.
 func _sync_reroll_panel() -> void:
@@ -10168,6 +10190,17 @@ func _give_up_run() -> void:
 	_book_run_end(true)
 	_finish_run()
 
+## FORTSCHRITT LÖSCHEN: der lebende Lauf zahlt nichts mehr, der leere Stand liegt auf der Platte, bevor der Tisch neu steht.
+func _wipe_progress() -> void:
+	if run != null:
+		run.prestige_paid = true
+	prestige.wipe()
+	_save_prestige()
+	_reset_game()
+	_open_title(false, true)
+	if _prestige_unsaved:
+		title_view.show_card(TitleView.Card.PRESTIGE)  # dort steht, daß nicht gespeichert wurde
+
 ## Testmodus umschalten: An = zufällige Materialien UND Essenzen auf allen
 ## Würfeln + unbegrenzte Gravuren (KEINE Charms); Aus = beides entfernen.
 ## Liegt eine Hand, wartet der Wechsel.
@@ -10261,7 +10294,7 @@ func _reset_game() -> void:
 	_reset_stage_tally()
 	_cancel_charm_drag()
 	_settle_seat_show()
-	_set_spotlight_combo("")
+	_set_spotlights([])
 	_sync_editing_lock()
 	_start_new_hand()
 
@@ -11197,7 +11230,7 @@ func _assign_wait(seconds: float, launched: GameRun) -> bool:
 
 ## Zuteilungen (gebucht): die Gesamtzahl fährt als Licht in ihren Balken, dann läuft der Zeitplan ihrer Schritte
 ## (AssignTimeline): Füllen, Rutschen, Enthüllen, je Level schneller. from_pit = false: kein Licht aus der Grube (0
-## Punkte, gesenkte Kosten).
+## Punkte, Galgenfrist).
 func _play_assignments(receipts: Array[Dictionary], win: Dictionary, lost: String, from_pit: bool) -> void:
 	phase = Phase.SCORING
 	_assign_running = true
@@ -11482,6 +11515,10 @@ func _on_stage_won(win: Dictionary) -> void:
 	if not _payout_alive(launched):
 		return
 	_release_pot_money()
+	for j in ids.size():
+		if (win["mended"] as Array).has(_charm_slot(j)):
+			_flash_charm_and_pad(j)
+	_update_charm_badges()
 	for row: Dictionary in run.round_end_rig_income():
 		_ledger_money("rig:%s" % row["patch"], String(row["name"]), int(row["money"]))
 	await _play_stage_end_charms(ids, penny_basis)
@@ -11710,7 +11747,7 @@ func _start_stage() -> void:
 	_sink_pool_tray()
 	_call_draft.clear()
 	_play_rig_round_begin()
-	_set_spotlight_combo(run.spotlight_combo)
+	_set_spotlights(run.spotlight_combos)
 	_last_block = -1
 	_preselect_block()
 	_start_new_hand()
@@ -11720,7 +11757,8 @@ func _start_stage() -> void:
 ## Bilanz und Ablage der Etappe von vorn.
 func _reset_stage_tally() -> void:
 	first_hand_after_farkle = false
-	momentum_streak = 0
+	if not CharmEffects.keeps_momentum(run.paths):
+		momentum_streak = 0
 	_update_charm_badges()
 	round_scored_dice = 0
 	round_best_hand_score = 0.0
@@ -11747,6 +11785,27 @@ func _on_debug_fill_bar() -> void:
 		if int(run.stage.bars[i]["runs"]) < int(run.stage.bars[bar]["runs"]):
 			bar = i
 	_book_hand(float(run.stage.bars[bar]["goal"]) - float(run.stage.bars[bar]["points"]), "", bar)
+
+const DEBUG_LEVELS := 5
+
+## Die Debug-Tasten am Stand des Laufs antworten im Laden und zwischen den Händen.
+func _debug_stage_live() -> bool:
+	var live := run != null and (phase == Phase.SHOP or (phase == Phase.IDLE and not has_rolled_current_hand))
+	if not live:
+		_sfx(&"ui_denied")
+	return live
+
+func _on_debug_add_stage() -> void:
+	if not _debug_stage_live():
+		return
+	# Wer den Eröffnungsladen so verläßt, hat seine Zusagen gesehen.
+	if run.stages_won == 0 and prestige.redeem_promises():
+		_save_prestige()
+	run.debug_add_stage()
+
+func _on_debug_add_levels() -> void:
+	if _debug_stage_live():
+		run.debug_add_levels(DEBUG_LEVELS)
 
 ## Debug: beendet die Etappe; in der Ziel-Etappe füllt vorher eine Hand die Mitte bis zum Ziel.
 func _on_debug_win_stage() -> void:
@@ -11877,8 +11936,7 @@ func _sync_pot() -> void:
 
 func _rail_state() -> Dictionary:
 	if _run_choice_open():
-		return {"choices": {"count": prestige.choices.size(), "done": prestige.choices.size() - prestige.choices_open(),
-			"current": prestige.current_choice()}}
+		return {"choices": RunChoiceView.lamps_of(prestige)}
 	return {"fumbles": _pot_shown.get("fumbles", 0), "free": run.free_throws_left() if run.stage_running() else -1,
 		"threat": has_rolled_current_hand and phase == Phase.IDLE and not log_open and not _reroll_slots().is_empty() \
 			and run.fumble_shield() == ""}
@@ -12575,6 +12633,7 @@ static func _run_choice_body(key: String, step: int) -> Node3D:
 	match ItemPath.kind_of(key):
 		ItemPath.CHARM:
 			body = CharmDiskView.new(RunChoiceView.charm_by(id))
+			body.marks_shown = false  # die Karte darunter zeigt den Weg
 			holder.add_child(body)
 			var now := PathText.paths
 			PathText.paths = now.merged({key: step}, true)  # die Diskette nennt die Zahl nach dem Ausbau
@@ -13168,7 +13227,7 @@ func _refresh_ui() -> void:
 	_sync_part_states()
 
 	if not has_rolled_current_hand:
-		# Nur transiente Meldungen (Farkle/Anker o.Ä.), sonst leer.
+		# Nur transiente Meldungen (Fumble, Löschgas o.Ä.), sonst leer.
 		hand_label.text = hand_note
 		_refresh_combos("")
 		if phase != Phase.SCORING:
@@ -13233,7 +13292,7 @@ func _log_display_state() -> Dictionary:
 		"stage_state": run.stage_state(),
 		"combo_parts": ComboPart.copy_layout(run.scoring_parts()),
 		"sockets": _log_socket_state(),
-		"spotlight": run.spotlight_combo,
+		"spotlight": run.spotlight_combos.duplicate(),
 	}
 
 ## Die Steckplätze je Reihe in voller Belegung.
@@ -13263,8 +13322,8 @@ func _log_entry_base(kind: String, label: String) -> Dictionary:
 		"player_order": player_order.duplicate(),
 	}
 
-## Ein gefallener Wurf. Ein verziehener Fumble (Anker, Löschgas, Schornsteinfeger,
-## Phönixfeder, Flickenteppich) ist auch einer - seine Notiz steht in der Zeile.
+## Ein gefallener Wurf. Ein verziehener Fumble (Löschgas, Freiwurf, Flickenteppich) ist auch
+## einer - seine Notiz steht in der Zeile.
 func _log_record_throw() -> void:
 	if run == null:
 		return
@@ -13520,7 +13579,7 @@ func _log_apply_display(state: Dictionary) -> void:
 	for view in combo_rows:
 		if layout.has(view.row):
 			view.set_sockets(layout[view.row])
-	_set_spotlight_combo(String(state.get("spotlight", "")))
+	_set_spotlights(state.get("spotlight", []))
 
 ## Stellt die Grube eines Eintrags: aufgezeichnete Defs in die Slots, jede Seite
 ## nach oben gekippt, dann die Reihe wie nach dem Aufreihen - hart gesetzt, denn
@@ -13588,7 +13647,7 @@ func _close_round_log() -> void:
 	_sync_capacitor()
 	for key: String in combo_labels:
 		_refresh_combo_display(key)
-	_set_spotlight_combo(run.spotlight_combo)
+	_set_spotlights(run.spotlight_combos)
 	_refresh_deck_trays()
 	if table_screen != null:
 		table_screen.reset_pit_score()

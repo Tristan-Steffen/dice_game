@@ -370,25 +370,21 @@ func test_all_rounder_and_protocol_know_what_this_stage_played() -> void:
 
 # --- Galgenfrist, Kopie ---
 
-func test_easing_lowers_only_the_visible_cost() -> void:
+func test_filling_adds_a_part_of_the_missing_points() -> void:
 	var stage := _stage()
-	assert_eq(stage.ease_goal(C, 0.9), {})
-	assert_eq([stage.bars[C]["goal"], stage.bars[0]["goal"]], [450.0, 500.0])
-	stage.assign(C, 450.0)
-	assert_eq(stage.bars[C]["goal"], 550.0, "der nächste Durchgang kostet wie immer")
+	stage.assign(C, 100.0)
+	var receipt := stage.fill_missing(C, 10)
+	assert_eq([receipt["added"], receipt["sections"], receipt["completed"], receipt["wasted"]], [40.0, 0, false, 0.0])
+	assert_eq([stage.bars[C]["points"], stage.bars[C]["goal"], stage.bars[C]["hands"]], [140.0, 500.0, 1], "ohne Hand")
+	assert_eq(stage.fill_missing(C, 50)["steps"][0]["sections"], [0], "über die Grenze des Abschnitts")
 
-func test_easing_carries_on_at_the_centre_and_wastes_at_the_sides() -> void:
+func test_filling_alone_never_completes_a_bar() -> void:
 	var stage := _stage()
-	stage.assign(C, 490.0)
-	stage.assign(0, 490.0)
-	var center := stage.ease_goal(C, 0.5, _lay(stage))
-	assert_eq([center["level_after"], center["added"], center["wasted"], center["after"]], [1, 0.0, 0.0, 240.0])
-	assert_eq(center["steps"].map(func(s: Dictionary) -> Array: return [s["from"], s["to"], s["sections"]]), [[250.0, 250.0, [1]], [0.0, 240.0, []]])
-	assert_eq(stage.bars[C]["points"], 240.0)
-	var side := stage.ease_goal(0, 0.5)
-	assert_eq([side["level_after"], side["added"], side["wasted"]], [1, 0.0, 240.0])
-	assert_eq(stage.bars[0]["points"], 0.0)
-	assert_eq([stage.bars[C]["hands"], stage.bars[0]["hands"]], [1, 1], "ohne Hand")
+	stage.assign(0, 499.0)
+	assert_eq(stage.fill_missing(0, 50), {}, "abgerundet kommt nichts dazu")
+	assert_eq([stage.bars[0]["runs"], stage.bars[0]["points"]], [0, 499.0])
+	stage.phase = Stage.Phase.WON
+	assert_eq(stage.fill_missing(C, 50), {})
 
 func test_a_copy_books_for_itself() -> void:
 	var stage := _stage()

@@ -12,7 +12,7 @@ const ENTRY_FARKLE := "farkle"
 
 const STEP_POSE := "pose"  # der Eintrag selbst, ohne Wertung (Wurf, Fumble)
 const STEP_COMBO := "combo"
-const STEP_COMBO_FACTOR := "combo_factor"  # eine Doppelter-Boden-Kopie
+const STEP_COMBO_FACTOR := "combo_factor"  # ein Schlag des Dreifachen Bodens
 const STEP_FIRING := "firing"
 const STEP_CRIT := "crit"
 const STEP_PART := "part"  # ein Kombi-Modul; Krit-Module sind STEP_CRIT mit part_slots
@@ -103,7 +103,7 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 	# im Rückblick wie in der Zeremonie, sonst springt die Zahl unerklärt.
 	for factor_step: Dictionary in breakdown.get("combo_factor_steps", []):
 		var factor := _step(STEP_COMBO_FACTOR,
-			"%s · Kombination ×3" % charm_name(Charm.DOUBLE_BOTTOM),
+			"%s · Kombination ×%d" % [charm_name(Charm.DOUBLE_BOTTOM), roundi(float(factor_step.get("factor", 1.0)))],
 			float(factor_step.get("base_after", 0)), float(factor_step.get("mult_after", 0.0)),
 			overrides)
 		factor["charm_indices"] = _int_list(factor_step.get("charm_indices", []))
@@ -117,6 +117,14 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 			float(part_step.get("mult_after", 1.0)), overrides)
 		_mark_parts(part, int(part_step.get("row", own_row)), [int(part_step.get("slot", -1))])
 		steps.append(part)
+
+	for repeat_step: Dictionary in breakdown.get("combo_repeat_steps", []):
+		var again: Array[String] = ["%s · Kombination noch einmal" % charm_name(Charm.DOUBLE_BOTTOM)]
+		_add_amounts(again, float(repeat_step["base_add"]), float(repeat_step["mult_add"]))
+		var repeat := _step(STEP_COMBO_FACTOR, " · ".join(again), float(repeat_step["base_after"]),
+			float(repeat_step["mult_after"]), overrides)
+		repeat["charm_indices"] = _int_list(repeat_step["charm_indices"])
+		steps.append(repeat)
 
 	for die_step: Dictionary in breakdown.get("die_steps", []):
 		var slot := int(die_step.get("slot", -1))

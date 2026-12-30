@@ -504,6 +504,28 @@ static func peek_prestige(state: Dictionary) -> Dictionary:
 	return {"line": "Endet der Lauf jetzt: %s Prestige" % BigNumber.short(float(prestige["now"])), "tone": TONE_ASK,
 		"hint": hint.strip_edges() if hint != "" else "Jedes Level macht ihn mehr wert."}
 
+## Die MARKEN, die nach dem Lauf je eine Wahl bringen: [{level, share (Weg von der vorigen Marke hierher, 1 = erreicht)}].
+static func choice_marks(state: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if (state.get("prestige", {}) as Dictionary).is_empty():
+		return out
+	var before := 0
+	for mark in RunChoices.MARKS:
+		out.append({"level": mark, "share": clampf(float(level_of(state) - before) / float(mark - before), 0.0, 1.0)})
+		before = mark
+	return out
+
+## Dieselben unter dem Zeiger: was schon verdient ist und wann die nächste kommt.
+static func peek_choices(state: Dictionary) -> Dictionary:
+	var marks := choice_marks(state)
+	if marks.is_empty():
+		return {}
+	var open := marks.filter(func(mark: Dictionary) -> bool: return float(mark["share"]) < 1.0)
+	var won := marks.size() - open.size()
+	var line := "Alle %d Wahlen verdient" % won if open.is_empty() else "Nächste Wahl ab Level %d" % int(open[0]["level"])
+	return {"line": line, "tone": TONE_GOOD if open.is_empty() else TONE_ASK,
+		"hint": "Nach dem Lauf baut jede Wahl ein Ding dauerhaft aus. Wer vor dem ersten Ziel aufgibt, bekommt keine."}
+
 ## Der Preis des Fumbles unter dem Zeiger. cost: RerollPanelView.fumble_line.
 static func peek_fumble(cost: String) -> Dictionary:
 	return {"line": "Fumble: %s" % (cost if cost != "" else "nur die Hand"), "tone": TONE_DANGER if cost != "" else TONE_CALM,
@@ -606,7 +628,7 @@ static func _reach(state: Dictionary, target: int) -> float:
 ## Der Weg zum laufenden Ziel: seine Etappen, je {number, goal (die Ziel-Etappe), target, state ("done", "now", "ahead")}.
 ## Nach einem erreichten Ziel steht schon der Weg zum nächsten.
 static func path(state: Dictionary) -> Array[Dictionary]:
-	var number := maxi(1, int(state.get("number", 1)))
+	var number := int(state.get("number", 1))
 	var won := String(state.get("phase", "")) == "won"
 	var goal := goal_of(state)
 	var due := int(goal.get("number", Stage.goal_index(number) * Stage.STAGES_PER_GOAL))

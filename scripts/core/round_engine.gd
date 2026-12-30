@@ -10,8 +10,8 @@ extends RefCounted
 ## run.decline_offer → Laden.
 ##
 ## Expansions (geparkt): Etappenbeginn bucht das Rig (run.rig_round_begin), danach Ansage (run.announce)
-## solange run.call_pending(). Hand: run.begin_hand() → run.note_throw(pit) → Fumble-Prüfung → Anker,
-## Löschgas, run.forgive_fumble(...) → run.resolve_failed_reroll(...). Nehmen: run.roll_hand_chance →
+## solange run.call_pending(). Hand: run.begin_hand() → run.note_throw(pit) → Fumble-Prüfung →
+## Löschgas, run.forgive_fumble() → run.resolve_failed_reroll(...). Nehmen: run.roll_hand_chance →
 ## ctx[CTX_RIG_PLAN] → Schrittliste → remap → apply_take_effects(..., breakdown.rig) → run.note_take(...).
 
 const HAND_SIZE := GameRun.BLOCK_SIZE
@@ -20,7 +20,6 @@ const SLOT_COUNT := 6
 
 const REASON_NONE := ""
 const REASON_REROLL := "reroll"  # Neuwurf ohne Verbesserung
-const REASON_ANCHOR := "anchor"
 const REASON_SMOTHER := "smother"
 ## Sonst nennt reason, was den Fumble abfing (GameRun.fumble_shield).
 
@@ -42,7 +41,7 @@ var last_throw_was_reroll := false
 var rerolls_this_hand := 0
 var pendulum_acc := 0  # überlebt Etappen
 var full_reroll_stacks := 0  # bis zum nächsten Nehmen
-var momentum_streak := 0  # je Etappe
+var momentum_streak := 0  # je Etappe, am Meisterschritt des Schwungrads über Etappen hinweg
 var first_hand_after_farkle := false
 var smother_used := false  # je Hand
 ## Die Reihe der Grube - die Aufreihung schreibt sie, wie in scene_root._line_up_settled_dice.
@@ -71,6 +70,7 @@ var _pre_materials: Array[String] = []
 var _pre_essences := {}
 var _pre_essence_links := {}
 var _pre_levels := {}
+var _pre_equal := {}
 var _pre_phosphor := {}
 var _pre_phosphor_mult := {}
 var _pre_order: Array = []
@@ -99,7 +99,8 @@ func begin_stage() -> bool:
 		return false
 	scored_dice = 0
 	first_hand_after_farkle = false
-	momentum_streak = 0
+	if not CharmEffects.keeps_momentum(run.paths):
+		momentum_streak = 0
 	best_hand_score = 0.0
 	first_hand_score = 0.0
 	farkled = false
@@ -132,7 +133,7 @@ func _note_assignment(receipt: Dictionary) -> void:
 
 func _note_booking(booking: Dictionary) -> void:
 	_note_assignment(booking["assignment"])
-	for receipt: Dictionary in booking["flows"] + booking["eased"]:
+	for receipt: Dictionary in booking["flows"]:
 		_note_assignment(receipt)
 
 func _start_new_hand() -> void:
@@ -189,14 +190,15 @@ func throw(keep: Array[int] = []) -> Dictionary:
 		_pre_essences = _slot_essences()
 		_pre_essence_links = _essence_link_map()
 		_pre_levels = _material_levels()
+		_pre_equal = MaterialEffects.equal_face_info(slot_defs, faces_before)
 		_pre_phosphor = _phosphor_stores()
 		_pre_phosphor_mult = _phosphor_mults()
 		_pre_order = declared_before
 		_pre_faces = faces_before
 		_pre_selected = selected.duplicate()
 		rerolls_this_hand += 1
-		pendulum_acc += 2 * thrown.size()
-		if thrown.size() == active.size():
+		pendulum_acc = CharmEffects.swing(pendulum_acc, thrown.size(), run.paths)
+		if CharmEffects.is_full_reroll(thrown.size(), active.size(), run.paths):
 			full_reroll_stacks += 1
 	for i in thrown:
 		var def := slot_defs[i]
@@ -210,7 +212,6 @@ func throw(keep: Array[int] = []) -> Dictionary:
 			kept.append(i)
 	last_swap = run.note_throw({"defs": slot_defs, "faces_before": faces_before, "faces": faces,
 		"thrown": thrown, "kept": kept, "first_throw": first_throw,
-		"anchored": not first_throw and CharmEffects.anchor_saves(run.charm_ids(), rerolls_this_hand),
 		"order": declared_before})
 	# Hot-Swap kann die Seite der gehaltenen Würfel wachsen lassen.
 	_read_values()
@@ -245,16 +246,13 @@ func _on_roll_finished() -> Dictionary:
 		var old_ctx := score_ctx()
 		old_ctx[DiceScoring.CTX_ESSENCE_LINKS] = _pre_essence_links
 		old_ctx[DiceScoring.CTX_MATERIAL_LEVELS] = _pre_levels
+		old_ctx[DiceScoring.CTX_EQUAL_FACES] = _pre_equal
 		old_ctx[DiceScoring.CTX_ESSENCES] = _pre_essences
 		old_ctx[DiceScoring.CTX_PHOSPHOR_STORE] = _pre_phosphor
 		old_ctx[DiceScoring.CTX_PHOSPHOR_MULT] = _pre_phosphor_mult
 		old_ctx[DiceScoring.CTX_PLAYER_ORDER] = _pre_order
 		if not DiceScoring.is_strictly_better(values, _pre_values, run.charm_ids(), rolled_materials(),
 				_pre_materials, run.scoring_parts(), score_ctx(), old_ctx, run.first_hand()):
-			if CharmEffects.anchor_saves(run.charm_ids(), rerolls_this_hand):
-				hand_note = "Anker"
-				_resume_hand(true)
-				return _result(false, true, REASON_ANCHOR)
 			if not smother_used and run.smother_slot(active, visible_slots()) >= 0:
 				smother_used = true
 				hand_note = "Löschgas"
@@ -299,18 +297,16 @@ func _line_up() -> void:
 
 # --- Fumble ----------------------------------------------------------------------
 
-## Ein Fumble: Schornsteinfeger, Freiwurf, Phönixfeder oder Flickenteppich fangen ihn ab, sonst bucht GameRun.book_fumble alles
-## (Einsatz, Topf, Zähler, Niederlage); hier bleibt nur die Grube. last_fumble = sein Beleg.
+## Ein Fumble: Freiwurf oder Flickenteppich fangen ihn ab, sonst bucht GameRun.book_fumble alles (Einsatz, Beute,
+## Zähler, Niederlage); hier bleibt nur die Grube. last_fumble = sein Beleg.
 var last_fumble: Dictionary = {}
 
 func _on_farkle(_forgivable: bool, cause: String) -> Dictionary:
-	var forgiven := run.forgive_fumble(_volcanic_in_pit(), {"dice": active, "faces": faces})
-	if not forgiven.is_empty():
-		first_hand_after_farkle = first_hand_after_farkle or forgiven["by"] == Charm.PHOENIX_FEATHER
-		_read_values()  # die Narbe wächst mit
-		hand_note = "Freiwurf" if forgiven["by"] == Upgrade.FREE_THROW else String(forgiven["by"])
+	var by := run.forgive_fumble()
+	if by != "":
+		hand_note = "Freiwurf" if by == Upgrade.FREE_THROW else by
 		_resume_hand(true)
-		return _result(false, true, String(forgiven["by"]))
+		return _result(false, true, by)
 	var thrown_eyes := 0
 	for i in _last_thrown:
 		thrown_eyes += values[i]
@@ -918,13 +914,14 @@ func score_ctx() -> Dictionary:
 		CharmEffects.CTX_FARKLE_STACKS: run.farkle_count,
 		CharmEffects.CTX_LATE_SLOTS: _late_slots(),
 		DiceScoring.CTX_PLAYER_ORDER: player_order.duplicate(),
-		CharmEffects.CTX_SPOTLIGHT: "" if run.spotlight_claimed else run.spotlight_combo,
+		CharmEffects.CTX_SPOTLIGHT: run.spotlight_combos.duplicate(),
 		DiceScoring.CTX_COMBO_GROWTH: run.scoring_combo_growth(),
 		DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(run.scoring_parts()),
 		DiceScoring.CTX_ESSENCE_LINKS: _essence_link_map(),
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),
 		DiceScoring.CTX_ESSENCES: _slot_essences(),
-		DiceScoring.CTX_EQUAL_FACES: equal_face_values(slot_defs, SLOT_COUNT),
+		DiceScoring.CTX_EQUAL_FACES: MaterialEffects.equal_face_info(slot_defs, faces),
+		CharmEffects.CTX_ALL_EYES: all_eyes(active),
 		DiceScoring.CTX_AT_GOAL: false,
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),
@@ -959,22 +956,14 @@ func _discard_values() -> Array[int]:
 		out.append(def.faces[face])
 	return out
 
-## Slot -> die Zahl, die auf ALLEN SECHS Seiten steht (Gleichschliff); aus der Def gelesen.
-static func equal_face_values(defs: Array[DieDefinition], count: int) -> Dictionary:
-	var uniform := {}
-	for i in count:
-		var def: DieDefinition = defs[i]
-		if def == null or def.faces.is_empty():
-			continue
-		var value: int = def.faces[0]
-		var same := true
-		for face in def.faces:
-			if face != value:
-				same = false
-				break
-		if same and value > 0:
-			uniform[i] = value
-	return uniform
+## Augen ALLER Seiten der Würfel dieses Blocks (Vorreiter am Meisterschritt); die gepolsterten Plätze zählen nicht.
+static func all_eyes(defs: Array[DieDefinition]) -> float:
+	var total := 0.0
+	for def in defs:
+		if def != null:
+			for face in def.faces:
+				total += float(face)
+	return total
 
 ## score_ctx auf einen Auswahl-Teilwurf umgeschlüsselt (_score_ctx_for_slots).
 func score_ctx_for(slots: Array[int]) -> Dictionary:

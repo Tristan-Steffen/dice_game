@@ -21,6 +21,17 @@ func test_occupied_reader_glows_in_its_rarity() -> void:
 	reader.set_charm(null)
 	assert_eq(reader.glow_color(), CharmReaderView.DARK, "ausgeworfen wird es wieder dunkel")
 
+func test_a_long_sale_line_shrinks_into_the_display() -> void:
+	reader.set_charm(Charm.parrot_totem())
+	reader.set_badge("AUS")
+	var badge_size := reader.display_label.font_size
+	reader.set_sale("AUS · VERKAUF $175")
+	var width := CharmDiskView.disk_font().get_string_size(reader.display_text(), HORIZONTAL_ALIGNMENT_LEFT, -1,
+		reader.display_label.font_size).x * CharmDiskView.PIXEL
+	assert_lt(width, CharmReaderView.DISPLAY_SIZE.x)
+	reader.set_sale("")
+	assert_eq([reader.display_text(), reader.display_label.font_size], ["AUS", badge_size])
+
 func test_display_shows_badge_and_sale_wins_while_hovered() -> void:
 	reader.set_charm(Charm.rabbits_foot())
 	reader.set_badge("+4")

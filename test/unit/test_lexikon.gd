@@ -42,13 +42,9 @@ func test_every_begriff_entry_is_listed_concept() -> void:
 
 
 func test_every_charm_has_entry() -> void:
-	for charm in GameRun.unparked(Charm.all()):
+	for charm in Charm.all():
 		assert_true(Lexikon.has_entry("charm:%s" % charm.id), charm.id)
 
-
-func test_parked_charms_have_no_entry() -> void:
-	for id in GameRun.PARKED_CHARMS:
-		assert_false(Lexikon.has_entry("charm:%s" % id), id)
 
 func test_every_essence_has_entry() -> void:
 	for essence in Essence.all():
@@ -240,8 +236,11 @@ func test_an_upgraded_thing_speaks_with_its_own_number() -> void:
 	assert_eq(Lexikon.entry("charm:house_joker")["body"], "+14 Mult.")
 	assert_eq(Lexikon.entry("essence:halogen")["body"], "+9 Mult.")
 	assert_false(Lexikon.set_paths({"charm:house_joker": 2, "essence:halogen": 1}), "derselbe Stand baut nichts neu")
+	Lexikon.set_paths({"charm:spotlight": 2})
+	assert_string_contains(String(Lexikon.entry(Lexikon.RAMPENLICHT)["body"]), "+12 Basispunkte und +4 Mult")
 	Lexikon.set_paths({})
 	assert_eq(Lexikon.entry("charm:house_joker")["body"], Charm.house_joker().description)
+	assert_string_contains(String(Lexikon.entry(Lexikon.RAMPENLICHT)["body"]), "+5 Basispunkte und +2 Mult")
 
 ## Gestorbene Mechaniken stehen in keinem Eintrag.
 func test_no_entry_names_dead_mechanics() -> void:
@@ -334,7 +333,7 @@ func test_every_stamp_has_a_deterministic_sample() -> void:
 		var rarity := int(Lexikon.entry(id)["rarity"])
 		if rarity >= 0:
 			assert_eq(a.rarity, rarity, id)
-	for id in ["", "engraving", "stamp:engraving", "stamp:quatsch", Pack.CATALYST_GROUND, "charm:anchor"]:
+	for id in ["", "engraving", "stamp:engraving", "stamp:quatsch", Pack.CATALYST_GROUND, "charm:pendulum"]:
 		assert_null(Lexikon.stamp_pack(id), id)
 
 func test_stamp_texts_carry_no_open_placeholder() -> void:

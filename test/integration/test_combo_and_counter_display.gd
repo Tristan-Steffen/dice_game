@@ -35,20 +35,18 @@ func test_the_spotlight_redemption_grows_the_combo() -> void:
 	# claim_spotlight ist die Buchung hinter der Zeremonie - je Runde einmal.
 	var run := GameRun.new_run()
 	var key: String = DiceScoring.HAND_PRIORITY[0]
-	run.spotlight_combo = key
-	run.spotlight_claimed = false
+	run.spotlight_combos.assign([key])
 	assert_true(run.claim_spotlight(key), "das Rampenlicht wird eingelöst")
-	assert_eq(run.growth_of(key), Vector2i(GameRun.SPOTLIGHT_POINTS, GameRun.SPOTLIGHT_MULT))
+	assert_eq(run.growth_of(key), Vector2i(5, 2))
 	assert_false(run.claim_spotlight(key), "und nur einmal")
 
 func test_a_clause_spotlight_is_redeemable_without_any_charm() -> void:
 	var run := GameRun.new_run()
 	run.owned_charms.clear()
 	var key: String = DiceScoring.HAND_PRIORITY[1]
-	run.spotlight_combo = key
-	run.spotlight_claimed = false
+	run.spotlight_combos.assign([key])
 	assert_true(run.claim_spotlight(key), "ohne Charm genauso einlösbar")
-	assert_eq(run.growth_of(key), Vector2i(GameRun.SPOTLIGHT_POINTS, GameRun.SPOTLIGHT_MULT))
+	assert_eq(run.growth_of(key), Vector2i(5, 2))
 
 # --- Zähler-Charms am FRONT-DISPLAY ------------------------------------------------
 

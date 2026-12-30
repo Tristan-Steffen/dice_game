@@ -27,11 +27,9 @@ const BAR_Y := 62.0
 const BAR_HIGH := 88.0
 const SEGMENT_GAP := 10.0
 const FILL_INSET := 7.0
-## Level und Kosten-Faktor eines Seitenbalkens; die Fußzeile gehört der liegenden Hand.
-const SIDE_Y := 198.0
+## Level und Kosten-Faktor eines Seitenbalkens, mittig unter ihm.
+const SIDE_Y := 221.0
 const SIDE_FONT := 42
-const FOOT_Y := 243.0
-const FOOT_FONT := 34
 const CENTER_BAR_Y := 60.0
 const CENTER_BAR_HIGH := 46.0
 ## Die Marke einer Regel (geparkt, BarRule.ENABLED) steht zwischen Titel und Zahl.
@@ -40,18 +38,14 @@ const MARK_HIGH := 40.0
 const MARK_FONT := 32
 const MARK_PAD := 13.0
 const MARK_GLYPH := 26.0
-## Die Vorschau der liegenden Hand steht statt der Punkte in der Titelzeile: die Abschnitte tragen Schraffur und ×n.
+## Die Vorschau der liegenden Hand steht statt der Punkte in der Titelzeile: die Abschnitte tragen nur die Schraffur.
 const OFFER_FONT := 38
-## ×n eines Abschnitts, auf eigenem Grund an seinem rechten Ende.
-const COUNT_FONT := 34
-const COUNT_PAD := 10.0
 ## Die Wanne der Mitte: 3,33 Welt-Einheiten hoch.
 const WELL_Y := 119.0
 const WELL_HIGH := 125.0
 const WELL_RADIUS := 14.0
 const WELL_RIM := 4.0
 const OUTLINE := 8
-const COUNT_GROUND := Color(0.03, 0.03, 0.07, 0.88)
 const HATCH_STEP := 24.0
 const HATCH_SLANT := 16.0
 
@@ -371,13 +365,13 @@ static func mode_of(state: Dictionary, i: int) -> String:
 static func target_points(state: Dictionary, i: int) -> float:
 	return float(state["bars"][i]["points"]) if mode_of(state, i) != MODE_OFF else 0.0
 
-## Was Balken i zeigt: {mode, title, number, points, goal, parts, counts (Stücke je Abschnitt), gain (Vorschau), bad,
+## Was Balken i zeigt: {mode, title, number, points, goal, parts, gain (Vorschau), bad,
 ## mark ({} oder {group, texts (der längere zuerst), broken}), side, growth (nur Seiten), foot: [Text, Farbe]
-## (die Vorschau der Hand)}.
+## (die Vorschau der Hand, nur Mitte)}.
 static func bar_model(state: Dictionary, i: int, preview := {}) -> Dictionary:
 	var mode := mode_of(state, i)
 	var out := {"mode": mode, "title": StageText.bar_title(state, i), "number": "", "points": 0.0, "goal": 1.0,
-		"parts": Stage.sections_of(i, 0), "counts": [], "gain": 0.0, "bad": false, "mark": {}, "side": "", "growth": "", "foot": ["", MUTED]}
+		"parts": Stage.sections_of(i, 0), "gain": 0.0, "bad": false, "mark": {}, "side": "", "growth": "", "foot": ["", MUTED]}
 	if mode == MODE_OFF:
 		return out
 	var bar: Dictionary = state["bars"][i]
@@ -385,12 +379,12 @@ static func bar_model(state: Dictionary, i: int, preview := {}) -> Dictionary:
 	out["goal"] = maxf(float(bar["goal"]), 1.0)
 	out["number"] = "%s / %s" % [StageText.points(out["points"]), StageText.points(out["goal"])]
 	out["parts"] = int(bar["sections"])
-	out["counts"] = (bar["kinds"] as Array).map(func(slot: Dictionary) -> int: return int(slot.get("count", 0)))
 	if i != Stage.CENTER:
 		out["side"] = StageText.side_level(state, i)
 		out["growth"] = StageText.growth_text(state, i)
-	var foot := StageText.bar_foot(state, i, preview)
-	out["foot"] = [foot[0], MUTED if foot[1] == StageText.TONE_CALM else StageText.tone_color(foot[1])]
+	else:
+		var foot := StageText.bar_foot(state, i, preview)
+		out["foot"] = [foot[0], MUTED if foot[1] == StageText.TONE_CALM else StageText.tone_color(foot[1])]
 	if not preview.is_empty():
 		out["gain"] = float(preview["receipt"]["added"])
 		out["bad"] = StageText.bad(preview)
@@ -437,7 +431,7 @@ func _draw_bar(i: int) -> void:
 	var number: String = m["number"]
 	if passing(i):
 		number = "%s / %s" % [StageText.points(shown), StageText.points(float(m["goal"]))]
-	var said := center and String(m["foot"][0]) != ""
+	var said := String(m["foot"][0]) != ""
 	var title_wide := _wide(m["title"], int(TITLE_FONT * u))
 	var title_tint := GREEN if center and StageText.goal_reached(shown_state()) else main
 	if said:
@@ -453,7 +447,6 @@ func _draw_bar(i: int) -> void:
 		return
 	var growth_wide := _text(Vector2(x + wide, y + SIDE_Y * u), m["growth"], int(SIDE_FONT * u), GOLD, 2)
 	_text(Vector2(x, y + SIDE_Y * u), m["side"], int(SIDE_FONT * u), INK, 0, wide - growth_wide - TITLE_AIR * u)
-	_text(Vector2(x, y + FOOT_Y * u), m["foot"][0], int(FOOT_FONT * u), m["foot"][1], 0, wide)
 
 ## Breite der Titelzeile der Mitte rechts von Titel und Regel-Zeichen.
 func _title_room(m: Dictionary, u: float) -> float:
@@ -492,16 +485,6 @@ func _draw_sections(i: int, m: Dictionary, u: float, main: Color, shown: float) 
 		if reach > share:
 			_ghost(Rect2(inner.position + Vector2(inner.size.x * share, 0.0),
 				Vector2(inner.size.x * (reach - share), inner.size.y)), u, m["bad"])
-		if k < (m["counts"] as Array).size() and int(m["counts"][k]) > 1:
-			_draw_count(inner, int(m["counts"][k]), u)
-
-func _draw_count(inner: Rect2, count: int, u: float) -> void:
-	var text := "×%d" % count
-	var font := int(COUNT_FONT * u)
-	var box := Rect2(inner.end.x - _wide(text, font) - COUNT_PAD * 2.0 * u, inner.position.y, 0.0, inner.size.y)
-	box.end.x = inner.end.x
-	draw_rect(box, COUNT_GROUND)
-	_text(box.get_center() + Vector2(0.0, font * 0.36), text, font, GOLD, 1)
 
 ## Ein Abschnitt der Mitte trägt EINE Farbe, der durchgehende Balken läuft von Cyan nach Gold.
 func _fill(i: int, k: int, inner: Rect2, share: float) -> void:

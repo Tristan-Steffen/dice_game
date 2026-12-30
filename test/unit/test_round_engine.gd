@@ -44,7 +44,7 @@ func test_the_first_throw_plays_the_chosen_block() -> void:
 
 func test_reroll_rethrows_the_same_dice() -> void:
 	_fixed_pool([1, 1, 2, 3, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6])
-	run.owned_charms.append(Charm.anchor())  # feste Würfel verbessern sich nie
+	run.owned_charms.append(Charm.patchwork_rug())  # feste Würfel verbessern sich nie
 	_begin()
 	engine.throw()
 	var before := engine.active.duplicate()
@@ -55,7 +55,7 @@ func test_reroll_rethrows_the_same_dice() -> void:
 
 func test_a_reroll_discards_nothing_until_the_hand_ends() -> void:
 	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
-	run.owned_charms.append(Charm.anchor())
+	run.owned_charms.append(Charm.patchwork_rug())
 	_begin()
 	engine.throw()
 	engine.throw(_slots([0]))
@@ -79,18 +79,6 @@ func test_reroll_without_improvement_is_a_fumble() -> void:
 	assert_false(engine.has_rolled, "eine neue Hand beginnt")
 	assert_eq(engine.discarded.size(), 6, "der Block wertet nicht und ist abgelegt")
 
-func test_anchor_forgives_the_first_reroll() -> void:
-	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
-	run.owned_charms.append(Charm.anchor())
-	_begin()
-	engine.throw()
-	var result := engine.throw(_slots([0]))
-	assert_false(result["fumble"])
-	assert_true(result["forgiven"])
-	assert_eq(result["reason"], RoundEngine.REASON_ANCHOR)
-	assert_eq(run.farkle_count, 0)
-	assert_true(engine.has_rolled, "die Hand läuft weiter")
-
 func test_a_block_without_a_hand_may_reroll_and_then_fumbles() -> void:
 	_fixed_pool([1, 3, 5, 7, 9])
 	_begin()
@@ -109,8 +97,8 @@ func test_the_patchwork_forgives_three_fumbles_then_never_again() -> void:
 	engine.throw()
 	for left in [2, 1, 0]:
 		assert_true(engine.throw()["forgiven"])
-		assert_eq(run.owned_charms[0].charges, left)
-		assert_eq(run.owned_charms[0].description, Charm.patchwork_description(left))
+		assert_eq(run.owned_charms[0].charges_left(3), left)
+		assert_eq(run.owned_charms[0].description, Charm.patchwork_description(left, 3))
 	assert_true(engine.throw()["fumble"], "leer rettet er nichts mehr")
 	assert_false(run.use_patchwork())
 
@@ -196,7 +184,7 @@ func test_a_condition_counts_the_chosen_dice() -> void:
 
 func test_the_reroll_rules_know_the_hand() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6])
-	run.owned_charms.append(Charm.anchor())
+	run.owned_charms.append(Charm.patchwork_rug())
 	_begin()
 	Drive.rule(run, 0, [BarRule.DARING])
 	Drive.rule(run, 2, [BarRule.SWIFT], 2)

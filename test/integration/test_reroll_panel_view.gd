@@ -23,7 +23,7 @@ func test_der_fumble_preis_nennt_nur_liegendes() -> void:
 	assert_eq(RerollPanelView.fumble_line({"items": 2}), "−2 Stücke Beute")
 	assert_eq(RerollPanelView.fumble_line({"items": 1}), "−1 Stück Beute")
 	assert_eq(RerollPanelView.fumble_line({"items": 0}), "")
-	assert_eq(RerollPanelView.fumble_line({"items": 2}, Charm.ANCHOR), "wird vergeben")
+	assert_eq(RerollPanelView.fumble_line({"items": 2}, Charm.PATCHWORK_RUG), "wird vergeben")
 	assert_eq(RerollPanelView.reroll_line("Paar", 40.0), "Neuwurf: höher als Paar oder mehr Punkte,\nsonst Fumble.")
 
 ## Mit jeder Kombination und dem höchsten Preis paßt die Regel zwischen die Tasten auf dem Rahmen.

@@ -478,16 +478,14 @@ func test_hot_swap_fires_the_given_up_face() -> void:
 		found = found or step["expansion"] == Expansion.HOT_SWAP
 	assert_true(found, "das Guthaben steht als Schritt in der Wertung")
 
-func test_hot_swap_is_silent_under_the_anchor_and_plug_and_play_fires_the_landing() -> void:
+func test_plug_and_play_fires_the_landing() -> void:
 	var blocks: Array = []
 	for b in 5:
 		blocks.append(_block([5, 5, 5, 5, 5, 5]))
-	_new_run(blocks, func(r: ExpansionRig) -> void: install(r, Patch.PLUG_AND_PLAY), [Charm.anchor()])
+	_new_run(blocks, func(r: ExpansionRig) -> void: install(r, Patch.PLUG_AND_PLAY))
 	_begin(100000)
 	_throw()
 	assert_eq(engine.last_swap["fires"].size(), 6, "alle sechs lösen beim Landen aus")
-	_throw([0])
-	assert_eq(engine.last_swap["fires"].size(), 0, "unter dem Anker löst nichts aus")
 
 func test_runtime_passes_quartz_without_changing_dice() -> void:
 	var blocks: Array = []
@@ -539,7 +537,7 @@ func test_recursion_plan_is_mirrored_by_every_run() -> void:
 
 # --- Deckung: Schrittliste == Wertung für zufällige Rigs ---------------------------
 
-const SWEEP_CHARMS := [Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER, Charm.WATERFALL, Charm.DOUBLE_BOTTOM,
+const SWEEP_CHARMS := [Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER, Charm.DOUBLE_BOTTOM,
 	Charm.FULL_COUNTER, Charm.METRONOME, Charm.SIX_PACK, Charm.PROTECTION_MONEY]
 const SWEEP_SOULS := [Essence.ARGON, Essence.XENON, Essence.OXYGEN, Essence.FIREDAMP, Essence.NITROGEN,
 	Essence.QUINTESSENCE, Essence.VARNISH]

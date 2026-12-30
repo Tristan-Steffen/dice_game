@@ -80,14 +80,14 @@ func _finished_but(open: Array) -> Dictionary:
 
 # --- Wie viele ----------------------------------------------------------------------
 
-func test_the_count_follows_the_level_and_the_record() -> void:
-	assert_eq(RunChoices.count(7, true, true), 1, "der allererste Lauf immer")
-	assert_eq(RunChoices.count(0, false, true), 1)
-	assert_eq(RunChoices.count(9, true, false), 0, "eine Bestmarke zählt erst ab Level 10")
-	assert_eq(RunChoices.count(10, true, true), 2)
-	assert_eq(RunChoices.count(27, false, false), 2)
-	assert_eq(RunChoices.count(34, true, false), 4)
-	assert_eq(RunChoices.count(90, true, false), RunChoices.MAX_CHOICES)
+func test_every_mark_reached_brings_one() -> void:
+	assert_eq(RunChoices.earned(9), [] as Array[int])
+	assert_eq(RunChoices.earned(10), [10] as Array[int])
+	assert_eq(RunChoices.earned(29), [10] as Array[int])
+	assert_eq(RunChoices.earned(34), [10, 30] as Array[int])
+	assert_eq(RunChoices.earned(400), RunChoices.MARKS)
+	assert_eq(RunChoices.earned(7, true), [RunChoices.FIRST_RUN] as Array[int], "der allererste Lauf immer")
+	assert_eq(RunChoices.earned(12, true), [10] as Array[int], "aber nicht zusätzlich")
 
 func test_booking_rolls_the_choices() -> void:
 	var prestige := Prestige.new()
@@ -97,7 +97,8 @@ func test_booking_rolls_the_choices() -> void:
 	prestige.take_choice(0)
 	assert_eq(prestige.book_run(_run(8, 2), false)["choices"], 0)
 	assert_eq(prestige.choices, [] as Array[Dictionary], "genommene des alten Laufs sind fort")
-	assert_eq(prestige.book_run(_run(24), true)["choices"], 3, "aufgegeben nach dem ersten Ziel: dieselben")
+	assert_eq(prestige.book_run(_run(34), true)["choices"], 2, "aufgegeben nach dem ersten Ziel: dieselben")
+	assert_eq(prestige.choices.map(func(choice: Dictionary) -> int: return choice["mark"]), [10, 30], "jede kennt ihre Marke")
 
 func test_giving_up_before_the_first_goal_gives_none() -> void:
 	var prestige := Prestige.new()
@@ -172,7 +173,7 @@ func test_the_same_seed_gives_the_same_cards() -> void:
 
 # --- Nehmen und mischen --------------------------------------------------------------
 
-func _booked(level := 24) -> Prestige:
+func _booked(level := 60) -> Prestige:
 	seed(11)
 	var prestige := Prestige.new()
 	prestige.book_run(_used_run(level), false)
@@ -228,6 +229,7 @@ func test_remixing_is_the_same_after_a_reload() -> void:
 	assert_true(prestige.save(PATH))
 	var read := Prestige.load_saved(PATH)
 	assert_eq(_bare(read.choices), _bare(prestige.choices))
+	assert_eq(read.choices.map(func(choice: Dictionary) -> int: return choice["mark"]), [10, 30, 60])
 	assert_eq([read.choice_seed, read.choice_level, read.choice_points], [prestige.choice_seed, prestige.choice_level, prestige.choice_points])
 	assert_true(prestige.remix_choice())
 	assert_true(read.remix_choice())
@@ -247,7 +249,7 @@ func test_open_choices_of_an_older_run_stay_in_front() -> void:
 	var prestige := _booked()
 	prestige.take_choice(0)
 	var old := prestige.choices.slice(1)
-	prestige.book_run(_used_run(24), false)
+	prestige.book_run(_used_run(30), false)
 	assert_eq(prestige.choices.slice(0, 2), old)
 	assert_eq(prestige.choices_open(), 4)
 	assert_true(_is_unique(_keys(_cards(prestige.choices))))

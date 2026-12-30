@@ -3,7 +3,8 @@ extends Control
 ## Die HEIMSEITE des Hubs, Bilder und Zahlen statt Sätzen. Von oben: Geld, Energie (HubView) und Hände; der WEG zum
 ## ZIEL als Sechseck, dessen Rand sich mit den Leveln füllt; EINE Zeile, der Vorsprung und wann es fällig ist; die
 ## HANDLEISTE, je Hand der Etappe eine Säule gegen die Linie, die jede bis zum Ziel schaffen muß; die BEUTE und was ein
-## Fumble davon nimmt (im Laden die Blöcke, die noch eine Prägung annehmen); im Fuß, was der Lauf an PRESTIGE wert ist.
+## Fumble davon nimmt (im Laden die Blöcke, die noch eine Prägung annehmen); im Fuß, was der Lauf an PRESTIGE wert ist, und die
+## MARKEN, die nach ihm eine Wahl bringen.
 ## Sätze kommen erst unter dem Zeiger. Von der Grube aus sieht der Spieler nur bis PIT_SIGHT.
 
 ## Zeichenmaße bei einer Breite von DRAW_WIDE.
@@ -42,14 +43,19 @@ const STAKE_HIGH := 250.0
 const STAKE_FONT := 36
 const PIECE := 92.0
 const BLOCK_HIGH := 116.0
-const WORTH_WIDE := 700.0
+const WORTH_WIDE := 560.0
 const WORTH_FONT := 44
 const WORTH_WORD_FONT := 34
+## Die Marken stehen zwischen dem Prestige und dem Menü.
+const MARKS_LEFT := 24.0
+const MARKS_WIDE := 300.0
+const MARK_RADIUS := 15.0
 
 ## Was der Zeiger auf der Seite trifft.
 const SPOT_GOAL := "goal"
 const SPOT_STAKE := "stake"
 const SPOT_WORTH := "worth"
+const SPOT_MARKS := "marks"
 
 const RIM := Color(0.3, 0.32, 0.5)
 const PAGE := Color(0.04, 0.035, 0.09)
@@ -113,6 +119,8 @@ func lines() -> Dictionary:
 			return StageText.peek_goal(_state)
 		SPOT_WORTH:
 			return StageText.peek_prestige(_state)
+		SPOT_MARKS:
+			return StageText.peek_choices(_state)
 		SPOT_STAKE:
 			return StageText.peek_fumble(_fumble)
 	return StageText.hand_lines(_state, _preview, _hovered)
@@ -135,10 +143,12 @@ func spot_at(at: Vector2) -> String:
 		return SPOT_GOAL
 	if (plan["worth"] as Rect2).has_point(at) and not StageText.prestige_card(_state).is_empty():
 		return SPOT_WORTH
+	if (plan["marks"] as Rect2).has_point(at) and not StageText.choice_marks(_state).is_empty():
+		return SPOT_MARKS
 	return SPOT_STAKE if StageText.running(_state) and (plan["stake"] as Rect2).has_point(at) else ""
 
 ## Rechtecke in eigenen Pixeln: head (Geld und Energie), hands, stage (alles unter dem Kopf), path (der Weg zum Ziel),
-## darin goal, line, log (die Handleiste oder die Matrix), stake, foot, darin links worth (das Prestige).
+## darin goal, line, log (die Handleiste oder die Matrix), stake, foot, darin links worth (das Prestige), daneben marks.
 static func layout(area: Vector2) -> Dictionary:
 	var k := area.x / DRAW_WIDE
 	var wide := DRAW_WIDE - SIDE * 2.0
@@ -151,6 +161,7 @@ static func layout(area: Vector2) -> Dictionary:
 		"log": _rect(SIDE, LOG_Y, wide, LOG_HIGH, k),
 		"stake": _rect(SIDE, STAKE_Y, wide, STAKE_HIGH, k),
 		"worth": Rect2(SIDE * k, STAGE_END * k, WORTH_WIDE * k, maxf(area.y - STAGE_END * k, 0.0)),
+		"marks": Rect2((SIDE + WORTH_WIDE + MARKS_LEFT) * k, STAGE_END * k, MARKS_WIDE * k, maxf(area.y - STAGE_END * k, 0.0)),
 		"foot": Rect2(SIDE * k, STAGE_END * k, wide * k, maxf(area.y - STAGE_END * k, 0.0))}
 	return out
 
@@ -184,6 +195,7 @@ func _draw() -> void:
 		_log(rects["log"], hand_log(), k)
 	_stake(rects["stake"], stake(), k)
 	_worth(rects["worth"], StageText.prestige_card(_state), k)
+	_marks(rects["marks"], StageText.choice_marks(_state), k)
 
 ## „9 Hände“ rechts oben, die Zahl groß.
 func _hands(box: Rect2, k: float) -> void:
@@ -416,6 +428,22 @@ func _worth(box: Rect2, card: Dictionary, k: float) -> void:
 		_text(Vector2(x, base), "mit " + String(card["bonus"]), WORTH_WORD_FONT * k, StageBarsView.GOLD, 0, box.end.x - x)
 	if waits:
 		_text(Vector2(box.position.x, base + 42.0 * k), String(card["pending"]), WORTH_WORD_FONT * k, StageBarsView.GOLD, 0, box.size.x)
+
+## Je Marke eine Lampe mit ihrem Level: erreicht leuchtet sie, an der nächsten schließt sich der Ring.
+func _marks(box: Rect2, marks: Array[Dictionary], k: float) -> void:
+	var each := box.size.x / float(maxi(1, marks.size()))
+	for i in marks.size():
+		var share := float(marks[i]["share"])
+		var at := Vector2(box.position.x + each * float(i) + MARK_RADIUS * k + 3.0 * k, box.get_center().y + 3.0 * k)
+		var done := share >= 1.0
+		if done:
+			draw_circle(at, MARK_RADIUS * k, PrestigeView.PRESTIGE_COLOR, true, -1.0, true)
+		else:
+			draw_arc(at, MARK_RADIUS * k, 0.0, TAU, 32, RIM, 5.0 * k, true)
+			if share > 0.0:
+				draw_arc(at, MARK_RADIUS * k, -PI * 0.5, -PI * 0.5 + TAU * share, 32, PrestigeView.PRESTIGE_COLOR, 5.0 * k, true)
+		_text(Vector2(at.x + (MARK_RADIUS + 10.0) * k, box.get_center().y + 15.0 * k), str(int(marks[i]["level"])), WORTH_WORD_FONT * k,
+			PrestigeView.PRESTIGE_COLOR if done else StageBarsView.MUTED)
 
 func _box(rect: Rect2, fill: Color, rim: Color, width: float, radius: float) -> void:
 	var box := StyleBoxFlat.new()

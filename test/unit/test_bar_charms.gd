@@ -98,9 +98,8 @@ func test_every_call_has_a_mark() -> void:
 	assert_eq(CharmEffects.CALL_WEIGHTS.keys(), CharmEffects.CALL_MARKS.keys())
 
 func test_the_revolving_door_counts_the_eyes_given_up() -> void:
-	_own([Charm.revolving_door(), Charm.phoenix_feather()])
+	_own([Charm.revolving_door(), Charm.patchwork_rug()])
 	_fixed_pool(5)
-	run.money = 1000
 	_begin()
 	engine.choose_block(0)
 	engine.throw()

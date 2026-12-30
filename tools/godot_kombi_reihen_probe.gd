@@ -252,7 +252,7 @@ func _bet_places() -> void:
 	_over(Vector3(0, 0, 6), 40.0)
 	await _shot("66_wetten_neben_der_grube")
 	var essence := {"kind": PotPrize.ITEM_SOUL, "tier": 2, "pack": Pack.essence_card(Essence.all()[3].id)}
-	await _place_all([_bet("efficiency", {"kind": PotPrize.ITEM_CHARM, "tier": 3, "charm": Charm.chimney_sweep()}),
+	await _place_all([_bet("efficiency", {"kind": PotPrize.ITEM_CHARM, "tier": 3, "charm": Charm.black_cat()}),
 		_bet("full_house", PotPrize.powerbank_piece()), _bet("collector", stick)] as Array[SideBet])
 	_over_socket(1, 24.0)
 	await _shot("67_charm_powerbank_riegel")
@@ -270,7 +270,7 @@ func _full_loot() -> void:
 		run.pot.add_loot(part)
 	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 1, "pack": Pack.material_pack(null, 1)})
 	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack(null, 0)})
-	run.pot.add_loot({"kind": PotPrize.ITEM_CHARM, "tier": 3, "charm": Charm.chimney_sweep()})
+	run.pot.add_loot({"kind": PotPrize.ITEM_CHARM, "tier": 3, "charm": Charm.black_cat()})
 	run.pot.add_loot(PotPrize.money_piece(1))
 	run.pot.add_loot(PotPrize.energy_piece(1))
 
@@ -804,12 +804,12 @@ func _scoring() -> void:
 		for f in 6:
 			run.owned_pool[i].faces[f] = face
 	var key: String = ComboRows.keys_of(2)[0]
-	run.spotlight_combo = ComboRows.keys_of(2)[1]
+	run.spotlight_combos.assign([ComboRows.keys_of(2)[1]])
 	run.leg_round = GameRun.LEG_ROUNDS
 	run.round_number = GameRun.LEG_ROUNDS + 1
 	run.active_clauses.append({"id": DealClause.ALL_ROUNDER, "round": run.round_number})
 	run.in_boss_round = true
-	game.call("_set_spotlight_combo", run.spotlight_combo)
+	game.call("_set_spotlights", run.spotlight_combos)
 	run.rig.add(Expansion.PROGNOSE)
 	run.expansions_changed.emit()
 	_put(2, [_part(ComboPart.COUNTER, 2, 5), _part(ComboPart.SOLDER_JOINT, 1), _part(ComboPart.PARALLEL_CIRCUIT, 0)])
@@ -819,7 +819,7 @@ func _scoring() -> void:
 	game.call("_zoom_to_mode", CameraRig.Mode.COMBOS)
 	await _wait(0.3)
 	await _freeze()
-	_say("das Rampenlicht steht auf Full House", (_views()[2] as ComboRowView).spotlit(run.spotlight_combo))
+	_say("das Rampenlicht steht auf Full House", (_views()[2] as ComboRowView).spotlit(run.spotlight_combos[0]))
 	_say("eine Ansage fehlt", game.call("_call_open") and not game.call("_call_complete"))
 	_say("Klick auf die Zeile sagt an", game.call("_try_rig_call_click", _line_px(key)))
 	await _wait(0.3)

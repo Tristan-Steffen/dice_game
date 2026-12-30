@@ -62,7 +62,7 @@ static func charm_pool(room: Dictionary) -> Array[Charm]:
 	if not room.has("charm_pool"):
 		var run: GameRun = room["run"]
 		room["charm_pool"] = run.offerable_charms() if run != null \
-			else GameRun.unparked(Charm.offerable(Charm.all(), [] as Array[String]))
+			else Charm.offerable(Charm.all(), [] as Array[String])
 	return room["charm_pool"]
 
 ## Chips bzw. Energie einer Stufe; serial macht gleiche Stücke unterscheidbar.

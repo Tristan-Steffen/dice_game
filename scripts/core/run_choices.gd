@@ -1,8 +1,10 @@
 class_name RunChoices
 ## Würfelt die WAHLEN nach einem Lauf, bucht nichts (docs/plan_aufwertungskarten_prestige.md, 1.2 und 1.3).
 
-const MAX_CHOICES := 5
-const LEVELS_PER_CHOICE := 10
+## Jede dieser Marken bringt dem Lauf eine Wahl, sobald die Mitte ihr Level erreicht. Ungemessen.
+const MARKS: Array[int] = [10, 30, 60]
+## Die Wahl, die der allererste Lauf auch ohne eine Marke bekommt.
+const FIRST_RUN := 0
 const CARDS := 3
 ## In so vielen gewerteten Händen muß ein Ding gewirkt haben.
 const USE_HANDS := 3
@@ -13,11 +15,15 @@ const CARRIER := "carrier"
 const HELPER := "helper"
 const NEWCOMER := "newcomer"
 
-static func count(level: int, record: bool, first_run: bool) -> int:
-	@warning_ignore("integer_division")
-	var tens := maxi(0, level) / LEVELS_PER_CHOICE
-	var out := tens + (1 if record and tens > 0 else 0)
-	return clampi(out, 1 if first_run else 0, MAX_CHOICES)
+## Die Marken, die ein Lauf erreicht hat: je Eintrag eine Wahl.
+static func earned(level: int, first_run := false) -> Array[int]:
+	var out: Array[int] = []
+	for mark in MARKS:
+		if level >= mark:
+			out.append(mark)
+	if out.is_empty() and first_run:
+		out.append(FIRST_RUN)
+	return out
 
 ## Je Wahl {cards: [{key, role, hands, share (Schnitt je Hand), from, to (Schritte)}], done (gewählte Karte, -1 = offen),
 ## spare (die Karten nach NEU MISCHEN, leer = es gibt nichts Neues)}. taken: Schlüssel, die schon anderswo ausliegen.
@@ -79,7 +85,7 @@ static func _used(usage: UsageMeter, paths: Dictionary, taken: Array[String]) ->
 ## Was im Lauf nicht vorkam, noch nie ausgebaut wurde und außerhalb des Schwarzmarkts zu haben ist.
 static func _fresh(usage: UsageMeter, paths: Dictionary, taken: Array[String]) -> Array[Dictionary]:
 	var tiers := {}
-	for charm in GameRun.unparked(Charm.all()):
+	for charm in Charm.all():
 		tiers[ItemPath.charm(charm.id)] = Pack.RARITY_KEYS.find(charm.rarity)
 	for part in ComboPart.pool(false):
 		tiers[ItemPath.part(part.id)] = Pack.RARITY_KEYS.find(part.rarity)

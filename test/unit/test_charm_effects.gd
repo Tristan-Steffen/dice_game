@@ -15,8 +15,8 @@ func _d(values: Array) -> Array[int]:
 
 # --- Verwandlung (Wert für Kombination UND Punkte) ---------------------------
 
-func test_transform_lucky_cigarettes_one_becomes_six():
-	assert_eq(CharmEffects.transform_value(1, _ids([Charm.LUCKY_CIGARETTES])), 6)
+func test_transform_lucky_cigarettes_one_becomes_two():
+	assert_eq(CharmEffects.transform_value(1, _ids([Charm.LUCKY_CIGARETTES])), 2)
 	assert_eq(CharmEffects.transform_value(2, _ids([Charm.LUCKY_CIGARETTES])), 2, "nur 1 betroffen")
 
 func test_transform_fox_tail_three_becomes_four():
@@ -46,10 +46,10 @@ func test_transform_eight_knot_pulls_seven_and_nine_to_eight():
 	assert_eq(CharmEffects.transform_value(8, ids), 8, "die 8 bleibt")
 	assert_eq(CharmEffects.transform_value(6, ids), 6, "unter 7 rührt er nichts an")
 
-func test_transform_chain_lifts_a_two_all_the_way_to_six():
-	# Aufsteigende Kette: 2 -> 3 -> 4 -> 5 -> 6.
-	var ids := _ids([Charm.PENCIL_STUB, Charm.FOX_TAIL, Charm.TOP_HAT, Charm.SILVER_DOLLAR])
-	assert_eq(CharmEffects.transform_value(2, ids), 6)
+func test_transform_chain_lifts_a_one_all_the_way_to_six():
+	# Aufsteigende Kette: 1 -> 2 -> 3 -> 4 -> 5 -> 6.
+	var ids := _ids([Charm.LUCKY_CIGARETTES, Charm.PENCIL_STUB, Charm.FOX_TAIL, Charm.TOP_HAT, Charm.SILVER_DOLLAR])
+	assert_eq(CharmEffects.transform_value(1, ids), 6)
 	assert_eq(CharmEffects.transform_value(4, ids), 6, "auch von der Mitte aus")
 
 func test_transform_is_idempotent():
@@ -61,7 +61,7 @@ func test_transform_is_idempotent():
 		assert_eq(CharmEffects.transform_value(once, ids), once, "Wert %d" % v)
 
 func test_number_charms_read_the_last_digit_and_keep_the_tens():
-	assert_eq(CharmEffects.transform_value(11, _ids([Charm.LUCKY_CIGARETTES])), 16)
+	assert_eq(CharmEffects.transform_value(11, _ids([Charm.LUCKY_CIGARETTES])), 12)
 	assert_eq(CharmEffects.transform_value(12, _ids([Charm.PENCIL_STUB])), 13)
 	assert_eq(CharmEffects.transform_value(139, _ids([Charm.EIGHT_KNOT])), 138)
 	assert_eq(CharmEffects.transform_value(20, _ids([Charm.PENCIL_STUB])), 20, "die Zehner zählen nicht")
@@ -70,7 +70,7 @@ func test_number_charms_read_the_last_digit_and_keep_the_tens():
 	assert_eq(CharmEffects.retrigger_count(61, _ids([Charm.RABBITS_FOOT])), 0)
 
 func test_transform_values_keeps_slots_aligned():
-	assert_eq(CharmEffects.transform_values(_d([1, 5, 3]), _ids([Charm.LUCKY_CIGARETTES])), _d([6, 5, 3]))
+	assert_eq(CharmEffects.transform_values(_d([1, 5, 3]), _ids([Charm.LUCKY_CIGARETTES])), _d([2, 5, 3]))
 
 # --- Retrigger (Würfel löst erneut aus) --------------------------------------
 

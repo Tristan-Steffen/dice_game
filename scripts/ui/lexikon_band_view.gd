@@ -194,28 +194,29 @@ func _entry(node: Control, id: String, left: float, width: float, top: float) ->
 	if ItemPath.has(id):
 		_path(node, id, Vector2(left, text.position.y / LexikonBand.PX + LexikonBand.text_height(id, width)), width)
 
-## Der Weg eines Dings zum Lesen, der eigene Schritt gefüllt.
+## Der Weg eines Dings zum Lesen: jeder gegangene Schritt ist gefüllt, der letzte davon hell.
 func _path(node: Control, id: String, at: Vector2, width: float) -> void:
 	var plan := LexikonBand.path_layout(id, width)
 	var own := Lexikon.path_step(id)
 	var lime := _ldr(PrestigeView.PRESTIGE_COLOR)
-	var head := CasinoStyle.label("AUSBAU %d VON %d" % [own, ItemPath.last(id)] if own > 0 else "AUSBAU", LexikonBand.PATH_PX,
+	var head := CasinoStyle.label("AUSBAU %d VON %d" % [own, ItemPath.last(id)], LexikonBand.PATH_PX,
 		lime if own > 0 else CasinoStyle.CARD_MUTED)
 	_place(head, Rect2(at + Vector2(0.0, LexikonBand.PATH_GAP), Vector2(width, LexikonBand.PATH_HEAD)))
 	node.add_child(head)
 	for spec: Dictionary in plan["steps"]:
 		var step := int(spec["step"])
 		var rect := Rect2(at + (spec["rect"] as Rect2).position, (spec["rect"] as Rect2).size)
-		var here := step == mini(own, ItemPath.steps(id))
-		if step >= 0:
-			var tint := (lime if own > 0 else CasinoStyle.CARD_TEXT) if here else (lime.darkened(0.35) if step < own else CasinoStyle.CARD_MUTED)
+		var gone := step > 0 and step <= own
+		if step > 0:
+			var tint := CasinoStyle.CARD_MUTED if not gone else (lime if step == own else lime.darkened(0.4))
 			var chip := Panel.new()
 			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			chip.add_theme_stylebox_override("panel", CasinoStyle.flat_box(Color(tint, 0.9 if here else 0.06), Color(tint, 1.0 if here else 0.5), 2.0, 8.0, 0.0))
+			chip.add_theme_stylebox_override("panel", CasinoStyle.flat_box(Color(tint, 0.9 if gone else 0.06), Color(tint, 1.0 if gone else 0.5), 2.0, 8.0, 0.0))
 			node.add_child(chip)
 			_place(chip, rect)
-		var word := CasinoStyle.label(spec["text"], LexikonBand.PATH_PX, CasinoStyle.INK if here and step >= 0 else CasinoStyle.CARD_TEXT,
-			HORIZONTAL_ALIGNMENT_CENTER if step >= 0 else HORIZONTAL_ALIGNMENT_LEFT)
+		var ink := CasinoStyle.INK if gone else (CasinoStyle.CARD_TEXT if step > 0 or own == 0 else CasinoStyle.CARD_MUTED)
+		var word := CasinoStyle.label(PathText.MASTER if gone and ItemPath.is_master(id, step) else String(spec["text"]), LexikonBand.PATH_PX, ink,
+			HORIZONTAL_ALIGNMENT_CENTER if step > 0 else HORIZONTAL_ALIGNMENT_LEFT)
 		word.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_place(word, rect)
 		node.add_child(word)

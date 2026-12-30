@@ -182,10 +182,10 @@ func test_retrigger_charms_never_change_the_category():
 
 # --- Verwandlungs-Charms: Augen ändern sich VOR der Erkennung ------------------
 
-func test_lucky_cigarettes_pair_ones_into_sixes():
-	# [1,1,x]: die verwandelten 1er bilden ein echtes 6er-Paar.
+func test_lucky_cigarettes_pair_ones_into_twos():
+	# [1,1,x]: die verwandelten 1er bilden ein echtes 2er-Paar.
 	var hand := DiceScoring.best_hand(_d([1,1,3,4,4,5]), _ids([Charm.LUCKY_CIGARETTES]))
-	assert_eq(hand["key"], "two_pair", "6er-Paar aus 1ern + 4er-Paar")
+	assert_eq(hand["key"], "two_pair", "2er-Paar aus 1ern + 4er-Paar")
 
 func test_fox_tail_builds_combinations_from_threes():
 	# 3+4 sind ohne Charm keine Kombination - mit Fuchsschwanz ein 4er-Paar.
@@ -223,10 +223,10 @@ func test_eight_knot_pairs_a_seven_with_a_nine():
 	assert_eq(DiceScoring.score_category("two_kind", _d([7,9,1,2,3,5]), ids), (10 + 8 + 8) * 2)
 
 func test_transformed_values_count_for_points_too():
-	# Das 6er-Paar aus 1ern zählt auch die Augen als 6er.
-	var score: int = DiceScoring.score_category("two_kind", _d([1,1,3,4,2,4]), _ids([Charm.LUCKY_CIGARETTES]))
+	# Das 2er-Paar aus 1ern zählt auch die Augen als 2er.
+	var score: int = DiceScoring.score_category("two_kind", _d([1,1,3,4,6,8]), _ids([Charm.LUCKY_CIGARETTES]))
 	assert_eq(DiceScoring.score_category("two_kind", _d([1,1,3,5,2,5])), (10 + 5 + 5) * 2)
-	assert_eq(score, (10 + 6 + 6) * 2)
+	assert_eq(score, (10 + 2 + 2) * 2)
 
 # --- Nur die letzte Ziffer zählt für die Kombination (Überzahlen) --------------
 

@@ -23,17 +23,18 @@ Zwei getrennte Wege, stärker zu werden:
 - **[E]** Beispiel Hausjoker: vier Schritte, der letzte ist der Krit. Eine der drei Karten kommt von außerhalb des Laufs.
 
 ### 1.2 Wie viele Wahlen
-- **[V]** Eine je 10 erreichte Level, dazu eine für eine neue BESTMARKE, höchstens 5 (`MAX_CHOICES`).
+- **[E]** Je eine für die MARKEN Level 10, 30 und 60 (`RunChoices.MARKS`), also höchstens 3. Eine neue Bestmarke bringt keine. Die Zahlen sind **[U]**.
 
 | Lauf | Wahlen |
 |---|---|
 | Level 7, allererster Lauf | 1 |
-| Level 10, erste Bestmarke | 2 |
-| Level 27, keine Bestmarke | 2 |
-| Level 34, Bestmarke | 4 |
+| Level 10 bis 29 | 1 |
+| Level 30 bis 59 | 2 |
+| ab Level 60 | 3 |
 
-- Die Bestmarke gilt je Stufe der Startkosten (`Prestige.best`): eine neue Stufe bringt neue Marken.
-- **[V]** Sie zählt erst ab Level 10, im allerersten Lauf immer. Sonst brächten neun Zwei-Minuten-Läufe mit Level 1, 2, 3 … neun Wahlen, auf jeder Stufe neu.
+- **[E]** Der Spieler sieht, woher sie kommen: der Hub zeigt die drei Marken neben dem Prestige (erreicht leuchtet, an der nächsten schließt sich der
+  Ring), nach dem Lauf stehen sie beschriftet als Lampen auf dem Rahmen der Grube.
+- **[V]** Der allererste Lauf bringt immer eine, auch unter Level 10.
 - Verfehlen lohnt nie: gezählt wird allein das Level. AUFGEBEN vor dem ersten erreichten Ziel gibt keine Wahl, danach dieselben.
 
 ### 1.3 Die drei Karten einer Wahl
@@ -66,7 +67,7 @@ Zwei getrennte Wege, stärker zu werden:
 
 ### 1.5 Die Wege, erste Lieferung
 Ein Zahlenschritt bringt einer Hand, in der das Ding wirkt, grob 25 % mehr Punkte, der MEISTERSCHRITT (◆) grob das Doppelte **[U]**. 29 Dinge, 97 Schritte;
-weil der erste Ausbau doppelt zählt, sind das 72 Wahlen, bei 2,4 je Lauf rund 30 Läufe.
+weil der erste Ausbau doppelt zählt, sind das 72 Wahlen, bei ein bis zwei je Lauf rund 50 Läufe **[U]**.
 
 **Charms (19)**
 
@@ -115,13 +116,15 @@ weil der erste Ausbau doppelt zählt, sind das 72 Wahlen, bei 2,4 je Lauf rund 3
 ### 1.6 Wie es aussieht
 - Die Karten stehen IN DER GRUBE, die nach dem Lauf leer ist; die Kamera steht dafür näher als sonst (Diskette etwa 230 px statt 115). Die drei Dinge steigen
   als ihre echten Körper durchs Glas: Diskette, Modul, Essenz-Riegel.
-- Karte von oben nach unten: Name · Grund in kleiner Schrift („14 Hände, im Schnitt 38 % der Punkte“ / „neu für dich“) · Körper · Marken `▮▮▯◆` · die
-  Änderung groß „+14 → +24 Mult“ (neu in Grün, Meisterschritt in Limette). Beim ersten Ausbau steht die Zeile „ZÄHLT DOPPELT · LIEGT IM NÄCHSTEN LADEN“.
-- Kopfzeile „LEVEL 27 · ✦ +73 · WAHL 1 VON 2“, darin NEU MISCHEN. Die fünf Lampen am Rahmen der Grube zählen die Wahlen in Limette: genommen leuchtet, die
-  offene pulsiert.
+- Karte von oben nach unten: Name · Grund in kleiner Schrift („14 Hände, im Schnitt 38 % der Punkte“ / „neu für dich“) · Körper · die Reihe aller
+  Ausbauten, ein Feld je Schritt („+8“ „+14“ „+24“ „◇“, dahinter „3 von 4“) · die Änderung groß „+14 → +24 Mult“ (neu in Grün, Meisterschritt in Limette) ·
+  „◇ Meister: dazu Krit ×2“. Beim ersten Ausbau steht die Zeile „ZÄHLT DOPPELT · LIEGT IM NÄCHSTEN LADEN“.
+- Kopfzeile „LEVEL 27 · ✦ +73 · WAHL 1 VON 2“, darin NEU MISCHEN. Die Lampen am Rahmen der Grube stehen in Limette für die Marken, jede mit ihrem Level:
+  genommen leuchtet, die offene pulsiert, eine verfehlte bleibt dunkel.
 - Erster Klick wählt an, zweiter nimmt. Die genommene steigt und erlischt, die übrigen sinken, die nächsten drei steigen. Jede Fahrt überspringt ein Klick.
 - Tempo: ein eiliger Spieler steht mit zwei Wahlen höchstens 8 Sekunden nach dem Ende im Eröffnungsladen.
-- Im Spiel nennt jeder Text die WIRKLICHE Zahl des Laufs (Hausjoker „+14 Mult.“), an Diskette, Laden, Lager, Hub und Lexikon; darunter stehen die Marken.
+- Im Spiel nennt jeder Text die WIRKLICHE Zahl des Laufs (Hausjoker „+14 Mult.“), an Diskette, Laden, Lager, Hub und Lexikon; darunter stehen die Marken, **[E]** auch
+  an allem, was noch nicht ausgebaut ist (`▯▯▯◇`): ohne Marken läßt sich ein Ding nicht ausbauen.
   Unter dem Zeiger: „Ausbau 2 von 4, vorher +4“.
 - Das Lexikon zeigt jeden Weg zum Lesen, mit dem eigenen Stand. Ausbauen kann man dort nichts.
 
@@ -147,7 +150,7 @@ weil der erste Ausbau doppelt zählt, sind das 72 Wahlen, bei 2,4 je Lauf rund 3
 
 - „Zusätzliche Würfe“ heißt hier FREIWURF, weil Neuwürfe schon heute unbegrenzt sind: begrenzt ist nur, wie oft einer schiefgehen darf.
 - **[V]** Freiwurf je ETAPPE, nie je Hand: je Etappe bringt er etwa 18 % mehr Punkte, je Hand 73 %, dann wäre der Fumble tot **[U]**.
-- Freiwurf greift nach Anker, Kohlendioxid und Schornsteinfeger, vor Phönixfeder und Flickenteppich: erst was gratis ist, dann was etwas kostet. Eine Lampe
+- Freiwurf greift nach dem Kohlendioxid und vor dem Flickenteppich: erst was gratis ist, dann was etwas kostet. Eine Lampe
   an der Grube zeigt, ob er noch da ist.
 - Die Zugabe bringt beim BEENDEN keine ⚡ und zählt dort nicht als ungespielt. In der Ziel-Etappe gilt sie auch.
 - **[V]** Nie zu kaufen: Fumble-Schutz je Hand, Punkte für einen Fumble, tiefere Ziele, billigere Balken, mehr Prestige oder Wahlen, ein vierter Block,
@@ -270,7 +273,7 @@ Schloß. Sätze stehen wie heute nur unter dem Zeiger.
   Modul als Gast an die andere Reihe; so zahlt und zählt es überall von selbst, auch in `book_combo_scored`.
 - Kombinationen: `scoring_combo_growth()` addiert den eingefrorenen Bonus zum Wachstum des Laufs. Beide ctx-Bauer und die Anzeige der Zeile lesen schon von
   dort. Krit der Reihe: eigener Schritt nach den statischen Charms, vor der Rundung, in beiden Läufen und in `RoundLog.flatten`.
-- Freiwurf: ein Fall in `fumble_shield()` hinter dem Schornsteinfeger, Zähler je Etappe. Versicherung: `Pot.shatter_loot(count, rng, safe)` und
+- Freiwurf: ein Fall in `fumble_shield()` vor dem Flickenteppich, Zähler je Etappe. Versicherung: `Pot.shatter_loot(count, rng, safe)` und
   `next_fumble_cost()`, das weiter die eine Quelle ist.
 - Zugabe: sind alle Einsätze gespielt, öffnet `_close_hand` einmal `encore_open`; `hands_left()` ist dann 1, jeder spielende Block wählbar, `_conclude`
   urteilt erst danach.
@@ -336,7 +339,7 @@ Nach Schritt 1 und nach Schritt 2 lohnt je ein Probespiel, bevor der nächste be
 `test_stage_run`, `test_lexikon`, `test_shop_stock`. Neu:
 - `test_item_path`: Schritt 0 gleicht der heutigen Zahl, jede Reihe steigt, Längen nach 1.5, jeder Schlüssel ist ein echtes Ding.
 - `test_path_scoring`: jeder Weg, jeder Schritt, Schrittliste gleich `score_category`; ohne Wege ändert sich nichts.
-- `test_run_choices`: Zahl der Wahlen (auch die Bestmarke unter Level 10), nichts zweimal, Rollen, Auffüllen, NEU MISCHEN nach Neuladen gleich, erster Ausbau
+- `test_run_choices`: Zahl der Wahlen je Marke, nichts zweimal, Rollen, Auffüllen, NEU MISCHEN nach Neuladen gleich, erster Ausbau
   doppelt, nie über ◆.
 - `test_usage_meter`: ein Charm, der nichts tut, hat Anteil 0; Messen ändert weder Lauf noch Zufall.
 - `test_prestige`: Version 1 wird erstattet und übernommen, Rückgabe nach geänderten Preisen, neuere Datei unberührt. Immer mit eigenem Pfad.

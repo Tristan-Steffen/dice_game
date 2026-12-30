@@ -105,7 +105,7 @@ func _go() -> void:
 	(game.get("bet_sockets")[0] as BetSocketBody).seat({}, true)
 	var charm := _bet("full_house")
 	charm.stake_gem(Pack.RARITY_COMMON)
-	charm.prize = {"kind": PotPrize.ITEM_CHARM, "tier": Pack.RARITY_LEGENDARY, "charm": Charm.chimney_sweep()}
+	charm.prize = {"kind": PotPrize.ITEM_CHARM, "tier": Pack.RARITY_LEGENDARY, "charm": Charm.black_cat()}
 	charm.prize_tier = Pack.RARITY_LEGENDARY
 	var soul := _bet("small_fry")
 	soul.stake_gem(Pack.RARITY_COMMON)

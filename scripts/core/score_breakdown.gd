@@ -34,9 +34,9 @@ static func format_points(v: float) -> String:
 ## Ergebnis: key, participating, eye_slots, combo, combo_factor_steps, part_steps,
 ## die_steps, part_crit_steps, charm_steps, row_crit_steps, base,
 ## mult, merge_total, post_steps, total (== score_category).
-## "combo" trägt die PUREN Kategorie-Werte; jede Doppelter-Boden-Kopie ist ein
-## eigener "combo_factor_step" dahinter - sonst reiste die Verdopplung
-## unsichtbar in der Kombinationszahl mit und niemand sah, wer verdoppelt hat.
+## "combo" trägt die PUREN Kategorie-Werte; jede Kopie des Dreifachen Bodens ist ein
+## eigener "combo_factor_step" dahinter - sonst reiste ihr Faktor
+## unsichtbar in der Kombinationszahl mit.
 ## Jedes Kombi-Modul ist danach ein eigener "part_steps"-Eintrag (Steckplatz
 ## 1 -> n), jedes Krit-Modul ein eigener "part_crit_steps"-Eintrag; Würfel-Teile
 ## reisen im Charm-Anteil ihrer Zündung mit und nennen ihre "part_slots".
@@ -119,9 +119,12 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var mult := float(combo_mult) + rig_growth.y
 	var combo := {"base_add": base, "mult_add": mult}
 	var combo_factor_steps: Array[Dictionary] = []
-	for dock in CharmEffects.charm_indices_of(Charm.DOUBLE_BOTTOM, charm_ids):
-		base *= 3
+	var bottom_docks := CharmEffects.charm_indices_of(Charm.DOUBLE_BOTTOM, charm_ids)
+	for dock in bottom_docks:
+		var factor := CharmEffects.combo_factor([Charm.DOUBLE_BOTTOM] as Array[String], paths)
+		base *= factor
 		combo_factor_steps.append({
+			"factor": factor,
 			"charm_indices": [dock],
 			"base_after": base,
 			"mult_after": mult,
@@ -143,8 +146,17 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 			"base_after": base,
 			"mult_after": mult,
 		})
-	# Wasserfall: die zuletzt AUSLÖSENDE Augenzahl, über die ganze Hand fortgeschrieben.
-	var cascade_last := CharmEffects.CASCADE_UNSET
+	# 1c. Meisterschritt des Dreifachen Bodens: Kombination samt Punkte-Modulen noch einmal, je Auslösung ein Schritt.
+	var combo_repeat_steps: Array[Dictionary] = []
+	var combo_repeats := CharmEffects.combo_repeats(charm_ids, paths)
+	var round_base := base
+	var round_mult := mult
+	for n in combo_repeats:
+		base += round_base
+		mult += round_mult
+		var dock_now: Array[int] = [bottom_docks[n / CharmEffects.DOUBLE_BOTTOM_REPEATS]]
+		combo_repeat_steps.append({"charm_indices": dock_now, "base_add": round_base, "mult_add": round_mult,
+			"base_after": base, "mult_after": mult})
 	# LAUFENDE Werte der GANZEN Hand wie in DiceScoring._base_and_mult - die
 	# Ansteckung (Miasma) schiebt Augen quer über die Reihe.
 	var running_values: Array[int] = []
@@ -184,7 +196,8 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		var once_base := 0.0
 		if has_die_bonus:
 			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
-				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, block_hands, paths), eye_slots.size(), tail_slot,
+				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, block_hands, paths)
+				+ CharmEffects.grind_retriggers(DiceScoring.equal_faces_for(ctx, i), charm_ids, paths), eye_slots.size(), tail_slot,
 				in_combination, chip, ends.x, ends.y, paths)
 			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
 				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info), charm_ids), essence_ids,
@@ -244,9 +257,9 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				var charm_mult_now := 0.0
 				var charm_indices_now: Array[int] = []
 				for j in charm_ids.size():
-					var cb := float(CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, eye_slots, shown, materials))
+					var cb := float(CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, eye_slots, shown, materials, participating))
 					var cm := float(CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, shown))
-					var ct := float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, shown))
+					var ct := float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, shown, paths))
 					base += cb
 					mult += cm
 					mult += ct
@@ -276,14 +289,6 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				if strobe_add > 0.0:
 					charm_mult_now += strobe_add
 					_merge_indices(charm_indices_now, CharmEffects.charm_indices_of(Charm.STROBE, charm_ids))
-				# Wasserfall hängt an der ganzen Hand, nicht am Würfel - sein Anteil
-				# reist trotzdem im Charm-Anteil dieser Zündung, damit sein Pad blitzt.
-				var cascade_add := float(CharmEffects.cascade_base(shown, cascade_last, charm_ids))
-				base += cascade_add
-				if cascade_add > 0.0:
-					charm_base_now += cascade_add
-					cascade_last = shown
-					_merge_indices(charm_indices_now, CharmEffects.charm_indices_of(Charm.WATERFALL, charm_ids))
 				if first_firing:
 					eye = eye_now
 					once_base = mat_base_now
@@ -336,7 +341,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					crit_steps.append(_crit_step(essence_crit, -1, base, mult, charm_ids))
 				var crit_indices_now: Array[int] = []
 				for j in charm_ids.size():
-					var cx := CharmEffects.die_charm_crit_at(j, i, dice, charm_ids, participating, shown)
+					var cx := CharmEffects.die_charm_crit_at(j, i, dice, charm_ids, key, scored, shown, paths)
 					if is_equal_approx(cx, 1.0):
 						continue
 					crits += 1
@@ -413,9 +418,9 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				var link_charm_indices: Array[int] = []
 				if has_die_bonus:
 					for j in charm_ids.size():
-						var lb := float(CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, eye_slots, link_value, materials))
+						var lb := float(CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, eye_slots, link_value, materials, participating))
 						var lm := float(CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, link_value))
-						var lt := float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, link_value))
+						var lt := float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, link_value, paths))
 						base += lb
 						mult += lm
 						mult += lt
@@ -423,12 +428,6 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 							link_charm_base += lb
 							link_charm_mult += lm + lt
 							link_charm_indices.append(j)
-				var link_cascade := float(CharmEffects.cascade_base(link_value, cascade_last, charm_ids))
-				base += link_cascade
-				if link_cascade > 0.0:
-					link_charm_base += link_cascade
-					cascade_last = link_value
-					_merge_indices(link_charm_indices, CharmEffects.charm_indices_of(Charm.WATERFALL, charm_ids))
 				mult_earned += link_mult_once + link_charm_mult
 				var link_entry := {
 					"face": int(link["face"]), "material": link_material,
@@ -454,7 +453,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				var link_crit_indices: Array[int] = []
 				if has_die_bonus:
 					for j in charm_ids.size():
-						var lx := CharmEffects.die_charm_crit_at(j, i, dice, charm_ids, participating, link_value)
+						var lx := CharmEffects.die_charm_crit_at(j, i, dice, charm_ids, key, scored, link_value, paths)
 						if is_equal_approx(lx, 1.0):
 							continue
 						crits += 1
@@ -493,25 +492,26 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 
 	# 2c. Krit-Module nach allen Würfeln, vor den statischen Charms - je Teil ein Schlag.
 	var part_crit_steps: Array[Dictionary] = []
-	for step in ComboPartEffects.crit_steps(sockets, tier):
-		var part_crit := float(step["crit_x"])
-		crits += 1
-		mult *= part_crit
-		part_crit_steps.append({
-			"row": row,
-			"slot": int(step["slot"]),
-			"part_id": String(step["id"]),
-			"level": int(step["level"]),
-			"crit_x": part_crit,
-			"base_after": base,
-			"mult_after": mult,
-		})
+	for _round in 1 + combo_repeats:
+		for step in ComboPartEffects.crit_steps(sockets, tier):
+			var part_crit := float(step["crit_x"])
+			crits += 1
+			mult *= part_crit
+			part_crit_steps.append({
+				"row": row,
+				"slot": int(step["slot"]),
+				"part_id": String(step["id"]),
+				"level": int(step["level"]),
+				"crit_x": part_crit,
+				"base_after": base,
+				"mult_after": mult,
+			})
 
 	# 3. Statische Charm-Schritte strikt in Besitz-Reihenfolge: additive Boni
 	# UND Faktoren der Position j wirken an ihrer Position - nie gesammelt am Ende.
 	var charm_steps: Array[Dictionary] = []
 	for j in charm_ids.size():
-		var base_add := float(CharmEffects.charm_base_bonus_at(j, key, dice, participating, charm_ids, ctx, raw, scored))
+		var base_add := float(CharmEffects.charm_base_bonus_at(j, key, dice, participating, charm_ids, ctx))
 		var mult_add := float(CharmEffects.mult_bonus_at(j, key, charm_ids, paths) \
 			+ CharmEffects.charm_mult_bonus_at(j, key, dice, materials, charm_ids, ctx, participating, scored)) \
 			+ CharmEffects.boot_mult_at(j, charm_ids, ctx)
@@ -561,6 +561,14 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					p["mult_after"] = acc_mult
 				step["pulses"] = pulses
 		charm_steps.append(step)
+		# Zweiter Schlag derselben Position: eigener Schritt, nie das Produkt.
+		var second_crit := CharmEffects.charm_second_crit_at(j, charm_ids, ctx)
+		if not is_equal_approx(second_crit, 1.0):
+			crits += 1
+			mult *= second_crit
+			charm_steps.append({"charm_indices": step_indices, "base_add": 0.0, "mult_add": 0.0, "base_x": 1,
+				"mult_x": second_crit, "crit_x": second_crit, "base_after": base, "mult_after": mult, "spotlight": false,
+				"tip_money": CharmEffects.tip_money(second_crit, charm_ids)})
 
 	# 3a. Krit der Reihe (Aufwertung) hinter allen Charms: höchstens ein Schritt.
 	var row_crit_steps: Array[Dictionary] = []
@@ -623,8 +631,10 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		"participating": participating,
 		"eye_slots": eye_slots,
 		"combo": combo,
-		# Ein Schritt je Doppelter-Boden-Kopie, direkt hinter der Kombination.
+		# Ein Schritt je Kopie des Dreifachen Bodens, direkt hinter der Kombination.
 		"combo_factor_steps": combo_factor_steps,
+		# Je weiterer Auslösung der Kombination ein Schritt, hinter ihren Modulen.
+		"combo_repeat_steps": combo_repeat_steps,
 		# Ein Schritt je Kombi-Modul, Steckplatz 1 -> n.
 		"part_steps": part_steps,
 		"die_steps": die_steps,

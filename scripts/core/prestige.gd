@@ -51,6 +51,14 @@ var promised: Array[String] = []
 ## Gewählter Startsatz (StartSet-id).
 var start_set := StartSet.NORMAL
 
+## Zurück auf den Stand des allerersten Starts.
+func wipe() -> void:
+	var blank := Prestige.new()
+	for property in get_property_list():
+		if int(property["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			set(property["name"], blank.get(property["name"]))
+	changed.emit()
+
 # --- Wahlen nach dem Lauf -----------------------------------------------------------
 
 func choices_open() -> int:
@@ -108,7 +116,8 @@ func choose_start_set(id: String) -> bool:
 	return true
 
 ## Würfelt die Wahlen eines gebuchten Laufs. Offene alte bleiben vorn, ihre Karten liegen nicht noch einmal aus.
-func _roll_choices(run: GameRun, amount: int) -> int:
+## Jede trägt die Marke, die sie brachte (mark; -1 = aus einer Datei von früher).
+func _roll_choices(run: GameRun, marks: Array[int]) -> int:
 	var open: Array[Dictionary] = choices.filter(func(choice: Dictionary) -> bool: return int(choice["done"]) < 0)
 	var taken: Array[String] = []
 	for choice in open:
@@ -118,7 +127,9 @@ func _roll_choices(run: GameRun, amount: int) -> int:
 	remixed = false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = choice_seed
-	var fresh := RunChoices.roll(run, paths, amount, rng, taken)
+	var fresh := RunChoices.roll(run, paths, marks.size(), rng, taken)
+	for i in fresh.size():
+		fresh[i]["mark"] = marks[i]
 	choices = open + fresh
 	return fresh.size()
 
@@ -217,7 +228,10 @@ func book_run(run: GameRun, given_up: bool) -> Dictionary:
 	if reached_first_goal(run):
 		cleared[run.cost_step] = true
 	var nothing := given_up and not reached_first_goal(run)
-	var rolled := _roll_choices(run, 0 if nothing else RunChoices.count(level, record, runs == 0))
+	var marks: Array[int] = []
+	if not nothing:
+		marks = RunChoices.earned(level, runs == 0)
+	var rolled := _roll_choices(run, marks)
 	choice_level = level
 	choice_points = total
 	points = minf(points + total, MAX_POINTS)
@@ -394,7 +408,8 @@ func _checked_choice(entry: Variant) -> Dictionary:
 		var card := _checked_card(value, true)
 		if taken < 0 and not card.is_empty():
 			spare.append(card)
-	return {"cards": cards, "done": done, "spare": spare} if not cards.is_empty() else {}
+	var mark: int = entry["mark"] if entry.get("mark") is int else -1
+	return {"cards": cards, "done": done, "spare": spare, "mark": mark} if not cards.is_empty() else {}
 
 func _checked_card(value: Variant, open: bool) -> Dictionary:
 	if not value is Dictionary or not value.get("key") is String or not ItemPath.has(value["key"]) \

@@ -93,6 +93,20 @@ func test_the_prestige_shows_worth_bonus_and_a_waiting_deal() -> void:
 	assert_eq(StageText.peek_prestige(state)["hint"], "Darin: Startkosten ×1,4, Angebote ×1,5. Mit dem nächsten Ziel ×1,5.")
 	assert_eq(StageText.prestige_card({}), {})
 
+func test_the_marks_of_the_choices_fill_one_after_the_other() -> void:
+	var run := GameRun.new_run()
+	Drive.begin(run, 600, false)
+	var shares := func(level: int) -> Array:
+		run.stage.bars[Stage.CENTER]["runs"] = level
+		return StageText.choice_marks(run.stage_state()).map(func(mark: Dictionary) -> float: return mark["share"])
+	assert_eq(shares.call(0), [0.0, 0.0, 0.0])
+	assert_eq(StageText.peek_choices(run.stage_state())["line"], "Nächste Wahl ab Level 10")
+	assert_eq(shares.call(20), [1.0, 0.5, 0.0])
+	assert_eq(StageText.peek_choices(run.stage_state())["line"], "Nächste Wahl ab Level 30")
+	assert_eq(shares.call(75), [1.0, 1.0, 1.0])
+	assert_eq(StageText.peek_choices(run.stage_state())["line"], "Alle 3 Wahlen verdient")
+	assert_eq(StageText.choice_marks({}), [] as Array[Dictionary])
+
 func test_the_goal_stage_names_level_points_and_hands() -> void:
 	var run := _goal()
 	var state := run.stage_state()

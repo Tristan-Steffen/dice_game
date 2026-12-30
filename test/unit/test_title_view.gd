@@ -250,3 +250,18 @@ func test_moving_the_slider_reports_the_change() -> void:
 	assert_almost_eq(view.settings.master_volume, 0.5, 0.0001)
 	assert_eq(view.volume_value.text, "50%")
 	assert_eq(reports.size(), 1)
+
+func test_wiping_the_progress_asks_first() -> void:
+	var wiped := [0]
+	view.wipe_requested.connect(func() -> void: wiped[0] += 1)
+	view.show_card(TitleView.Card.SETTINGS)
+	await wait_process_frames(2)
+	var clicked := view.wipe_button.get_global_rect().get_center()
+	view.wipe_button.pressed.emit()
+	await wait_process_frames(2)
+	assert_false(view.wipe_confirm.get_global_rect().has_point(clicked), "ein Doppelklick löscht nicht")
+	assert_true(view._cards[TitleView.Card.WIPE].visible)
+	assert_eq(_visible_cards(), 1)
+	assert_eq(wiped[0], 0, "erst die Rückfrage")
+	view.wipe_confirm.pressed.emit()
+	assert_eq(wiped[0], 1)

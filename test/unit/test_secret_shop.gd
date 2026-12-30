@@ -101,7 +101,7 @@ func _at_tier(run: GameRun, tier: int) -> void:
 func _secret_charms() -> Array[Charm]:
 	var no_souls: Array[String] = []
 	var out: Array[Charm] = []
-	for charm in GameRun.unparked(Charm.offerable(Charm.all(), no_souls)):
+	for charm in Charm.offerable(Charm.all(), no_souls):
 		if GameRun.SECRET_CHARM_PRICES.has(charm.rarity):
 			out.append(charm)
 	return out

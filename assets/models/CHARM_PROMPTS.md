@@ -39,7 +39,6 @@ kommt aus den Generatoren meist kaputt heraus).
 - ✔ `rainbow_trout.glb` **Regenbogenforelle** — A leaping trophy trout with smooth painted panels, scales in loud clean neon gradients, on a lacquered base.
 - ✔ `old_penny.glb` **Glücksgroschen** — An antique copper coin polished to a warm shine, its face a plain embossed four-leaf clover with a smooth blank rim, resting on a plump red velvet cushion.
 - ✔ `piggy_bank.glb` **Sparschwein** — A chubby ceramic piggy bank in glossy pastel pink with a gold coin half inserted in its slot, cheeks blushing.
-- ✔ `chimney_sweep.glb` **Schornsteinfeger** — A tidy chimney sweep figurine in a crisp black suit and top hat, carrying a golden ladder and brush, cheeks rosy.
 - ✘ (entfernt 2026-12-21) `con_artist_cuff.glb` **Trickdieb-Manschette** — A snow-white shirt cuff with a gleaming golden cufflink, a crisp playing card sliding out on a tiny polished rail.
 - ✔ `collectors_amulet.glb` **Sammler-Amulett** — A polished gold amulet with an empty gem socket ringed by six sparkling gems, on a gleaming chain.
 
@@ -47,13 +46,11 @@ kommt aus den Generatoren meist kaputt heraus).
 
 - ✔ `pendulum.glb` **Pendel** — A dowsing pendulum: a faceted crystal bob on a fine chain hanging from a polished brass arch stand, its tip glowing cyan.
 - ✔ `all_or_nothing.glb` **Roter Knopf** — A big glossy red launch button under a crystal-clear flip-up safety cover, mounted on brushed steel with crisp yellow-black warning stripes.
-- ✔ `anchor.glb` **Anker** — A neat ship anchor in glossy black enamel with a coiled golden rope, leaning against its polished wooden stand.
 
 ## Augen & Werte (Katalog)
 
 - ✔ `echo_chamber.glb` **Echo-Kammer** — A gleaming retro-futuristic tape echo unit: chrome box, two spinning tape reels, a bright green VU meter, one tidy coiled patch cable.
 - ✔ `twin_ring.glb` **Zwillingsring** — Two identical interlocked polished gold rings standing upright on a plump velvet cushion, a warm glow at their joint.
-- ✔ `cult_of_one.glb` **Einserkult** — A tiny immaculate shrine: a polished obsidian monolith bearing one glowing white die pip, flanked by two neat golden candles.
 - ✔ `street_sweeper.glb` **Straßenbesen** — A brand-new push broom leaning at an angle, varnished wooden handle, dense sharp bristles with neon glitter sparkling at the tips.
 - ✔ `equal_grind.glb` **Gleichschliff** — A jeweler's grinding wheel mid-work, six identical polished die faces fanned out beside it, all showing the same pip count, fine metal dust catching the light.
 - ✔ `small_fry.glb` **Kleinvieh** — A polished brass hen with two little brass chicks, standing on a shiny oversized coin, folk-art style.
@@ -63,7 +60,6 @@ kommt aus den Generatoren meist kaputt heraus).
 - ✔ `quadrature.glb` **Quadratur** — A polished brass drafting compass standing on a spotless glass tile, scribing a glowing circle inside a crisply etched square.
 - ✔ `six_pack.glb` **Sechserpack** — A neat cardboard six-pack carrier holding six glowing bottles, each cap a different bright color, the cardboard crisp and new.
 - ✔ `protection_money.glb` **Schutzgeld** — A fat stack of crisp banknotes banded in black, inside an elegant black envelope sealed with a glossy black handprint seal.
-- ✔ `waterfall.glb` **Wasserfall** — A sleek desktop fountain of three polished stone tiers, glowing cyan water cascading into a clear pool.
 
 ## Kombinationen & Wertung
 
@@ -82,10 +78,8 @@ kommt aus den Generatoren meist kaputt heraus).
 ## Farkle
 
 - ✔ `broken_mirror.glb` **Zerbrochener Spiegel** — An ornate polished hand mirror, its glass bearing one clean spiderweb crack with the lines glowing violet — the frame itself flawless.
-- ✔ `grandfather_clock.glb` **Standuhr** — A miniature grandfather clock in glossy dark wood with gleaming brass fittings, its golden pendulum frozen mid-swing, the face glowing warm.
 - ✔ `shard_court.glb` **Scherbengericht** — A fine ceramic plate broken into clean shards and rejoined kintsugi-style with glowing gold seams, a few shards arranged neatly beside it.
 - ✔ `gallows_humor.glb` **Galgenhumor** — A polished ivory skull wearing a neat jester cap with golden bells, grinning with one gold tooth, lit warmly from below.
-- ✔ `phoenix_feather.glb` **Phönixfeder** — A magnificent phoenix feather standing in a polished inkwell, barbs fading ember-orange to gold, tiny clean embers drifting upward.
 - ✔ `patchwork_rug.glb` **Flickenteppich** — A neatly rolled patchwork rug of vividly colored glowing fabric squares joined by tidy golden stitching.
 
 ## Geld

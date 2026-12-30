@@ -395,7 +395,7 @@ static func pack_info(pack: Pack, action := "") -> Dictionary:
 	return {"title": pack.display_name,
 		"sub": rarity if sort == pack.display_name else "%s%s%s" % [rarity, JOIN, sort],
 		"sub_tint": Pack.rarity_color(pack.rarity),
-		"body": Pack.info_body(pack), "action": action}
+		"body": Pack.info_body(pack) if pack.essence_id == "" else PathText.essence_hover(pack.essence_id), "action": action}
 
 ## Eine NETZ-ZELLE: sie gehört jemandem, und der steht im Titel.
 static func cell_info(owner_title: String, hint: String, action := "") -> Dictionary:

@@ -580,7 +580,7 @@ func apply_wraparound(money: int) -> int:
 # ============================================================ Hot-Swap
 
 ## Welche Plätze beim Wurf auslösen. first_throw: erster Wurf des Blocks (nur Plug and Play).
-## Aufrufer ruft es nur für Neuwürfe, die fumblen können (und nicht unter dem Anker).
+## Aufrufer ruft es nur für Neuwürfe, die fumblen können.
 func reroll_slots(thrown: Array[int], kept: Array[int], first_throw := false) -> Array[int]:
 	var out: Array[int] = []
 	if not has(Expansion.HOT_SWAP):

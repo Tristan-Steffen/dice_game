@@ -26,6 +26,8 @@ var data := {}
 var _built_for := Vector2.ZERO
 var _cards: Array[Rect2] = []
 var _font_px := 0
+## Ein volles Dock langer Texte: der Name läuft in den Satz hinein, statt über ihm zu stehen.
+var _run_in := false
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -43,8 +45,9 @@ func seat(next: Dictionary) -> void:
 static func charms(run: GameRun) -> Dictionary:
 	var cards: Array = []
 	for charm in run.owned_charms:
-		cards.append({"name": charm.display_name, "tag": "", "color": charm.rarity_color(),
-			"body": PathText.charm_hover(charm), "lit": false, "rows": []})
+		# Die Marken stehen beim Namen: eine eigene Zeile sprengte das volle Dock.
+		cards.append({"name": ("%s %s" % [charm.display_name, PathText.own_marks(ItemPath.charm(charm.id))]).strip_edges(), "tag": "",
+			"color": charm.rarity_color(), "body": PathText.plain_charm(charm), "lit": false, "rows": []})
 	return {"title": CHARMS_TITLE, "count": "%d / %d" % [run.owned_charms.size(), run.charm_capacity()],
 		"empty": CHARMS_EMPTY, "cards": cards}
 
@@ -89,7 +92,10 @@ func plain_text() -> String:
 	return "\n".join(out)
 
 ## Die Zeilen einer Karte: [{plain, bb, scale}].
-static func _lines_of(card: Dictionary) -> Array:
+func _lines_of(card: Dictionary) -> Array:
+	if _run_in and String(card["body"]) != "" and (card["rows"] as Array).is_empty():
+		return [{"plain": "%s  %s" % [card["name"], card["body"]],
+			"bb": "%s  %s" % [_tinted(String(card["name"]), card["color"]), EffectText.bbcode(String(card["body"]))], "scale": 1.0}]
 	var out: Array = [{"plain": String(card["name"]), "bb": _tinted(String(card["name"]), card["color"]), "scale": NAME_SCALE}]
 	if String(card["body"]) != "":
 		out.append({"plain": String(card["body"]), "bb": EffectText.bbcode(String(card["body"])), "scale": 1.0})
@@ -145,14 +151,18 @@ func _build() -> void:
 	var gap := unit_px * GAP_UNITS
 	var room := size.y - head_h - gap * float(cards.size() - 1)
 	var share := FONT_UNITS
+	_run_in = false
 	while true:
 		_font_px = maxi(8, int(unit_px * share))
 		var need := 0.0
 		for card: Dictionary in cards:
 			need += _card_height(card, _font_px)
-		if need <= room or share <= FONT_FLOOR:
+		if need <= room or (_run_in and share <= FONT_FLOOR):
 			break
 		share -= FONT_STEP
+		if share <= FONT_FLOOR and not _run_in:
+			_run_in = true
+			share = FONT_UNITS
 	var y := head_h
 	for i in cards.size():
 		var card: Dictionary = cards[i]

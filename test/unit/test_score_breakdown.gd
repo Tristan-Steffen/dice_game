@@ -67,6 +67,11 @@ func _check_continuity(breakdown: Dictionary) -> void:
 		mult += float(step["mult_add"])
 		assert_eq(int(step["base_after"]), base, "Zwischenstand nach dem Modul")
 		assert_almost_eq(float(step["mult_after"]), mult, 0.0001)
+	for step: Dictionary in breakdown.get("combo_repeat_steps", []):
+		base += int(step["base_add"])
+		mult += float(step["mult_add"])
+		assert_eq(int(step["base_after"]), base, "Zwischenstand nach der Wiederholung")
+		assert_almost_eq(float(step["mult_after"]), mult, 0.0001)
 	var expected_order: Array = breakdown["eye_slots"]
 	var at := 0
 	for step: Dictionary in breakdown["die_steps"]:
@@ -336,11 +341,11 @@ func test_retrigger_charm_recounts_at_the_die():
 	assert_eq(breakdown["charm_steps"].size(), 0, "kein eigener Charm-Schritt")
 
 func test_transform_charm_lights_up_at_the_die():
-	# Glückszigaretten: die 1 zeigt eine 6 - der Würfel-Schritt nennt die
+	# Glückszigaretten: die 1 zeigt eine 2 - der Würfel-Schritt nennt die
 	# Besitz-Position des Verwandlers.
-	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([1, 1, 2, 3, 4, 4]), _ids([Charm.LUCKY_CIGARETTES]))
+	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([1, 1, 3, 4, 6, 8]), _ids([Charm.LUCKY_CIGARETTES]))
 	var steps: Array = breakdown["die_steps"]
-	assert_eq(steps[0]["eye_add"], 6, "verwandelte 1 zählt als 6")
+	assert_eq(steps[0]["eye_add"], 2, "verwandelte 1 zählt als 2")
 	assert_eq(steps[0]["eye_charm_indices"], [0])
 
 func test_additive_charm_gets_its_own_step():
@@ -366,14 +371,6 @@ func test_nonlinear_charms_still_sum_exactly():
 	# verschränkte Beiträge - die Teleskopsumme muss trotzdem exakt stimmen.
 	_build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), _ids([Charm.HERMIT_CRAB, Charm.COLLECTORS_AMULET]))
 
-func test_cult_of_one_becomes_a_crit_step():
-	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([1, 1, 3, 4, 6, 8]), _ids([Charm.CULT_OF_ONE]))
-	var steps: Array = breakdown["charm_steps"]
-	assert_eq(steps.size(), 1)
-	assert_eq(steps[0]["crit_x"], 3.0, "1 + zwei Einsen")
-	assert_eq(steps[0]["mult_x"], 3.0)
-	assert_eq(steps[0]["charm_indices"], [0])
-
 func test_gallows_humor_is_a_positioned_crit_step():
 	var ids := _ids([Charm.GALLOWS_HUMOR])
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, false, NO_MATS, {}, {"after_farkle": true})
@@ -388,7 +385,7 @@ func test_spotlight_gets_its_own_step_at_its_dock_position():
 	# Position - sonst könnte die Animation es nicht dort auslösen. Vor ihm
 	# steht das Hufeisen, dessen Schritt also zuerst kommt.
 	var ids := _ids([Charm.LADYBUG, Charm.SPOTLIGHT])
-	var ctx := {CharmEffects.CTX_SPOTLIGHT: DiceScoring.TWO_KIND}
+	var ctx := {CharmEffects.CTX_SPOTLIGHT: [DiceScoring.LARGE_STRAIGHT, DiceScoring.TWO_KIND]}
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, false, NO_MATS, {}, ctx)
 	var steps: Array = breakdown["charm_steps"]
 	assert_eq(steps.size(), 2, "Marienkäfer und Rampenlicht")
@@ -401,7 +398,7 @@ func test_spotlight_gets_its_own_step_at_its_dock_position():
 
 func test_spotlight_stays_silent_on_a_different_combination():
 	var ids := _ids([Charm.SPOTLIGHT])
-	var ctx := {CharmEffects.CTX_SPOTLIGHT: DiceScoring.LARGE_STRAIGHT}
+	var ctx := {CharmEffects.CTX_SPOTLIGHT: [DiceScoring.LARGE_STRAIGHT]}
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, false, NO_MATS, {}, ctx)
 	assert_eq(breakdown["charm_steps"].size(), 0, "andere Kombination, kein Schritt")
 
@@ -450,12 +447,12 @@ func test_after_work_beer_stays_quiet_while_the_pool_has_dice():
 # --- Großer Kombinationstest: alles gleichzeitig -----------------------------------
 
 func test_kitchen_sink_scenario_matches_scoring():
-	# Materialien + Augen-Charm + additive Charms + Einserkult + Krit + Totem-
+	# Materialien + Augen-Charm + additive Charms + Krits + Totem-
 	# aufgelöste ids + Module + Kontext: die Zerlegung muss exakt bleiben.
 	var run := GameRun.new_run()
 	run.owned_charms.append(Charm.broadband())
 	run.owned_charms.append(Charm.parrot_totem())
-	run.owned_charms.append(Charm.cult_of_one())
+	run.owned_charms.append(Charm.high_stacker())
 	run.owned_charms.append(Charm.gallows_humor())
 	run.owned_charms.append(Charm.rabbits_foot())
 	var dice := _d([6, 6, 6, 1, 2, 5])
@@ -517,19 +514,19 @@ func _prop_charm_sets() -> Array:
 		[Charm.FULL_COUNTER], [Charm.BROADBAND], [Charm.SEDIMENT],
 		[Charm.HORSESHOE],
 		[Charm.LADYBUG], [Charm.PEARL_NECKLACE], [Charm.RAINBOW_TROUT], [Charm.SNAKE_EYES],
-		[Charm.CULT_OF_ONE], [Charm.GALLOWS_HUMOR], [Charm.AFTER_WORK_BEER],
+		[Charm.GALLOWS_HUMOR], [Charm.AFTER_WORK_BEER],
 		[Charm.LUCKY_CIGARETTES], [Charm.PENCIL_STUB], [Charm.FOX_TAIL],
 		[Charm.SMALL_FRY],
 		[Charm.RABBITS_FOOT],
-		[Charm.PROTECTION_MONEY], [Charm.WATERFALL], [Charm.DOUBLE_BOTTOM],
+		[Charm.PROTECTION_MONEY], [Charm.DOUBLE_BOTTOM],
 		[Charm.BEHERIT], [Charm.HIGH_STACKER], [Charm.QUADRATURE],
 		[Charm.FRONT_RUNNER], [Charm.SIX_PACK],
-		[Charm.CULT_OF_ONE, Charm.GALLOWS_HUMOR, Charm.SIX_PACK],
+		[Charm.EQUAL_GRIND, Charm.GALLOWS_HUMOR, Charm.SIX_PACK],
 		[Charm.LUCKY_CIGARETTES, Charm.ECHO_CHAMBER, Charm.FREE_DRINK],
 		[Charm.SMALL_FRY, Charm.ECHO_CHAMBER, Charm.FULL_COUNTER],
-		[Charm.WATERFALL, Charm.BEHERIT, Charm.ECHO_CHAMBER],
+		[Charm.STREET_SWEEPER, Charm.BEHERIT, Charm.ECHO_CHAMBER],
 		[Charm.PROTECTION_MONEY, Charm.RABBITS_FOOT, Charm.DOUBLE_BOTTOM],
-		[Charm.WATERFALL, Charm.PROTECTION_MONEY, Charm.FULL_COUNTER, Charm.HIGH_STACKER],
+		[Charm.TWIN_RING, Charm.PROTECTION_MONEY, Charm.FULL_COUNTER, Charm.HIGH_STACKER],
 	]
 
 ## Würfe mit unbeteiligten Würfeln, geraden/ungeraden Läufen, Einsen und Sechsen -
@@ -562,6 +559,11 @@ func test_breakdown_matches_scoring_across_the_matrix():
 		# Essenzen decken den Retrigger- und den Krit-Zweig mit ab.
 		DiceScoring.CTX_ESSENCES: {1: Essence.ARGON, 4: Essence.XENON, 5: Essence.FIREDAMP},
 	}
+	# Dieselbe volle Umgebung mit jedem Weg am Meisterschritt.
+	var master_ctx := rich_ctx.merged({DiceScoring.CTX_PATHS: {}, CharmEffects.CTX_ALL_EYES: 130.0,
+		CharmEffects.CTX_STAGE_DICE: 55.0, CharmEffects.CTX_SPENT_BLOCKS: 1, DiceScoring.CTX_EQUAL_FACES: {0: [1, 3], 2: [6, 6]}})
+	for path_key in ItemPath.keys():
+		master_ctx[DiceScoring.CTX_PATHS][path_key] = ItemPath.last(path_key)
 	# Nur die Deckung (total == score_category) je Zelle - die Zwischenstände
 	# prüfen die gezielten Tests oben. Abweichungen sammeln und EINMAL asserten,
 	# sonst ertränkt der Fächer (~640 Zellen) das Log.
@@ -575,7 +577,8 @@ func test_breakdown_matches_scoring_across_the_matrix():
 			var first_key: String = DiceScoring.best_hand(dice, ids, true, full_mats, levels, rich_ctx)["key"]
 			_collect_mismatch(mismatches, key, dice, ids, false, NO_MATS, {}, {})
 			_collect_mismatch(mismatches, first_key, dice, ids, true, full_mats, levels, rich_ctx)
-			checked += 2
+			_collect_mismatch(mismatches, first_key, dice, ids, true, full_mats, levels, master_ctx)
+			checked += 3
 	assert_eq(mismatches, [] as Array[String],
 		"%d/%d Zellen weichen ab: %s" % [mismatches.size(), checked, ", ".join(mismatches)])
 
@@ -584,7 +587,7 @@ func test_breakdown_matches_scoring_across_the_matrix():
 ## Marginale summiert (sonst zeigte die Meteor-je-Würfel-Animation falsche Zahlen).
 func _collect_mismatch(into: Array[String], key: String, dice: Array[int], ids: Array[String], first: bool, mats: Array[String], levels: Dictionary, ctx: Dictionary) -> void:
 	var breakdown := ScoreBreakdown.build(key, dice, ids, first, mats, levels, ctx)
-	var total: int = breakdown["total"]
+	var total: float = breakdown["total"]
 	var expected := DiceScoring.score_category(key, dice, ids, first, mats, levels, ctx)
 	if total != expected:
 		into.append("%s%s/%s/%s: %d≠%d" % ["erste " if first else "", key, str(ids), str(dice), total, expected])

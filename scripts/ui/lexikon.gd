@@ -512,8 +512,7 @@ static func _build_concepts() -> void:
 			BigNumber.factor(Prestige.step_bonus(2))],
 		CAT_BEGRIFFE)
 	_add(AUSBAU, "Ausbau",
-		"Nach einem Lauf stehen Wahlen offen: eine je %d erreichte Level, dazu eine für eine neue Bestmarke, höchstens %d. Jede legt drei Karten in die Grube, eine nimmst du. Sie macht ihren Charm, ihr Modul oder ihre Essenz für alle späteren Läufe stärker, Schritt für Schritt bis zum Meister ◆. Der erste Ausbau zählt doppelt, und das Ding liegt im nächsten Eröffnungsladen. Zurückgeben geht nicht." % [
-			RunChoices.LEVELS_PER_CHOICE, RunChoices.MAX_CHOICES],
+		"Nach einem Lauf stehen Wahlen offen: je eine für Level %d, %d und %d, die Hub und Grube als Lampen zeigen; der allererste Lauf bringt immer eine. Jede legt drei Karten in die Grube, eine nimmst du. Sie macht ihren Charm, ihr Modul oder ihre Essenz für alle späteren Läufe stärker, Schritt für Schritt bis zum Meister ◆. Was sich ausbauen läßt, trägt seine Schritte als Marken: ▮ geschafft, ▯ noch offen, ◇ der Meister. Der erste Ausbau zählt meist doppelt, und das Ding liegt im nächsten Eröffnungsladen. Zurückgeben geht nicht." % RunChoices.MARKS,
 		CAT_BEGRIFFE)
 	_add(STARTSATZ, "Startsatz",
 		"Eine Aufwertung für Prestige: vor jedem Lauf wählst du die Würfel von Block 1, jeder Satz außer dem normalen hat einen Nachteil.\n" \
@@ -571,8 +570,8 @@ static func _build_concepts() -> void:
 		"Was ein geöffnetes Paket zeigt: immer drei, und eine davon nimmst du. Neu mischen würfelt die Optionen eines Stempel-Pakets einmal neu (1 Energie).",
 		CAT_BEGRIFFE)
 	_add(RAMPENLICHT, "Rampenlicht",
-		"Je Etappe pulst eine Kombination golden. Wertest du sie, wächst sie dauerhaft um +%d Mult und +%d Basispunkte - einmal je Etappe. Das Rampenlicht kommt vom gleichnamigen Charm." % [
-			GameRun.SPOTLIGHT_MULT, GameRun.SPOTLIGHT_POINTS],
+		"Je Etappe pulst eine Kombination golden. Wertest du sie, wächst sie dauerhaft um +%d Basispunkte und +%d Mult, einmal je Etappe. Das Rampenlicht kommt vom gleichnamigen Charm; ausgebaut zahlt er mehr, am Meisterschritt pulsen zwei Kombinationen." % [
+			ItemPath.amount(_paths, ItemPath.charm(Charm.SPOTLIGHT)), ItemPath.second(_paths, ItemPath.charm(Charm.SPOTLIGHT))],
 		CAT_BEGRIFFE)
 	_add(ETAPPE, "Etappe",
 		"%d Blöcke, jeder höchstens %s: %d Hände für drei Balken. Zwei freie Etappen, die nicht zu verlieren sind, dann eine Ziel-Etappe, und das ohne Ende: ein Lauf geht so weit, wie er kommt. Nach jeder Etappe gehört die Beute dir, und Laden und Werkstatt öffnen." % [
@@ -612,7 +611,7 @@ static func _build_concepts() -> void:
 ## Item-Einträge aus den data/-Katalogen. Spiegel-Gravuren (Material/
 ## Sonderposten) werden ALIAS statt Dublette: ihr Eintrag IST der des Ziels.
 static func _build_items() -> void:
-	for charm in GameRun.unparked(Charm.all()):
+	for charm in Charm.all():
 		var rarity: String = CHARM_RARITY_NAMES.get(charm.rarity, "?")
 		_add("charm:%s" % charm.id, charm.display_name,
 			_own_text("charm:%s" % charm.id, charm.description), CAT_CHARMS, rarity, Pack.RARITY_KEYS.find(charm.rarity))

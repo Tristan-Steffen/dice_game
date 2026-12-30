@@ -444,6 +444,10 @@ func _book_share(result: Dictionary, defs: Array, faces: Array) -> void:
 		_add_share("module:" + String(p.get("part_id", "")), nb - base, nm - mult)
 		base = nb
 		mult = nm
+	for again: Dictionary in breakdown.get("combo_repeat_steps", []):
+		_add_share("charm:" + Charm.DOUBLE_BOTTOM, float(again["base_add"]), float(again["mult_add"]))
+		base = float(again["base_after"])
+		mult = float(again["mult_after"])
 	for die_step: Dictionary in breakdown.get("die_steps", []):
 		var slot := int(die_step.get("slot", -1))
 		var def: DieDefinition = defs[slot] if slot >= 0 and slot < defs.size() else null

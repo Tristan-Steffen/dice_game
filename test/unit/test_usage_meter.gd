@@ -93,12 +93,12 @@ func test_a_whole_run_measures_and_stays_untouched() -> void:
 	assert_false(run.usage.entries.has("part:relay"), "die andere Reihe hat nicht gewertet")
 
 func test_worst_hand_time() -> void:
-	var charms := _s([Charm.HOUSE_JOKER, Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER, Charm.WATERFALL, Charm.METRONOME, Charm.STROBE,
+	var charms := _s([Charm.HOUSE_JOKER, Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER, Charm.FRONT_RUNNER, Charm.METRONOME, Charm.STROBE,
 		Charm.BROADBAND, Charm.HIGH_STACKER, Charm.SMALL_FRY, Charm.LUCKY_CIGARETTES])
 	var layout := {0: [ComboPart.relay(), ComboPart.output_stage(), ComboPart.solder_joint(), ComboPart.series_resistor(), ComboPart.counter_part()]}
 	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.ARGON, 1: Essence.HALOGEN, 2: Essence.HELIUM, 3: Essence.SOLAR_WIND, 4: Essence.XENON, 5: Essence.OZONE},
 		DiceScoring.CTX_PATHS: {"charm:rabbits_foot": 2, "charm:echo_chamber": 2}}
-	var dice := _d([6, 6, 6, 6, 6, 1])
+	var dice := _d([6, 6, 6, 6, 6, 6])
 	var mats := _s([DieMaterial.QUARTZ, DieMaterial.RUBY, DieMaterial.BONE, DieMaterial.GLASS, DieMaterial.AMBER, DieMaterial.QUARTZ])
 	var start := Time.get_ticks_usec()
 	var total := DiceScoring.score_category(DiceScoring.SIX_KIND, dice, charms, false, mats, layout, ctx)
@@ -108,4 +108,4 @@ func test_worst_hand_time() -> void:
 	start = Time.get_ticks_usec()
 	meter.measure(DiceScoring.SIX_KIND, dice, charms, mats, layout, ctx, total)
 	gut.p("UsageMeter, 10 Charms, 5 Module, 6 Essenzen: %.1f ms" % ((Time.get_ticks_usec() - start) / 1000.0))
-	assert_eq(meter.entries.size(), 10)
+	assert_eq(meter.entries.size(), 14)

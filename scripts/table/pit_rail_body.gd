@@ -2,7 +2,8 @@ class_name PitRailBody
 extends Node3D
 ## Die FUMBLE-LAMPEN mitten auf dem oberen Rahmen der Grube, zwischen den Zählern BASIS und MULT (TableScreen): je Fumble
 ## der Etappe eine rote, die nächste glimmt, solange ein Neuwurf droht. Dahinter klein der FREIWURF, wenn der Lauf einen hat.
-## Nach dem Lauf zählen dieselben Lampen in Limette die WAHLEN: genommen leuchtet, die offene pulsiert.
+## Nach dem Lauf stehen dieselben Lampen in Limette für die MARKEN der Wahlen: genommen leuchtet, die offene pulsiert, was noch
+## kommt, glimmt, eine verfehlte bleibt dunkel. Ihre Plätze und Schilder kommen von RunChoiceView.
 ## Lokal: Ursprung = Mitte des Rahmens auf seiner Fläche, +X Bild-oben, +Z Bild-rechts.
 
 ## Ab fünf Fumbles brennen alle.
@@ -18,6 +19,10 @@ const LAMP_PULSE := 1.1
 const SOCKET := Color(0.45, 0.32, 0.12)
 const CHOICE_ON := PrestigeView.PRESTIGE_COLOR
 const CHOICE_OFF := Color(0.05, 0.085, 0.02)
+const CHOICE_DONE := "done"
+const CHOICE_NOW := "now"
+const CHOICE_WAITS := "waits"
+const CHOICE_MISSED := "missed"
 const FREE_RADIUS := 0.12
 const FREE_OFF := Color(0.035, 0.05, 0.02)
 
@@ -26,10 +31,10 @@ var _lit := 0
 var _threat := false
 ## Lampe -> Zeit, zu der sie anging.
 var _lamp_t0: Dictionary = {}
-## Je Lampe Fassung und Glas; die Reihe rückt mittig, wenn sie weniger Wahlen zählt.
+## Je Lampe Fassung und Glas.
 var _row: Node3D
 var _holders: Array[Node3D] = []
-var _choices: Dictionary = {}
+var _choices: Array = []
 var _free := -1
 var _free_holder: Node3D
 var _free_glass: StandardMaterial3D
@@ -71,7 +76,7 @@ static func lamp_at(i: int) -> Vector3:
 	return Vector3(0.0, 0.0, (float(i) - float(LAMPS - 1) * 0.5) * LAMP_PITCH)
 
 ## Der EINE Schreiber; state: {fumbles, threat (die nächste glimmt), free (übrige Freiwürfe; -1 = der Lauf hat keinen),
-## choices ({} oder {count, done, current})}.
+## choices (je Marke {state: CHOICE_…, at (Z auf dem Rahmen)}; leer = es zählen Fumbles)}.
 func seat(state: Dictionary, hard := false) -> void:
 	var lit := clampi(int(state.get("fumbles", 0)), 0, LAMPS)
 	var threat := bool(state.get("threat", false))
@@ -84,29 +89,28 @@ func seat(state: Dictionary, hard := false) -> void:
 		_threat = threat
 		set_process(true)
 		_write_lamps()
-	var choices: Dictionary = state.get("choices", {})
+	var choices: Array = state.get("choices", [])
 	var free := int(state.get("free", -1)) if choices.is_empty() else -1
 	if choices != _choices or free != _free:
-		_choices = choices.duplicate()
+		_choices = choices.duplicate(true)
 		_free = free
 		_free_holder.visible = free >= 0
-		var count := lamps_shown()
-		_row.position.z = float(LAMPS - count) * 0.5 * LAMP_PITCH
 		for i in LAMPS:
-			_holders[i].visible = i < count
+			_holders[i].visible = i < lamps_shown()
+			_holders[i].position = Vector3(0.0, 0.0, float(choices[i]["at"])) if i < choices.size() else lamp_at(i)
 		set_process(true)
 		_write_lamps()
 	if hard:
 		settle_hard()
 
 func lamps_shown() -> int:
-	return LAMPS if _choices.is_empty() else clampi(int(_choices["count"]), 0, LAMPS)
+	return LAMPS if _choices.is_empty() else mini(_choices.size(), LAMPS)
 
 func _write_lamps() -> void:
 	_free_glass.albedo_color = CHOICE_ON if _free > 0 else FREE_OFF
 	if not _choices.is_empty():
-		for i in _lamps.size():
-			_lamps[i].albedo_color = _choice_tint(i)
+		for i in lamps_shown():
+			_lamps[i].albedo_color = _choice_tint(_choices[i]["state"])
 		return
 	for i in _lamps.size():
 		var tint := LAMP_ON if i < _lit else LAMP_OFF
@@ -116,10 +120,15 @@ func _write_lamps() -> void:
 			tint = LAMP_FLASH.lerp(LAMP_ON, clampf((_clock - float(_lamp_t0[i])) / LAMP_TIME, 0.0, 1.0))
 		_lamps[i].albedo_color = tint
 
-func _choice_tint(i: int) -> Color:
-	if i == int(_choices["current"]):
-		return CHOICE_OFF.lerp(CHOICE_ON, 0.5 + 0.4 * sin(TAU * _clock / LAMP_PULSE))
-	return CHOICE_ON if i < int(_choices["done"]) else CHOICE_OFF
+func _choice_tint(state: String) -> Color:
+	match state:
+		CHOICE_DONE:
+			return CHOICE_ON
+		CHOICE_NOW:
+			return CHOICE_OFF.lerp(CHOICE_ON, 0.65 + 0.35 * sin(TAU * _clock / LAMP_PULSE))
+		CHOICE_WAITS:
+			return CHOICE_OFF.lerp(CHOICE_ON, 0.4)
+	return CHOICE_OFF
 
 func lamps_lit() -> int:
 	return _lit
@@ -129,7 +138,7 @@ func lamp_threatens() -> bool:
 
 ## Pulsiert eine Lampe (Drohung oder offene Wahl)?
 func pulsing() -> bool:
-	return lamp_threatens() if _choices.is_empty() else int(_choices["current"]) >= 0
+	return lamp_threatens() if _choices.is_empty() else _choices.any(func(lamp: Dictionary) -> bool: return lamp["state"] == CHOICE_NOW)
 
 func free_lamp_shown() -> bool:
 	return _free_holder.visible

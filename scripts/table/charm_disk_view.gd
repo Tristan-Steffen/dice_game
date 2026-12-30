@@ -96,6 +96,8 @@ const RARITY_WORDS := {
 }
 
 var charm: Charm
+## Trägt das Glas die Marken seines Wegs? Vor dem Bau setzen.
+var marks_shown := true
 var desc_label: Label3D
 var leds: Array[MeshInstance3D] = []
 var _frame_material: StandardMaterial3D
@@ -200,7 +202,7 @@ func _build() -> void:
 	glass.shader = DISC_GLASS_SHADER
 	_quad(WINDOW, glass, WINDOW_GLASS_LIFT).name = "Fensterglas"
 	# Draußen: die Wirkung in Cyan, so groß wie das Feld erlaubt.
-	var text := PathText.charm_text(charm)
+	var text := _screen_text()
 	desc_label = _label(text, TEXT_LEFT, DESC_TOP, desc_size(text),
 		energized(SCREEN_COLOR, SCREEN_ENERGY), VERTICAL_ALIGNMENT_TOP, TEXT_WIDTH * BLENDER_SCALE / PIXEL)
 	_label(String(RARITY_WORDS.get(charm.rarity, "")), TEXT_LEFT, FOOT_Y,
@@ -227,11 +229,14 @@ static func desc_size(text: String) -> int:
 	return fit_size(text, TEXT_WIDTH * BLENDER_SCALE / PIXEL, (DESC_TOP - DESC_BOTTOM) * BLENDER_SCALE / PIXEL,
 		int(DESC_BIGGEST * BLENDER_SCALE / PIXEL), int(DESC_SMALLEST * BLENDER_SCALE / PIXEL))
 
+func _screen_text() -> String:
+	return PathText.charm_text(charm) if marks_shown else PathText.plain_charm(charm)
+
 ## Die Wirkung im Glas folgt dem Exemplar (Glückszahl, Ladungen, Ansage).
 func refresh_text() -> void:
 	if desc_label == null or charm == null:
 		return
-	var text := PathText.charm_text(charm)
+	var text := _screen_text()
 	if desc_label.text != text:
 		desc_label.text = text
 		desc_label.font_size = desc_size(text)

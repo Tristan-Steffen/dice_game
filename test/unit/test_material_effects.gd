@@ -167,10 +167,10 @@ func test_gold_pays_twice_on_a_retriggered_six():
 	assert_eq(report.total_money(), 12, "Gold-Seite feuert je Auslösung")
 
 func test_take_retrigger_checks_the_transformed_value():
-	# Glückszigaretten: die 1 IST eine 6 - Hasenpfote löst auch sie erneut aus, Gold liest die 6.
-	var defs: Array[DieDefinition] = [_die([1, 2, 3, 4, 5, 6])]
+	# Silberdollar: die 5 IST eine 6 - Hasenpfote löst auch sie erneut aus, Gold liest die 6.
+	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]),
-		_ids([Charm.RABBITS_FOOT, Charm.LUCKY_CIGARETTES]))
+		_ids([Charm.RABBITS_FOOT, Charm.SILVER_DOLLAR]))
 	assert_eq(report.total_money(), 12, "zwei Auslösungen à $6")
 
 func test_gold_vein_pays_per_gold_firing_before_it():
@@ -732,13 +732,13 @@ func test_preview_and_take_agree_on_a_growing_bone():
 		DiceScoring.score_category(String(hand["key"]), dice, NO_CHARMS, false, mats, {}, _argon(0)))
 
 func test_the_running_value_rides_the_physical_face_not_the_transform():
-	# Glückszigaretten zeigen die 1 als 6, gewachsen wird die ECHTE Seite:
-	# Auslösung 1 zählt 6, Auslösung 2 die gewachsene 4.
+	# Der Silberdollar zeigt die 5 als 6, gewachsen wird die ECHTE Seite:
+	# Auslösung 1 zählt 6, Auslösung 2 die gewachsene 8.
 	var mats := _m([DieMaterial.BONE, "", "", "", "", ""])
-	var ids := _ids([Charm.LUCKY_CIGARETTES])
-	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([1, 1, 3, 4, 5, 2]),
+	var ids := _ids([Charm.SILVER_DOLLAR])
+	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5, 3, 4, 1, 2]),
 		ids, false, mats, {}, _argon(0))
-	assert_eq(score, float((10 + 6 + 4 + 6) * 2))
+	assert_eq(score, float((10 + 6 + 8 + 6) * 2))
 
 func test_breakdown_carries_the_value_of_every_activation():
 	var mats := _m([DieMaterial.BONE, "", "", "", "", ""])

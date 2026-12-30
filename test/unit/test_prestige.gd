@@ -201,6 +201,17 @@ func test_a_state_survives_the_file() -> void:
 	assert_eq(read.runs, 7)
 
 ## Version 1 kommt mit Punkten statt der alten Aufwertungen an, alles andere bleibt.
+func test_wiping_leaves_the_state_of_the_first_start() -> void:
+	var prestige := _filled()
+	assert_true(prestige.save(PATH))
+	watch_signals(prestige)
+	prestige.wipe()
+	assert_signal_emit_count(prestige, "changed", 1)
+	var blank := Prestige.new()._config().encode_to_text()
+	assert_eq(prestige._config().encode_to_text(), blank)
+	assert_true(prestige.save(PATH))
+	assert_eq(Prestige.load_saved(PATH)._config().encode_to_text(), blank, "auch auf der Platte")
+
 func test_version_one_is_refunded_and_taken_over() -> void:
 	_write(PATH, "[prestige]\nversion=1\npoints=20.0\nlevels={\"charm_mult\": 3, \"parts\": 1, \"stamps\": 99, \"projector\": 2}\n"
 		+ "step=1\nbest={0: 33}\ncleared=[0]\nruns=9\n")
@@ -299,9 +310,31 @@ func test_malformed_choices_are_dropped() -> void:
 	assert_true(saved.save(PATH))
 	var read := Prestige.load_saved(PATH)
 	assert_eq(read.choices.size(), 2)
-	assert_eq(read.choices[0], {"cards": [_entry("charm:ladybug", 0, 2)], "done": 0, "spare": []})
-	assert_eq(read.choices[1], {"cards": [_entry("charm:ladybug", 2, 3)], "done": -1, "spare": []}, "offen: immer der nächste Schritt")
+	assert_eq(read.choices[0], {"cards": [_entry("charm:ladybug", 0, 2)], "done": 0, "spare": [], "mark": -1})
+	assert_eq(read.choices[1], {"cards": [_entry("charm:ladybug", 2, 3)], "done": -1, "spare": [], "mark": -1}, "offen: immer der nächste Schritt")
 	assert_eq(read.current_choice(), 1)
+
+## Wege sind seit dem alten Katalog kürzer geworden: ein Zylinder auf Schritt 2 ist heute Meister.
+func test_steps_of_an_older_catalogue_are_clamped() -> void:
+	var saved := _rich()
+	saved.paths = {"charm:top_hat": 2, "charm:eight_knot": 1, "charm:echo_chamber": 1, "charm:rabbits_foot": 2, "charm:anchor": 1}
+	saved.promised = ["charm:anchor", "charm:top_hat"] as Array[String]
+	saved.choices = [
+		{"cards": [_entry("charm:top_hat", 2, 3), _entry("charm:anchor", 0, 2), _entry("charm:echo_chamber", 1, 2)], "done": -1,
+			"spare": [_entry("charm:anchor", 0, 2), _entry("charm:pencil_stub", 0, 2)], "mark": 10},
+		{"cards": [_entry("charm:anchor", 0, 2), _entry("charm:echo_chamber", 0, 1)], "done": 1, "spare": [], "mark": 30},
+		{"cards": [_entry("charm:anchor", 0, 2)], "done": -1, "spare": [], "mark": 60}] as Array[Dictionary]
+	assert_true(saved.save(PATH))
+	var read := Prestige.load_saved(PATH)
+	assert_eq(read.paths, {"charm:top_hat": 1, "charm:eight_knot": 1, "charm:echo_chamber": 1, "charm:rabbits_foot": 2})
+	assert_true(ItemPath.mastered(read.paths, "charm:top_hat"))
+	assert_eq(read.promised, ["charm:top_hat"] as Array[String])
+	assert_eq(read.choices.size(), 2, "eine Wahl ohne gültige Karte entfällt")
+	assert_eq(read.choices[0], {"cards": [_entry("charm:echo_chamber", 1, 2)], "done": -1, "spare": [_entry("charm:pencil_stub", 0, 1)], "mark": 10})
+	assert_eq(read.choices[1], {"cards": [_entry("charm:echo_chamber", 0, 1)], "done": 0, "spare": [], "mark": 30})
+	assert_true(read.take_choice(0))
+	assert_eq(read.paths["charm:echo_chamber"], 2)
+	assert_eq(RunChoiceView.state_of(read)["cards"], [])
 
 ## Eine neuere Fassung wird gelesen, soweit bekannt, aber nie überschrieben.
 func test_a_newer_file_is_left_alone() -> void:

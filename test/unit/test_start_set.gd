@@ -44,9 +44,9 @@ func test_the_combo_upgrades_add_to_the_growth_of_the_run() -> void:
 	for key: String in Upgrade.COMBO_STEPS:
 		levels[Upgrade.combo(key)] = 2
 	var run := _run(StartSet.NORMAL, levels)
-	run.spotlight_combo = DiceScoring.FULL_HOUSE
+	run.spotlight_combos.assign([DiceScoring.FULL_HOUSE])
 	assert_true(run.claim_spotlight(DiceScoring.FULL_HOUSE))
-	var spot := Vector2i(GameRun.SPOTLIGHT_POINTS, GameRun.SPOTLIGHT_MULT)
+	var spot := CharmEffects.spotlight_growth({})
 	assert_eq(run.growth_of(DiceScoring.FULL_HOUSE), spot, "gespeichert wird nur das Wachstum des Laufs")
 	for key: String in Upgrade.COMBO_STEPS:
 		var grown := spot if key == DiceScoring.FULL_HOUSE else Vector2i.ZERO

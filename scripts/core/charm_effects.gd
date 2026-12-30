@@ -11,34 +11,22 @@ class_name CharmEffects
 ##     Echo-Kammer).
 ##   - STATISCH (charm_*-Hooks): der Effekt hängt an Hand/Zustand, nicht an
 ##     einem einzelnen Würfel. Sie feuern NACH allen Würfeln, strikt in
-##     Besitz-Reihenfolge - Boni und Krits (Einserkult, Beherit & Co.) wirken an
+##     Besitz-Reihenfolge - Boni und Krits (Beherit & Co.) wirken an
 ##     ihrer Position.
 ## Ablauf: 1. Würfel in Reihen-Ordnung (DiceScoring.trigger_order); je
 ## Aktivierung Augen -> Material -> würfelgebundene Charms (additiv, dann
 ## Krits). 2. Statische Charms in Besitz-Reihenfolge. 3. Basis × Mult - danach
 ## kommt nichts mehr. Die Reihen-Ordnung ist wertungsrelevant (Echo-Kammer,
-## Wasserfall, Stroboskop, Miasma) - Vorschau, Wertung und Anzeige nutzen
+## Stroboskop, Miasma) - Vorschau, Wertung und Anzeige nutzen
 ## deshalb dieselbe kanonische Ordnung.
 
-## Roter Knopf: +Mult je Voll-Neuwurf (auch für die Tisch-Anzeige genutzt).
-const ALL_OR_NOTHING_MULT := 15
+## Roter Knopf am Meisterschritt: so viele neu geworfene Würfel reichen.
+const RED_BUTTON_DICE := 5
 
 ## Volle Hand: so viele Würfel muss eine Kombination nutzen (Midashandschuh,
 ## Sechserpack).
 const FULL_HAND_DICE := 6
 
-## Quadratur: ab so vielen gewerteten Würfeln legt sie los.
-const QUADRATURE_MIN_DICE := 4
-
-## Beherit: unter so vielen gewerteten Würfeln bleibt das Siegel stumm. Gezählt wird die GEWERTETE Menge, Vollzähler und
-## Krypton also mit.
-const BEHERIT_MIN_DICE := 5
-
-## Kleinvieh: was eine beteiligte 1 oder 2 einbringt. BEIDE Anteile sind
-## würfelgebunden (die_charm_base_at/die_charm_mult_at) - sie entspringen dem
-## Charm, nicht dem Auge, und fliegen darum auch vom Dock-Pad.
-const SMALL_FRY_BASE := 5
-const SMALL_FRY_MULT := 2
 
 static func is_small_fry_value(value: int) -> bool:
 	var digit := DiceScoring._digit(value)
@@ -51,9 +39,8 @@ const CHARM_SLOTS := 3
 ## Leerer Sockel: Mult je freiem Charm-Platz.
 const EMPTY_PLINTH_MULT := 3
 
-## Vitrine: Mult je oben liegender Material-Seite nach ihrer Stufe 1/2/3. Schwungrad: je Hand in Folge.
+## Vitrine: Mult je oben liegender Material-Seite nach ihrer Stufe 1/2/3.
 const DISPLAY_CASE_MULTS := [2, 5, 10]
-const MOMENTUM_MULT := 2
 
 ## Schutzfolie: Basispunkte je gewertetem Würfel ohne Material und Essenz.
 const FACTORY_FINISH_BASE := 15
@@ -80,24 +67,37 @@ const INVENTORY_BASE_PER_MATERIAL := 5
 static func straight_gap_allowed(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.GAP_TOOTH)
 
-## Pendel: akkumulierter Mult (scene_root: +2 je Neuwurf-Würfel, -1 je genommenem,
-## nie unter 0) - überlebt Etappen. Eigene Funktion, weil der Tisch-Chip denselben
-## Wert zeigen muss, den die Wertung rechnet.
+## Pendel: Zuwachs je neu geworfenem Würfel, bis zum Deckel seines Schritts; am Meisterschritt ohne.
+static func swing(acc: int, thrown: int, paths: Dictionary) -> int:
+	return _pendulum_cap(acc + thrown * _amount(Charm.PENDULUM, paths), paths)
+
+static func _pendulum_cap(value: int, paths: Dictionary) -> int:
+	var key := ItemPath.charm(Charm.PENDULUM)
+	return maxi(0, value if ItemPath.mastered(paths, key) else mini(value, ItemPath.second(paths, key)))
+
+## Was das Pendel gerade zeigt und wertet.
 static func pendulum_mult(ctx: Dictionary) -> int:
-	return maxi(0, int(ctx.get(CTX_PENDULUM, 0)))
+	return _pendulum_cap(int(ctx.get(CTX_PENDULUM, 0)), DiceScoring.paths_in(ctx))
+
+## Roter Knopf: zählt dieser Neuwurf? total = Würfel, die lagen.
+static func is_full_reroll(thrown: int, total: int, paths: Dictionary) -> bool:
+	return thrown >= total or ItemPath.mastered(paths, ItemPath.charm(Charm.ALL_OR_NOTHING)) and thrown >= RED_BUTTON_DICE
+
+## Schwungrad am Meisterschritt: die Serie überlebt den Etappenwechsel.
+static func keeps_momentum(paths: Dictionary) -> bool:
+	return ItemPath.mastered(paths, ItemPath.charm(Charm.MOMENTUM))
 
 ## Schlüssel des ctx-Dictionaries (Wurf-/Etappen-Zustand der Effektkatalog-Charms).
 ## const, damit ein Tippfehler beim Setzen (scene_root) ODER Lesen ein Compile-
 ## Fehler ist - nicht der stille Null-Rückfall von ctx.get(). Werte je Schlüssel:
 ##   PENDULUM      int   - akkumulierter Pendel-Mult (überlebt Etappen)
 ##   FULL_REROLLS  int   - Neuwürfe ALLER 6 seit dem letzten Nehmen (Roter Knopf)
-##   STREAK        int   - genommene Hände der Etappe in Folge ohne Farkle (Schwungrad)
+##   STREAK        int   - genommene Hände in Folge ohne Fumble (Schwungrad)
 ##   LAST_USE      bool  - die Hand ist der letzte Einsatz ihres Blocks (Feierabendbier)
 ##   AFTER_FARKLE  bool  - erste Hand nach einem Farkle (Galgenhumor)
 ##   FARKLE_STACKS int   - Farkles des gesamten Runs (Zerbrochener Spiegel)
 ##   LATE_SLOTS    Array - Slots einer solchen Hand (Bodensatz)
-##   SPOTLIGHT     String- hervorgehobene Kombination der Etappe (Rampenlicht),
-##                         "" sobald sie kassiert ist
+##   SPOTLIGHT     Array[String] - Kombinationen im Rampenlicht, die noch nicht kassiert sind
 const CTX_PENDULUM := "pendulum_acc"
 const CTX_FULL_REROLLS := "full_rerolls"
 const CTX_STREAK := "streak"
@@ -105,13 +105,18 @@ const CTX_LAST_USE := "last_use"
 const CTX_AFTER_FARKLE := "after_farkle"
 const CTX_FARKLE_STACKS := "farkle_stacks"
 const CTX_LATE_SLOTS := "late_slots"
-const CTX_SPOTLIGHT := "spotlight_combo"
+const CTX_SPOTLIGHT := "spotlight_combos"
 ## Kristallkugel: angesagte Kombination; Urlader: gespeicherter Mult (float); Drehtür: Augen, die Würfel dieser Hand
 ## beim Neuwurf abgaben; Höhenmesser: Level der Mitte.
 const CTX_CALLED := "called_combo"
 const CTX_BOOT_MULT := "boot_mult"
 const CTX_REROLLED_EYES := "rerolled_eyes"
 const CTX_LEVEL := "center_level"
+## Vorreiter: Augen aller Seiten aller liegenden Würfel (float); Vollzähler: Basispunkte, die Würfel früherer Hände der Etappe
+## brachten (float); Feierabendbier: schon ausgespielte Blöcke.
+const CTX_ALL_EYES := "all_eyes"
+const CTX_STAGE_DICE := "stage_dice_base"
+const CTX_SPENT_BLOCKS := "spent_blocks"
 ## Urlader: diese Hand bringt keine Punkte. Setzt nur GameRun.bar_score_ctx, nie der Fumble-Vergleich.
 const CTX_MUTED := "muted_hand"
 ## Meisterschritt von Straßenmusiker und Zinsgroschen: Charm-id -> $, die er in diesem Lauf zahlte.
@@ -162,8 +167,8 @@ static func boot_mult_at(j: int, charm_ids: Array[String], ctx: Dictionary) -> f
 #    Augen und Material-Effekte feuern erneut (zählt MaterialEffects).
 
 ## Zahl-Charms lesen die ENDZIFFER wie die Kombination; Zehner bleiben (12 -> 13).
-## Feste Kettenreihenfolge 1->6, 2->3, 3->4, 4->5, 5->6, 7/9->8: aufsteigend,
-## damit die Kette weiterläuft - eine 2 steigt mit allen vier Kettencharms bis
+## Feste Kettenreihenfolge 1->2, 2->3, 3->4, 4->5, 5->6, 7/9->8: aufsteigend,
+## damit die Kette weiterläuft - eine 1 steigt mit allen fünf Kettencharms bis
 ## zur 6. Jedes Ergebnis (6 oder 8) liegt außerhalb der Auslösewerte, die Kette
 ## bleibt also idempotent - Mehrfachanwendung im Pipeline-Stapel (best_hand ->
 ## score_category) ist gefahrlos.
@@ -179,25 +184,9 @@ static func transform_value(face_value: int, charm_ids: Array[String]) -> int:
 
 ## Charm -> [Endziffern, die er verwandelt; was sie werden], in Kettenreihenfolge.
 const CONVERTERS := {
-	Charm.LUCKY_CIGARETTES: [[1], 6], Charm.PENCIL_STUB: [[2], 3], Charm.FOX_TAIL: [[3], 4],
+	Charm.LUCKY_CIGARETTES: [[1], 2], Charm.PENCIL_STUB: [[2], 3], Charm.FOX_TAIL: [[3], 4],
 	Charm.TOP_HAT: [[4], 5], Charm.SILVER_DOLLAR: [[5], 6], Charm.EIGHT_KNOT: [[7, 9], 8],
 }
-
-## Gewertete Würfel, die dieser Charm in der Kette verwandelt (raw = die liegenden Seiten); mastered zählt
-## auch die, die seine Zielziffer von selbst zeigen.
-static func converted_dice(charm_id: String, raw: Array[int], scored: Array[int], charm_ids: Array[String], mastered: bool) -> int:
-	var count := 0
-	var target: int = CONVERTERS[charm_id][1]
-	for slot in scored:
-		var digit := DiceScoring._digit(raw[slot]) if slot < raw.size() else -1
-		for other: String in CONVERTERS:
-			var turns := (CONVERTERS[other][0] as Array).has(digit) and charm_ids.has(other)
-			if turns:
-				digit = CONVERTERS[other][1]
-			if other == charm_id:
-				count += 1 if turns or mastered and digit == target else 0
-				break
-	return count
 
 ## Die Seite nach dem Nehmen: nur Verwandlungen am Meisterschritt bleiben stehen.
 static func kept_value(face_value: int, charm_ids: Array[String], paths: Dictionary) -> int:
@@ -211,6 +200,9 @@ static func kept_value(face_value: int, charm_ids: Array[String], paths: Diction
 
 static func _amount(charm_id: String, paths: Dictionary) -> int:
 	return ItemPath.amount(paths, ItemPath.charm(charm_id))
+
+static func _mastered(charm_id: String, paths: Dictionary) -> bool:
+	return ItemPath.mastered(paths, ItemPath.charm(charm_id))
 
 ## Meisterschritt „je N davon +1 Mult“, abgerundet.
 static func _mult_per(charm_id: String, amount: int, paths: Dictionary) -> int:
@@ -236,8 +228,8 @@ static func transform_values(values: Array[int], charm_ids: Array[String]) -> Ar
 	return result
 
 ## Zusätzliche Auslösungen eines Würfels (je Vorkommen) - Hasenpfote 6.
-## Gezählt wird der VERWANDELTE Wert: eine 1, die
-## per Glückszigaretten 6 zeigt, IST eine 6.
+## Gezählt wird der VERWANDELTE Wert: eine 5, die
+## per Silberdollar 6 zeigt, IST eine 6.
 ## sixes: Sechsen vor ihm in der Zählreihe (sixes_before), sie zählen erst am Meisterschritt.
 static func retrigger_count(value: int, charm_ids: Array[String], paths: Dictionary = {}, sixes: int = 0) -> int:
 	if DiceScoring._digit(value) != 6 or not charm_ids.has(Charm.RABBITS_FOOT):
@@ -263,28 +255,35 @@ static func sixes_before(slot: int, order: Array[int], values: Array[int]) -> in
 ## Glied); Ziel- und Mengenbezüge bleiben an den liegenden Werten.
 ## materials: die Material-id der OBEN liegenden Seite je Slot - die Schutzfolie
 ## ist der einzige Charm hier, der nach ihr fragt.
-static func die_charm_base_at(j: int, slot: int, key: String, values: Array[int], charm_ids: Array[String], ctx: Dictionary = {}, order: Array[int] = [], value_override: int = 0, materials: Array[String] = []) -> int:
+static func die_charm_base_at(j: int, slot: int, key: String, values: Array[int], charm_ids: Array[String], ctx: Dictionary = {}, order: Array[int] = [], value_override: int = 0, materials: Array[String] = [], participating: Array[int] = []) -> float:
+	var paths := DiceScoring.paths_in(ctx)
 	match charm_ids[j]:
 		Charm.BROADBAND:
-			return _amount(Charm.BROADBAND, DiceScoring.paths_in(ctx))
+			return _amount(Charm.BROADBAND, paths)
+		Charm.FULL_COUNTER:
+			if not participating.is_empty() and not participating.has(slot):
+				return _amount(Charm.FULL_COUNTER, paths)
 		Charm.FACTORY_FINISH:
 			if _is_bare_die(slot, materials, ctx):
 				return FACTORY_FINISH_BASE
 		Charm.STREET_SWEEPER:
-			if key == DiceScoring.SMALL_STRAIGHT or key == DiceScoring.LARGE_STRAIGHT:
-				return 15
+			if _is_straight(key):
+				return _amount(Charm.STREET_SWEEPER, paths)
 		Charm.QUADRATURE:
 			# Erst ab einer breiten Hand, und dort nur am niedrigsten Würfel.
-			if order.size() >= QUADRATURE_MIN_DICE and slot == target_die(values, order, false):
-				var value := value_override if value_override > 0 else values[slot]
-				return value * value
+			if order.size() >= _amount(Charm.QUADRATURE, paths) and slot == target_die(values, order, false):
+				var value := float(value_override if value_override > 0 else values[slot])
+				return pow(value, 3.0 if _mastered(Charm.QUADRATURE, paths) else 2.0)
 		Charm.SMALL_FRY:
 			var small := value_override if value_override > 0 else (values[slot] if slot < values.size() else 0)
 			if is_small_fry_value(small):
-				return SMALL_FRY_BASE
+				return _amount(Charm.SMALL_FRY, paths)
 		Charm.INVENTORY:
 			return INVENTORY_BASE_PER_MATERIAL * DiceScoring.die_materials_for(ctx, slot)
-	return 0
+	return 0.0
+
+static func _is_straight(key: String) -> bool:
+	return key == DiceScoring.SMALL_STRAIGHT or key == DiceScoring.LARGE_STRAIGHT
 
 ## Schutzfolie-Prüfung: der Würfel zeigt eine Seite ohne Material und trägt keine
 ## eigene Essenz. Gemessen wird an der OBEREN Seite - mehr kennt die Wertung von einem Würfel nicht.
@@ -309,51 +308,54 @@ static func die_charm_mult_at(j: int, slot: int, values: Array[int], charm_ids: 
 		Charm.SMALL_FRY:
 			var small := value_override if value_override > 0 else (values[slot] if slot < values.size() else 0)
 			if is_small_fry_value(small):
-				return SMALL_FRY_MULT
+				return ItemPath.second(DiceScoring.paths_in(ctx), ItemPath.charm(Charm.SMALL_FRY))
 		Charm.EQUAL_GRIND:
-			# Sechs gleiche Seiten: Bedingung und Betrag stehen seit Handbeginn im
-			# ctx, nie am laufenden Wert - ein Knochen darf sie nicht kippen.
-			return DiceScoring.equal_faces_for(ctx, slot)
+			# Bedingung und Betrag stehen seit Handbeginn im ctx, nie am laufenden Wert - ein Knochen darf sie nicht kippen.
+			var equal := DiceScoring.equal_faces_for(ctx, slot)
+			return int(equal[0]) if int(equal[1]) >= _amount(Charm.EQUAL_GRIND, DiceScoring.paths_in(ctx)) else 0
 	return 0
 
 ## Ziel-Mult der Besitz-Position j am Würfel slot: der Hochstapler meint den
 ## niedrigsten Würfel der GEWERTETEN Menge - Vollzähler und Krypton also mit, nicht
 ## nur die Kombination. Das Ziel bestimmt IMMER die oben liegende Augenzahl -
 ## value_override ändert nur den Betrag.
-static func die_charm_target_mult_at(j: int, slot: int, values: Array[int], charm_ids: Array[String], scored: Array[int] = [], value_override: int = 0) -> int:
+static func die_charm_target_mult_at(j: int, slot: int, values: Array[int], charm_ids: Array[String], scored: Array[int] = [], value_override: int = 0, paths: Dictionary = {}) -> int:
 	match charm_ids[j]:
 		Charm.HIGH_STACKER:
 			if slot == target_die(values, scored, false):
-				return value_override if value_override > 0 else values[slot]
+				return (value_override if value_override > 0 else values[slot]) * _amount(Charm.HIGH_STACKER, paths)
 	return 0
 
 ## Krit der Besitz-Position j am Würfel slot: multipliziert den AKTUELLEN Mult -
 ## mit seinem Würfel, je Auslösung. Ziel immer über die oben liegenden Werte;
-## value_override nur für den Betrag. Derzeit hängt hier kein Charm; der Hook
-## bleibt als Platz für den nächsten würfelgebundenen Krit stehen.
-static func die_charm_crit_at(_j: int, _slot: int, _values: Array[int], _charm_ids: Array[String], _participating: Array[int] = [], _value_override: int = 0) -> float:
+## value_override nur für den Betrag. Hier hängen nur Meisterschritte.
+static func die_charm_crit_at(j: int, slot: int, values: Array[int], charm_ids: Array[String], key: String = "", scored: Array[int] = [], value_override: int = 0, paths: Dictionary = {}) -> float:
+	var id := charm_ids[j]
+	if paths.is_empty() or not _mastered(id, paths):
+		return 1.0
+	var value := value_override if value_override > 0 else values[slot]
+	match id:
+		Charm.STREET_SWEEPER:
+			if _is_straight(key):
+				return ItemPath.master_crit(ItemPath.charm(id))
+		Charm.SMALL_FRY:
+			if is_small_fry_value(value):
+				return ItemPath.master_crit(ItemPath.charm(id))
+		Charm.HIGH_STACKER:
+			if slot == target_die(values, scored, false):
+				return maxf(1.0, float(value))
 	return 1.0
 
-## Wasserfall: der Basis-Beitrag DIESER Zündung. Er löst nur aus, wenn noch keine
-## Augenzahl ausgelöst hat (last = CASCADE_UNSET) oder die gezählte STRIKT
-## niedriger ist als die letzte auslösende - der Aufrufer schreibt last fort.
-## Zustand über die ganze Hand, darum kein die_charm_*-Hook: die sind zustandslos.
-const CASCADE_UNSET := -1
+## Dreifacher Boden: die BASISPUNKTE der Kombination zählen mehrfach (je Vorkommen erneut); ihr Mult bleibt, ebenso Augen,
+## Materialien und Charms. points_for/mult_for selbst auch: die Zeilen drucken weiter den reinen Grundwert.
+static func combo_factor(charm_ids: Array[String], paths: Dictionary = {}) -> float:
+	return pow(float(_amount(Charm.DOUBLE_BOTTOM, paths)), charm_ids.count(Charm.DOUBLE_BOTTOM))
 
-static func cascade_base(value: int, last: int, charm_ids: Array[String]) -> int:
-	var copies := charm_ids.count(Charm.WATERFALL)
-	if copies == 0 or value <= 0:
-		return 0
-	if last != CASCADE_UNSET and value >= last:
-		return 0
-	return value * copies
+## Meisterschritt des Dreifachen Bodens: so oft lösen Kombination, Punkte- und Krit-Module NOCH einmal aus, je Vorkommen.
+const DOUBLE_BOTTOM_REPEATS := 2
 
-## Dreifacher Boden: die BASISPUNKTE der Kombination zählen dreifach (je
-## Vorkommen erneut) - ihr Mult bleibt unberührt, ebenso Augen, Materialien und
-## Charms. points_for/mult_for selbst auch: die Zeilen drucken weiter den
-## reinen Grundwert.
-static func combo_factor(charm_ids: Array[String]) -> float:
-	return pow(3.0, charm_ids.count(Charm.DOUBLE_BOTTOM))
+static func combo_repeats(charm_ids: Array[String], paths: Dictionary) -> int:
+	return DOUBLE_BOTTOM_REPEATS * charm_ids.count(Charm.DOUBLE_BOTTOM) if _mastered(Charm.DOUBLE_BOTTOM, paths) else 0
 
 ## Besitz-Positionen eines Charms (für Schritte, die kein die_charm_*-Hook sind).
 static func charm_indices_of(charm_id: String, charm_ids: Array[String]) -> Array[int]:
@@ -364,8 +366,8 @@ static func charm_indices_of(charm_id: String, charm_ids: Array[String]) -> Arra
 	return out
 
 ## Summe aller Pro-Würfel-Basisbeiträge für slot (über alle Besitz-Positionen).
-static func die_charm_base(slot: int, key: String, values: Array[int], charm_ids: Array[String], ctx: Dictionary = {}, order: Array[int] = [], materials: Array[String] = []) -> int:
-	var bonus := 0
+static func die_charm_base(slot: int, key: String, values: Array[int], charm_ids: Array[String], ctx: Dictionary = {}, order: Array[int] = [], materials: Array[String] = []) -> float:
+	var bonus := 0.0
 	for j in charm_ids.size():
 		bonus += die_charm_base_at(j, slot, key, values, charm_ids, ctx, order, 0, materials)
 	return bonus
@@ -408,29 +410,31 @@ static func mult_bonus(key: String, charm_ids: Array[String], paths: Dictionary 
 ## Pro-Würfel-Charms liegen in die_charm_base_at). Der Vollzähler ist KEIN
 ## base_bonus mehr - er weitet die gewertete Menge (scored_indices), damit auch
 ## unbeteiligte Würfel Augen, Material und Pro-Würfel-Charms auslösen.
-## raw/scored: liegende Seiten und gewertete Slots, für die Verwandlungs-Charms.
-static func charm_base_bonus_at(j: int, _key: String, values: Array[int], _participating: Array[int], charm_ids: Array[String], ctx: Dictionary = {}, raw: Array[int] = [], scored: Array[int] = []) -> int:
-	if CONVERTERS.has(charm_ids[j]):
-		var paths := DiceScoring.paths_in(ctx)
-		var amount := _amount(charm_ids[j], paths)
-		return amount * converted_dice(charm_ids[j], raw, scored, charm_ids,
-			ItemPath.mastered(paths, ItemPath.charm(charm_ids[j]))) if amount > 0 else 0
+static func charm_base_bonus_at(j: int, _key: String, values: Array[int], _participating: Array[int], charm_ids: Array[String], ctx: Dictionary = {}) -> float:
+	var paths := DiceScoring.paths_in(ctx)
 	match charm_ids[j]:
 		Charm.FREE_DRINK:
-			return _amount(Charm.FREE_DRINK, DiceScoring.paths_in(ctx))
+			return _amount(Charm.FREE_DRINK, paths) \
+				+ (FREE_DRINK_PER_LEVEL * int(ctx.get(CTX_LEVEL, 0)) if _mastered(Charm.FREE_DRINK, paths) else 0)
 		Charm.FRONT_RUNNER:
-			var total := 0
+			var total := 0.0
 			for v in pit_values(values, ctx):
-				total += v
-			return total
+				total += float(v)
+			return total * _amount(Charm.FRONT_RUNNER, paths) \
+				+ (float(ctx.get(CTX_ALL_EYES, 0.0)) if _mastered(Charm.FRONT_RUNNER, paths) else 0.0)
+		Charm.FULL_COUNTER:
+			return maxf(0.0, float(ctx.get(CTX_STAGE_DICE, 0.0))) if _mastered(Charm.FULL_COUNTER, paths) else 0.0
 		Charm.REVOLVING_DOOR:
 			return int(ctx.get(CTX_REROLLED_EYES, 0))
-	return 0
+	return 0.0
 
-static func charm_base_bonus(key: String, values: Array[int], participating: Array[int], charm_ids: Array[String], ctx: Dictionary = {}, raw: Array[int] = [], scored: Array[int] = []) -> int:
-	var bonus := 0
+## Freigetränk am Meisterschritt.
+const FREE_DRINK_PER_LEVEL := 25
+
+static func charm_base_bonus(key: String, values: Array[int], participating: Array[int], charm_ids: Array[String], ctx: Dictionary = {}) -> float:
+	var bonus := 0.0
 	for j in charm_ids.size():
-		bonus += charm_base_bonus_at(j, key, values, participating, charm_ids, ctx, raw, scored)
+		bonus += charm_base_bonus_at(j, key, values, participating, charm_ids, ctx)
 	return bonus
 
 ## Die gezeigten Augen ALLER liegenden Würfel, auch der ungewählten. Ohne den Schlüssel
@@ -467,13 +471,10 @@ static func twin_pair_slots(values: Array[int]) -> Array[int]:
 ## beitragen). Pro-Würfel-Charms liegen in die_charm_mult_at.
 ## scored: die GEWERTETEN Slots (Vollzähler/Krypton weiten sie über participating
 ## hinaus).
-static func charm_mult_bonus_at(j: int, _key: String, values: Array[int], materials: Array[String], charm_ids: Array[String], ctx: Dictionary = {}, _participating: Array[int] = [], scored: Array[int] = []) -> int:
+static func charm_mult_bonus_at(j: int, key: String, values: Array[int], materials: Array[String], charm_ids: Array[String], ctx: Dictionary = {}, _participating: Array[int] = [], scored: Array[int] = []) -> float:
 	match charm_ids[j]:
 		Charm.HOUSE_JOKER:
 			return _amount(Charm.HOUSE_JOKER, DiceScoring.paths_in(ctx))
-		Charm.FREE_DRINK:
-			var paths := DiceScoring.paths_in(ctx)
-			return _mult_per(Charm.FREE_DRINK, _amount(Charm.FREE_DRINK, paths), paths)
 		Charm.STREET_MUSICIAN, Charm.INTEREST_PENNY:
 			# Gezahlt ist die Summe aller Exemplare, darum zählt sie nur am ersten.
 			var paid := int((ctx.get(CTX_PATH_PAID, {}) as Dictionary).get(charm_ids[j], 0))
@@ -491,19 +492,21 @@ static func charm_mult_bonus_at(j: int, _key: String, values: Array[int], materi
 		Charm.PENDULUM:
 			return pendulum_mult(ctx)
 		Charm.ALL_OR_NOTHING:
-			return ALL_OR_NOTHING_MULT * int(ctx.get(CTX_FULL_REROLLS, 0))
+			return _amount(Charm.ALL_OR_NOTHING, DiceScoring.paths_in(ctx)) * int(ctx.get(CTX_FULL_REROLLS, 0))
 		Charm.MOMENTUM:
-			return MOMENTUM_MULT * int(ctx.get(CTX_STREAK, 0))
+			return _amount(Charm.MOMENTUM, DiceScoring.paths_in(ctx)) * int(ctx.get(CTX_STREAK, 0))
 		Charm.BROKEN_MIRROR:
-			return int(ctx.get(CTX_FARKLE_STACKS, 0))
+			return mirror_mult(key, ctx)
 		Charm.ALTIMETER:
 			return ALTIMETER_MULT * int(ctx.get(CTX_LEVEL, 0))
 		Charm.EVEN_COMPANY:
 			if not values.is_empty() and values.all(func(v: int) -> bool: return v % 2 == 0):
 				return _amount(Charm.EVEN_COMPANY, DiceScoring.paths_in(ctx))
 		Charm.ODD_PATH:
-			if not values.is_empty() and values.all(func(v: int) -> bool: return v % 2 == 1):
-				return 8
+			var even := values.filter(func(v: int) -> bool: return v % 2 == 0).size()
+			var paths := DiceScoring.paths_in(ctx)
+			if not values.is_empty() and even <= (1 if _mastered(Charm.ODD_PATH, paths) else 0):
+				return _amount(Charm.ODD_PATH, paths)
 		Charm.HERMIT_CRAB:
 			if charm_ids.size() <= 2:
 				return _amount(Charm.HERMIT_CRAB, DiceScoring.paths_in(ctx))
@@ -517,10 +520,27 @@ static func charm_mult_bonus_at(j: int, _key: String, values: Array[int], materi
 			return display
 		Charm.COLLECTORS_AMULET:
 			return 2 * maxi(0, charm_ids.size() - 1)
-	return 0
+	return 0.0
 
-static func charm_mult_bonus(key: String, values: Array[int], materials: Array[String], charm_ids: Array[String], ctx: Dictionary = {}, participating: Array[int] = [], scored: Array[int] = []) -> int:
-	var bonus := 0
+## Zerbrochener Spiegel: Mult je Fumble des Laufs; am Meisterschritt wächst dazu der eigene Mult der Kombination je Fumble
+## um die Hälfte.
+const MIRROR_GROWTH := 1.5
+
+static func mirror_mult(key: String, ctx: Dictionary) -> float:
+	var stacks := int(ctx.get(CTX_FARKLE_STACKS, 0))
+	var paths := DiceScoring.paths_in(ctx)
+	var bonus := float(_amount(Charm.BROKEN_MIRROR, paths) * stacks)
+	if stacks <= 0 or key == "" or not _mastered(Charm.BROKEN_MIRROR, paths):
+		return bonus
+	return bonus + float(DiceScoring.mult_for(key) + DiceScoring.combo_growth_in(ctx, key).y) * (pow(MIRROR_GROWTH, stacks) - 1.0)
+
+## Was der Spiegel an jeder Kombination zeigt; den Faktor trägt nur ihr eigener Mult.
+static func mirror_mark(stacks: int, paths: Dictionary, copies := 1) -> String:
+	var mark := "+%d" % (stacks * copies * _amount(Charm.BROKEN_MIRROR, paths))
+	return mark + " · " + ScoreBreakdown.format_mult(pow(MIRROR_GROWTH, stacks)) if _mastered(Charm.BROKEN_MIRROR, paths) else mark
+
+static func charm_mult_bonus(key: String, values: Array[int], materials: Array[String], charm_ids: Array[String], ctx: Dictionary = {}, participating: Array[int] = [], scored: Array[int] = []) -> float:
+	var bonus := 0.0
 	for j in charm_ids.size():
 		bonus += charm_mult_bonus_at(j, key, values, materials, charm_ids, ctx, participating, scored)
 	return bonus
@@ -569,10 +589,17 @@ static func strobe_mult(firing_index: int, charm_ids: Array[String]) -> int:
 ## Sechserpack: zusätzliche Antritte JEDES Würfels, sobald die Hand die volle
 ## Sechs nutzt (Würfel-Achse, additiv wie die Echo-Kammer). scored_count ist die
 ## Zahl der gewerteten Würfel - beim Vollzähler also alle liegenden.
-static func full_hand_retriggers(charm_ids: Array[String], scored_count: int) -> int:
+static func full_hand_retriggers(charm_ids: Array[String], scored_count: int, paths: Dictionary = {}) -> int:
 	if scored_count < FULL_HAND_DICE:
 		return 0
-	return charm_ids.count(Charm.SIX_PACK)
+	return charm_ids.count(Charm.SIX_PACK) * _amount(Charm.SIX_PACK, paths)
+
+## Gleichschliff am Meisterschritt: zusätzliche Antritte eines Würfels je Seite, die seine obere Zahl trägt, die obere
+## zählt mit. equal wie DiceScoring.equal_faces_for.
+static func grind_retriggers(equal: Array, charm_ids: Array[String], paths: Dictionary) -> int:
+	if int(equal[1]) < 2 or not _mastered(Charm.EQUAL_GRIND, paths):
+		return 0
+	return charm_ids.count(Charm.EQUAL_GRIND) * int(equal[1])
 
 ## Gewertete Slots: normal die beteiligten, mit Vollzähler ALLE liegenden Würfel
 ## (0..die_count) - so lösen auch unbeteiligte Würfel Augen, Material und Pro-
@@ -598,51 +625,70 @@ static func target_die(values: Array[int], candidates: Array[int], highest: bool
 			best = i
 	return best
 
-const AFTER_WORK_BEER_CRIT := 4.0
+## Zwillingsring: Krit für so viele Paare; Schritt 0 zählt 1 + Paare, danach ist die Zahl der Exponent.
+static func twin_crit(pairs: int, paths: Dictionary) -> float:
+	if pairs <= 0:
+		return 1.0
+	var power := _amount(Charm.TWIN_RING, paths)
+	return 1.0 + pairs if power <= 1 else maxf(2.0, pow(pairs, power))
+
+## Beherit: die Augenzahl, die zählt (am Meisterschritt die zweitniedrigste der Kombination).
+static func _beherit_value(values: Array[int], participating: Array[int], paths: Dictionary) -> int:
+	var eyes: Array[int] = []
+	for slot in participating:
+		if slot < values.size():
+			eyes.append(values[slot])
+	eyes.sort()
+	if eyes.is_empty():
+		return 0
+	return eyes[1] if eyes.size() > 1 and _mastered(Charm.BEHERIT, paths) else eyes[0]
 
 ## KRIT der Position j: multipliziert den AKTUELLEN Mult (Mult 10, Krit ×3
 ## -> 30) - wie jeder Faktor an der Besitz-Position, spätere Mult-Boni
-## bleiben unberührt. 1 = kein Krit. Nur STATISCHE Krits (Einserkult je
-## gewerteter 1, Galgenhumor nach Farkle, Feierabendbier im letzten
+## bleiben unberührt. 1 = kein Krit. Nur STATISCHE Krits (Galgenhumor nach Farkle, Feierabendbier im letzten
 ## Einsatz, Snake Eyes auf reine Einsen, Zwillingsring auf die Paare des
 ## Wurfs, Beherit auf die niedrigste gewertete Augenzahl) - sie feuern EINMAL je
 ## Hand an ihrer Dock-Position.
 ## scored: die GEWERTETEN Slots (Vollzähler/Krypton weiten sie über participating
-## hinaus) - Beherit fragt nach ihrer Zahl, der Einserkult nach ihren Einsen.
+## hinaus) - Beherit fragt nach ihrer Zahl.
 static func charm_crit_at(j: int, values: Array[int], charm_ids: Array[String], ctx: Dictionary = {}, participating: Array[int] = [], key: String = "", scored: Array[int] = []) -> float:
+	var paths := DiceScoring.paths_in(ctx)
 	match charm_ids[j]:
-		Charm.CULT_OF_ONE:
-			var ones := 0
-			for slot in scored:
-				if DiceScoring._digit(values[slot]) == 1:
-					ones += 1
-			return 1.0 + float(ones)
 		Charm.BEHERIT:
-			# Erst ab BEHERIT_MIN_DICE gewerteten Würfeln; Ziel bleibt der niedrigste Würfel der
-			# Kombination, Gleichstand an den kleinsten Slot.
-			if scored.size() < BEHERIT_MIN_DICE:
-				return 1.0
-			var low := target_die(values, participating, false)
-			if low >= 0:
-				return maxf(1.0, 1.0 + float(values[low]))
+			if scored.size() >= _amount(Charm.BEHERIT, paths):
+				return maxf(1.0, 1.0 + float(_beherit_value(values, participating, paths)))
 		Charm.GALLOWS_HUMOR:
 			if ctx.get(CTX_AFTER_FARKLE, false):
-				return 4.0
+				var crit := float(_amount(Charm.GALLOWS_HUMOR, paths))
+				return maxf(crit, pow(2.0, 1.0 + int(ctx.get(CTX_FARKLE_STACKS, 0)))) if _mastered(Charm.GALLOWS_HUMOR, paths) else crit
 		Charm.AFTER_WORK_BEER:
 			if ctx.get(CTX_LAST_USE, false):
-				return AFTER_WORK_BEER_CRIT
+				return float(_amount(Charm.AFTER_WORK_BEER, paths))
 		Charm.TWIN_RING:
-			# Krit ×(1 + Zahl der exakten Paare im Wurf); ohne Paar kein Krit.
-			var pairs := twin_pair_slots(pit_values(values, ctx)).size()
-			return 1.0 + float(pairs) if pairs > 0 else 1.0
+			return twin_crit(twin_pair_slots(pit_values(values, ctx)).size(), paths)
 		Charm.SNAKE_EYES:
-			return maxf(1.0, float(ones_only(values, participating)))
+			var ones := ones_only(values, participating)
+			if ones > 0:
+				var plain := float(ones + _amount(Charm.SNAKE_EYES, paths))
+				return maxf(plain, float(ones * ones)) if _mastered(Charm.SNAKE_EYES, paths) else plain
+		Charm.ODD_PATH:
+			if _mastered(Charm.ODD_PATH, paths) and not values.is_empty() and values.all(func(v: int) -> bool: return v % 2 == 1):
+				return ItemPath.master_crit(ItemPath.charm(Charm.ODD_PATH))
 		Charm.CRYSTAL_BALL:
 			if key != "" and key == String(ctx.get(CTX_CALLED, "")):
 				return CRYSTAL_BALL_CRIT
 		_:
 			return _master_crit_at(j, key, values, charm_ids, ctx)
 	return 1.0
+
+## Zweiter Schlag derselben Position, 1 = keiner. Feierabendbier am Meisterschritt: ×(1 + schon ausgespielte Blöcke), gedeckelt.
+const AFTER_WORK_SECOND_MAX := 3
+
+static func charm_second_crit_at(j: int, charm_ids: Array[String], ctx: Dictionary) -> float:
+	if charm_ids[j] != Charm.AFTER_WORK_BEER or not ctx.get(CTX_LAST_USE, false) \
+			or not _mastered(Charm.AFTER_WORK_BEER, DiceScoring.paths_in(ctx)):
+		return 1.0
+	return float(mini(1 + int(ctx.get(CTX_SPENT_BLOCKS, 0)), AFTER_WORK_SECOND_MAX))
 
 # --- Geld: Effektkatalog -------------------------------------------------------
 
@@ -666,16 +712,25 @@ static func tip_money(crit_x: float, charm_ids: Array[String]) -> int:
 		return 0
 	return ceili(minf(crit_x, TIP_JAR_MAX)) * charm_ids.count(Charm.TIP_JAR)
 
-## Schutzgeld: Zuwachs und Preis je gewerteter Seite (GameRun.apply_protection_money).
-const PROTECTION_GROWTH := 10
+## Schutzgeld (GameRun.apply_protection_money): Preis je gewerteter Seite; am Meisterschritt Anteil des Geldes in Prozent.
 const PROTECTION_FEE := 3
+const PROTECTION_SHARE := 10
+## Mehr zählt nicht: ihr Quadrat bleibt weit unter dem, was eine Seite faßt.
+const PROTECTION_PAY_MAX := 1_000_000
+
+## Am Meisterschritt: was es von diesem Geld nimmt, aufgerundet (0 ohne Geld).
+static func protection_payment(money: int) -> int:
+	return ceili(money * PROTECTION_SHARE / 100.0) if money > 0 else 0
+
+static func protection_growth(payment: int) -> int:
+	return mini(payment, PROTECTION_PAY_MAX) * mini(payment, PROTECTION_PAY_MAX)
 
 ## Midashandschuh: die Hand muss ALLE sechs Würfel werten - erst dann vergoldet
 ## sie die oben liegenden Seiten (GameRun.apply_midas_glove mutiert die Würfel).
 static func midas_applies(charm_ids: Array[String], participating_count: int) -> bool:
 	return charm_ids.has(Charm.MIDAS_GLOVE) and participating_count >= FULL_HAND_DICE
 
-## Rampenlicht: das Casino stellt je Etappe eine Kombination ins Licht.
+## Rampenlicht: das Casino stellt je Etappe Kombinationen ins Licht.
 static func has_spotlight(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.SPOTLIGHT)
 
@@ -683,7 +738,16 @@ static func has_spotlight(charm_ids: Array[String]) -> bool:
 ## es bekommt trotzdem seinen Schritt in der Zähl-Animation, damit sein Geschenk
 ## an seiner Dock-Position kommt und nicht erst nach dem Zählen.
 static func spotlight_fires_at(j: int, key: String, charm_ids: Array[String], ctx: Dictionary = {}) -> bool:
-	return charm_ids[j] == Charm.SPOTLIGHT and key != "" and key == String(ctx.get(CTX_SPOTLIGHT, ""))
+	return charm_ids[j] == Charm.SPOTLIGHT and (ctx.get(CTX_SPOTLIGHT, []) as Array).has(key)
+
+## So viele Kombinationen stehen je Etappe im Rampenlicht.
+static func spotlight_count(paths: Dictionary) -> int:
+	return 2 if _mastered(Charm.SPOTLIGHT, paths) else 1
+
+## Dauerhafter Zuwachs einer kassierten Kombination (Basispunkte, Mult).
+static func spotlight_growth(paths: Dictionary) -> Vector2i:
+	var key := ItemPath.charm(Charm.SPOTLIGHT)
+	return Vector2i(ItemPath.amount(paths, key), ItemPath.second(paths, key))
 
 ## Goldrausch: Anteil des Geldes am Ende einer Etappe ohne Fumble, gedeckelt je Exemplar. [U]
 const GOLD_RUSH_PERCENT := 20
@@ -700,13 +764,15 @@ static func rag_collector_income(scored_values: Array[int], lucky_value: int, ch
 			income += 4 * hits
 	return income
 
-## Scherbengericht: $2 je verworfenem Würfel eines Farkles (je Vorkommen).
-static func farkle_shard_income(dice_count: int, charm_ids: Array[String]) -> int:
-	var income := 0
-	for charm_id in charm_ids:
-		if charm_id == Charm.SHARD_COURT:
-			income += 2 * dice_count
-	return income
+## Scherbengericht: Geld je verworfenem Würfel, gemeistert auch je zerstörtem Stück Beute (je Vorkommen).
+const SHARD_LOOT_INCOME := 10
+
+static func farkle_shard_income(dice_count: int, charm_ids: Array[String], loot_lost := 0, paths := {}) -> int:
+	var key := ItemPath.charm(Charm.SHARD_COURT)
+	var income := ItemPath.amount(paths, key) * dice_count
+	if ItemPath.mastered(paths, key):
+		income += SHARD_LOOT_INCOME * loot_lost
+	return income * charm_ids.count(Charm.SHARD_COURT)
 
 # --- Energie: Effektkatalog ------------------------------------------------------
 
@@ -800,31 +866,21 @@ const OLD_PENNY_STEP := 3
 static func old_penny_payout(penny_payouts: int) -> int:
 	return OLD_PENNY_BASE + OLD_PENNY_STEP * maxi(0, penny_payouts)
 
-## Fumble-Zähler-Charms: Galgenfrist, Schwarze Katze.
-const GALLOWS_REPRIEVE_CUT := 0.10
-const BLACK_CAT_PER := 0.02
-const BLACK_CAT_CAP := 0.30
+## Anteil, um den die Ladenpreise sinken, je Kopie gestapelt; der Deckel gilt für alle zusammen.
+static func black_cat_discount(fumbles: int, charm_ids: Array[String], paths: Dictionary) -> float:
+	var key := ItemPath.charm(Charm.BLACK_CAT)
+	var percent := ItemPath.amount(paths, key) * maxi(0, fumbles) * charm_ids.count(Charm.BLACK_CAT)
+	return mini(percent, ItemPath.second(paths, key)) / 100.0
 
-## Anteil, um den die Ladenpreise sinken (0..BLACK_CAT_CAP), je Kopie gestapelt.
-static func black_cat_discount(fumbles: int, charm_ids: Array[String]) -> float:
-	var copies := charm_ids.count(Charm.BLACK_CAT)
-	return minf(BLACK_CAT_PER * float(maxi(0, fumbles) * copies), BLACK_CAT_CAP)
+## Derselbe Anteil im Schwarzmarkt, erst am Meisterschritt.
+static func black_cat_secret_discount(fumbles: int, charm_ids: Array[String], paths: Dictionary) -> float:
+	return black_cat_discount(fumbles, charm_ids, paths) if _mastered(Charm.BLACK_CAT, paths) else 0.0
 
 ## Notgroschen: Mindest-Geldstand am Etappenende, sonst 0. [U]
 const EMERGENCY_FUND_FLOOR := 100
 
 static func money_floor(charm_ids: Array[String]) -> int:
 	return EMERGENCY_FUND_FLOOR if charm_ids.has(Charm.EMERGENCY_FUND) else 0
-
-# --- Farkle: Effektkatalog -----------------------------------------------------
-
-## Anker: der erste Neuwurf jeder Hand kann nicht farkeln (reroll_index
-## inklusive des aktuellen).
-static func anchor_saves(charm_ids: Array[String], reroll_index: int) -> bool:
-	return charm_ids.has(Charm.ANCHOR) and reroll_index == 1
-
-## Phönixfeder: so viel kostet ein Fumble, der sonst nichts kostet (GameRun.forgive_fumble).
-const PHOENIX_FEE := 5
 
 # --- Pool / Shop: Effektkatalog --------------------------------------------------
 

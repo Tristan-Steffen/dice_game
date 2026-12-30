@@ -450,23 +450,59 @@ func test_clear_all_essences_takes_every_soul():
 
 func test_spotlight_picks_a_combination_each_stage():
 	run.reset_stage_charms()
-	assert_eq(run.spotlight_combo, "", "ohne Charm steht nichts im Licht")
+	assert_eq(run.spotlight_combos, [], "ohne Charm steht nichts im Licht")
 	run.owned_charms.append(Charm.spotlight())
 	run.reset_stage_charms()
-	assert_true(DiceScoring.HAND_PRIORITY.has(run.spotlight_combo), "eine echte Kombination")
-	assert_false(run.spotlight_claimed)
+	assert_eq(run.spotlight_combos.size(), 1)
+	assert_true(DiceScoring.HAND_PRIORITY.has(run.spotlight_combos[0]), "eine echte Kombination")
 
 func test_spotlight_grows_the_combo_once_per_stage():
 	run.owned_charms.append(Charm.spotlight())
 	run.reset_stage_charms()
-	var key: String = run.spotlight_combo
+	var key: String = run.spotlight_combos[0]
 	assert_false(run.claim_spotlight("nonsense"), "eine andere Kombination zählt nicht")
 	assert_true(run.claim_spotlight(key))
-	assert_eq(run.growth_of(key), Vector2i(GameRun.SPOTLIGHT_POINTS, GameRun.SPOTLIGHT_MULT), "die Kombination wächst dauerhaft")
+	assert_eq(run.growth_of(key), Vector2i(5, 2), "die Kombination wächst dauerhaft")
 	assert_true(run.pending_parts.is_empty(), "kein Widerstand mehr")
 	assert_false(run.claim_spotlight(key), "zweimal in derselben Etappe nicht")
 	run.reset_stage_charms()
-	assert_false(run.spotlight_claimed, "neue Etappe, neue Chance")
+	assert_eq(run.spotlight_combos.size(), 1, "neue Etappe, neue Chance")
+
+func test_the_spotlight_grows_with_its_path():
+	for step in 3:
+		run.paths = {ItemPath.charm(Charm.SPOTLIGHT): step}
+		run.combo_growth.clear()
+		run.spotlight_combos.assign([DiceScoring.FULL_HOUSE])
+		run.claim_spotlight(DiceScoring.FULL_HOUSE)
+		assert_eq(run.growth_of(DiceScoring.FULL_HOUSE), [Vector2i(5, 2), Vector2i(8, 3), Vector2i(12, 4)][step])
+
+func test_the_mastered_spotlight_holds_two_combinations_each_once():
+	run.paths = {ItemPath.charm(Charm.SPOTLIGHT): 3}
+	run.owned_charms.append(Charm.spotlight())
+	for i in 20:
+		run.reset_stage_charms()
+		assert_eq(run.spotlight_combos.size(), 2)
+		assert_ne(run.spotlight_combos[0], run.spotlight_combos[1])
+	var keys := run.spotlight_combos.duplicate()
+	assert_true(run.claim_spotlight(keys[1]))
+	assert_eq(run.spotlight_combos, [keys[0]], "die andere steht weiter im Licht")
+	assert_false(run.claim_spotlight(keys[1]))
+	assert_true(run.claim_spotlight(keys[0]))
+	assert_eq([run.growth_of(keys[0]), run.growth_of(keys[1])], [Vector2i(12, 4), Vector2i(12, 4)])
+
+func test_a_charm_never_sells_for_more_than_it_cost():
+	run.money = 100
+	var cheap := Charm.spotlight()
+	cheap.sell_value = 20
+	assert_true(run.purchase_charm(cheap, 6))
+	assert_eq(run.charm_sell_value(run.owned_charms.size() - 1), 6)
+	var gift := Charm.black_cat()
+	assert_true(run.purchase_charm(gift, 0))
+	assert_eq(run.charm_sell_value(run.owned_charms.size() - 1), 1)
+	var dear := Charm.ladybug()
+	var worth := dear.sell_value
+	assert_true(run.purchase_charm(dear, worth + 5))
+	assert_eq(run.charm_sell_value(run.owned_charms.size() - 1), worth, "sonst bleibt der halbe Preis")
 
 func test_midas_glove_gilds_every_shown_face_of_a_full_hand():
 	run.owned_charms.append(Charm.midas_glove())

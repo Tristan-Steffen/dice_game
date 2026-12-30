@@ -235,14 +235,16 @@ func assign(i: int, points: float, facts := {}, lay := Callable()) -> Dictionary
 func pour(i: int, points: float, lay := Callable()) -> Dictionary:
 	return _pour(i, minf(points, MAX_POINTS), lay) if can_take(i) else {}
 
-## Senkt die Kosten des sichtbaren Durchgangs von Balken i um den Faktor. Wird dadurch etwas voll, kommt ein Beleg wie
-## von assign, ohne Hand; sonst {}.
-func ease_goal(i: int, factor: float, lay := Callable()) -> Dictionary:
-	if not is_running():
+## Füllt Balken i um percent (< 100) der Punkte, die ihm noch fehlen, times mal nacheinander; keine Hand. Abgerundet, damit
+## er nie allein dadurch voll wird. Beleg wie von assign, {} = nichts kam dazu.
+func fill_missing(i: int, percent: int, times := 1) -> Dictionary:
+	if not can_take(i):
 		return {}
-	bars[i]["goal"] = maxf(1.0, roundf(float(bars[i]["goal"]) * factor))
-	var receipt := _pour(i, 0.0, lay)
-	return receipt if int(receipt["sections"]) > 0 else {}
+	var missing := float(bars[i]["goal"]) - float(bars[i]["points"])
+	var points := 0.0
+	for n in times:
+		points += floorf((missing - points) * percent / 100.0)
+	return _pour(i, points, Callable()) if points > 0.0 and points < missing else {}
 
 ## Die Mitte läuft über, bis die Punkte verbraucht sind; an den Seiten verfällt, was über side_passes volle geht.
 ## raised: Abschnitte, die JEDER volle Durchgang der Menge hob.
@@ -259,7 +261,6 @@ func _pour(i: int, points: float, lay: Callable) -> Dictionary:
 	while true:
 		var goal := float(bar["goal"])
 		var from := float(bar["points"])
-		# Gesenkte Kosten können schon überschritten sein: dann bleibt sogar etwas übrig.
 		var need := goal - from
 		var full := rest >= need
 		var to := goal if full else minf(from + rest, goal)
@@ -278,7 +279,7 @@ func _pour(i: int, points: float, lay: Callable) -> Dictionary:
 		bar["filled"] = int(bar["filled"]) + sections.size()
 		bar["total"] += sections.size()
 		fresh += sections.size()
-		steps.append({"level": int(bar["runs"]), "goal": goal, "parts": parts, "from": minf(from, goal), "to": to,
+		steps.append({"level": int(bar["runs"]), "goal": goal, "parts": parts, "from": from, "to": to,
 			"sections": sections, "kinds": kinds, "completed": full})
 		trail.append(_snapshot(bar))
 		if not full:
@@ -311,6 +312,11 @@ func _restart(i: int) -> void:
 	bar["sections"] = sections_of(i, int(bar["runs"]))
 	if i == CENTER:
 		set_kinds([] as Array[Dictionary])
+
+## Debug: hebt die Mitte um levels, ohne Hand und Stücke; der angefangene Durchgang beginnt von vorn.
+func debug_add_levels(levels: int) -> void:
+	for n in levels:
+		_restart(CENTER)
 
 # --- Regeln (geparkt, BarRule.ENABLED) ------------------------------------------------------------------------
 

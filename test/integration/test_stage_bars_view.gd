@@ -56,12 +56,11 @@ func test_the_model_carries_state_and_preview() -> void:
 	assert_eq(m["title"], "LEVEL 0")
 	assert_eq(m["number"], "200 / 600")
 	assert_eq(m["parts"], 2)
-	assert_eq(m["counts"], [2, 3])
 	assert_eq(m["gain"], 250.0)
 	assert_eq(StageBarsView.bar_model(state, 1)["foot"][0], "", "die Mitte sagt ohne Hand nichts")
 	for i in [Stage.AMOUNT, Stage.RARITY]:
 		assert_eq(StageBarsView.bar_model(state, i)["parts"], 1, "die Seiten sind EIN Balken")
-		assert_eq(StageBarsView.bar_model(state, i)["foot"][0], "", "die Fußzeile gehört der Hand")
+		assert_eq(StageBarsView.bar_model(state, i, run.preview_assign(i, 9000.0))["foot"][0], "", "die Seiten sagen nur per Schraffur, was die Hand bringt")
 		assert_eq(StageBarsView.bar_model(state, i)["side"], "Level 0")
 	assert_eq(StageBarsView.bar_model(state, Stage.AMOUNT)["growth"], "Kosten ×1,2")
 	assert_eq(StageBarsView.bar_model(state, Stage.RARITY)["growth"], "Kosten ×1,5")

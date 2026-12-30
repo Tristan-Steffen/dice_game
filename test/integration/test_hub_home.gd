@@ -33,6 +33,8 @@ func test_details_wait_for_the_pointer() -> void:
 	assert_eq(hub.home.lines(), StageText.peek_goal(run.stage_state()))
 	hub.point_at(origin + (plan["worth"] as Rect2).get_center())
 	assert_eq(hub.home.lines(), StageText.peek_prestige(run.stage_state()))
+	hub.point_at(origin + (plan["marks"] as Rect2).get_center())
+	assert_eq(hub.home.lines(), StageText.peek_choices(run.stage_state()))
 	hub.point_at(origin + (plan["stake"] as Rect2).get_center())
 	assert_string_contains(hub.home.lines()["line"], "−1 Stück Beute")
 	assert_false(hub.reroll_panel.visible, "ohne Wurf keine Matrix")
@@ -81,21 +83,18 @@ func test_the_parts_never_overlap_and_stay_inside() -> void:
 			assert_false(rects[i].intersects(rects[j]), "%d überdeckt %d" % [i, j])
 	assert_true((plan["path"] as Rect2).grow(0.5).encloses(plan["goal"]))
 	assert_true((plan["foot"] as Rect2).grow(0.5).encloses(plan["worth"]))
-	assert_lt((plan["worth"] as Rect2).end.x, hub.settings_button.get_global_rect().position.x - hub.global_position.x, "neben dem Menü")
+	assert_lt((plan["worth"] as Rect2).end.x, (plan["marks"] as Rect2).position.x)
+	assert_lt((plan["marks"] as Rect2).end.x, hub.settings_button.get_global_rect().position.x - hub.global_position.x, "neben dem Menü")
 	assert_lte((plan["path"] as Rect2).end.y, StageHomeView.PIT_SIGHT * hub.home.size.x / StageHomeView.DRAW_WIDE, "von der Grube aus sichtbar")
 	assert_true(Rect2(Vector2.ZERO, hub.size).grow(0.5).encloses(
 		Rect2(hub.footer.global_position - hub.global_position, hub.footer.size)))
 
-## In der Fußzeile steht nur das Menü; Lexikon und Debug sind seine Einträge.
+## In der Fußzeile steht nur das Menü; Debug ist sein Eintrag.
 func test_the_footer_carries_only_the_menu() -> void:
 	var hub := _hub()
 	assert_eq(hub.footer.find_children("*", "Button", true, false), [hub.settings_button])
 	assert_not_null(hub.settings_button.get_node_or_null("Glyph"))
-	for button: Button in [hub.lexikon_button, hub.debug_button]:
-		assert_true(hub.settings_menu.is_ancestor_of(button))
-	watch_signals(hub)
-	hub.lexikon_button.pressed.emit()
-	assert_signal_emitted(hub, "lexikon_requested")
+	assert_true(hub.settings_menu.is_ancestor_of(hub.debug_button))
 
 func test_a_long_hint_breaks_near_its_middle() -> void:
 	assert_eq(StageHomeView.split_lines("eins zwei drei vier"), PackedStringArray(["eins zwei", "drei vier"]))

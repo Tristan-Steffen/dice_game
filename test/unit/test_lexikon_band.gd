@@ -60,13 +60,18 @@ func test_koerper_liegen_in_ihrer_zeile() -> void:
 			assert_between(float(spec["u"]), 0.5, LexikonBand.WIDTH - 0.5)
 	assert_true(keys.has("part|part:%s|0" % ComboPart.RELAY))
 
-## Was alle Schritte teilen, steht nur einmal.
-func test_der_weg_nennt_jede_zahl_einmal() -> void:
+## Der Anfang steht vor der Reihe, darin je Ausbau genau ein Feld.
+func test_der_weg_hat_ein_feld_je_ausbau() -> void:
+	for id in ItemPath.keys():
+		var steps := LexikonBand.path_tokens(id).map(func(t: Dictionary) -> int: return t["step"]).filter(func(step: int) -> bool: return step > 0)
+		assert_eq(steps, range(1, ItemPath.last(id) + 1), id)
 	var texts := func(id: String) -> Array: return LexikonBand.path_tokens(id).map(func(t: Dictionary) -> String: return t["text"])
-	assert_eq(texts.call("charm:house_joker"), ["+4", "+8", "+14", "+24", "Mult"])
-	assert_eq(texts.call("part:relay"), ["gefunden in Stufe", "I", "II", "III"])
-	assert_eq(texts.call("charm:echo_chamber"), ["+1 Auslösung", "+2 Auslösungen"])
-	assert_eq(texts.call("essence:krypton"), [])
+	assert_eq(texts.call("charm:house_joker"), ["+4 Mult →", "+8", "+14", "+24", "◇"])
+	assert_eq(texts.call("part:relay"), ["gefunden in Stufe I →", "II", "III", "◇"])
+	assert_eq(texts.call("charm:echo_chamber"), ["+1 Auslösung →", "+2", "+3", "+4", "◇"])
+	assert_eq(texts.call("charm:full_counter"), ["+10 Basis außerhalb", "+25", "◇"])
+	assert_eq(texts.call("charm:top_hat"), ["◇"])
+	assert_eq(texts.call("essence:krypton"), ["◇"])
 
 func test_jeder_weg_bleibt_in_seiner_spalte() -> void:
 	for id in ItemPath.keys():

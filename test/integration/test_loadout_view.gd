@@ -21,7 +21,23 @@ func test_every_owned_charm_stands_with_its_effect() -> void:
 	assert_eq(view.card_rects().size(), GameRun.MAX_PROJECTORS)
 	for charm in run.owned_charms:
 		assert_string_contains(view.plain_text(), charm.display_name)
+		assert_string_contains(view.plain_text(), PathText.own_marks(ItemPath.charm(charm.id)))
 	assert_lte(view.card_rects().back().end.y, STAGE.y + 0.5, "auch ein volles Dock paßt auf die Bühne")
+
+## Der schlimmste Fall: zehn Meister mit den längsten Sätzen.
+func test_ten_mastered_charms_with_long_texts_fit() -> void:
+	var run := GameRun.new_run()
+	for key in ItemPath.keys(ItemPath.CHARM):
+		run.paths[key] = ItemPath.last(key)
+	PathText.paths = run.paths
+	var all := Charm.all().filter(func(charm: Charm) -> bool: return ItemPath.has(ItemPath.charm(charm.id)))
+	all.sort_custom(func(a: Charm, b: Charm) -> bool: return PathText.plain_charm(a).length() > PathText.plain_charm(b).length())
+	run.owned_charms.assign(all.slice(0, GameRun.MAX_PROJECTORS))
+	var view := _seat(LoadoutView.charms(run))
+	PathText.paths = {}
+	assert_lte(view.card_rects().back().end.y, STAGE.y + 0.5)
+	gut.p("Schrift %d" % view.font_px())
+	assert_gt(view.font_px(), 11)
 
 func test_an_empty_dock_says_so_and_nothing_hovered_hides_it() -> void:
 	var run := GameRun.new_run()

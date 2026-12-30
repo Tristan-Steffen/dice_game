@@ -37,7 +37,7 @@ func test_rows_carry_names_and_descriptions():
 	var texts := _row_texts()
 	var rabbit := Charm.rabbits_foot()
 	assert_has(texts, rabbit.display_name, "Name steht in der Bibliothek")
-	assert_has(texts, rabbit.description, "Beschreibung steht daneben")
+	assert_has(texts, PathText.charm_text(rabbit), "Beschreibung steht daneben")
 
 func test_owned_charms_are_marked():
 	run.owned_charms.append(Charm.rabbits_foot())
@@ -82,7 +82,7 @@ func test_inspect_switches_to_detail_view():
 	assert_true(library.inspect_root.visible, "Nahansicht offen")
 	assert_false(library.list_root.visible, "Liste versteckt")
 	assert_eq(library.inspect_name_label.text, charm.display_name)
-	assert_eq(library.inspect_desc_label.text, charm.description)
+	assert_eq(library.inspect_desc_label.text, PathText.charm_hover(charm))
 	assert_not_null(library.inspect_thumb, "drehbares Modell steht in der Nahansicht")
 
 func test_close_inspect_returns_to_list():

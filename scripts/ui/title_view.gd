@@ -15,13 +15,15 @@ signal resume_requested
 ## AUFGEBEN ist bestätigt (auch über „Neues Spiel“ mitten im Lauf).
 signal give_up_requested
 signal quit_requested
+## FORTSCHRITT LÖSCHEN ist bestätigt.
+signal wipe_requested
 ## Ein Regler wurde bewegt; anwenden und sichern tut scene_root (die Ansicht
 ## selbst fasst weder Engine noch Dateisystem an).
 signal settings_changed
 ## Wahlen stehen offen: jeder Weg in einen Lauf führt erst zu ihnen.
 signal choices_requested
 
-enum Card { MENU, SETTINGS, CREDITS, GAME_OVER, PRESTIGE, GIVE_UP }
+enum Card { MENU, SETTINGS, CREDITS, GAME_OVER, PRESTIGE, GIVE_UP, WIPE }
 
 const TITLE_GLOW := Color(1.7, 1.8, 2.0)   # überhelles Weiß (blüht)
 const ACCENT := Color("#8be9fd")
@@ -33,6 +35,9 @@ const LOST_HEADING := "ZIEL VERFEHLT"
 const GIVEN_UP_HEADING := "AUFGEGEBEN"
 const BEST_WORD := "NEUER BESTWERT"
 const NO_GOAL_LINE := "Kein Ziel erreicht: kein Prestige"
+
+const WIPE_TEXT := "Prestige, Aufwertungen, Ausbauten und Bestwerte\nsind weg, der laufende Lauf endet ohne Auszahlung.\nDas läßt sich nicht zurücknehmen."
+const WIPE_KEEPS := "Die Einstellungen bleiben."
 
 ## Der Beleg der Ende-Karte in u.
 const RECEIPT_WIDE := 74.0
@@ -67,6 +72,8 @@ var prestige_view: PrestigeView
 var give_up_button: Button
 var give_up_amount: Label
 var give_up_confirm: Button
+var wipe_button: Button
+var wipe_confirm: Button
 
 var _cards := {}  # Card -> Control
 var _card: Card = Card.MENU
@@ -96,6 +103,7 @@ func layout() -> void:
 	_cards[Card.GAME_OVER] = _build_game_over(u)
 	_cards[Card.PRESTIGE] = _build_prestige()
 	_cards[Card.GIVE_UP] = _build_give_up(u)
+	_cards[Card.WIPE] = _build_wipe(u)
 	show_card(Card.MENU)
 
 ## Übernimmt die geladenen Einstellungen (Regler/Schalter folgen den Werten).
@@ -306,6 +314,8 @@ func _build_settings(u: float) -> Control:
 	_refresh_speed_value()
 
 	column.add_child(_make_gap(u * 2.0))
+	wipe_button = _make_button(column, "Fortschritt löschen", CasinoStyle.RED, CasinoStyle.RED_DARK, u,
+		func() -> void: show_card(Card.WIPE))
 	_make_button(column, "Zurück", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, u,
 		func() -> void: show_card(Card.MENU))
 	return column.get_parent()
@@ -443,6 +453,20 @@ func _build_give_up(u: float) -> Control:
 		func() -> void: give_up_requested.emit())
 	_make_button(column, "Zurück", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, u,
 		func() -> void: show_card(Card.MENU))
+	return column.get_parent()
+
+## ZURÜCK liegt, wo eben „Fortschritt löschen“ lag: ein Doppelklick darf nicht bestätigen.
+func _build_wipe(u: float) -> Control:
+	var column := _make_card(u)
+	column.add_child(_make_heading("Fortschritt löschen?", u))
+	column.add_child(_make_gap(u * 1.0))
+	column.add_child(CasinoStyle.label(WIPE_TEXT, u * 3.8, TEXT_COLOR, HORIZONTAL_ALIGNMENT_CENTER))
+	column.add_child(CasinoStyle.label(WIPE_KEEPS, u * 3.6, ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
+	column.add_child(_make_gap(u * 2.5))
+	wipe_confirm = _make_button(column, "Alles löschen", CasinoStyle.RED, CasinoStyle.RED_DARK, u,
+		func() -> void: wipe_requested.emit())
+	_make_button(column, "Zurück", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, u,
+		func() -> void: show_card(Card.SETTINGS))
 	return column.get_parent()
 
 func _build_credits(u: float) -> Control:

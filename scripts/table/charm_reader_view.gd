@@ -227,6 +227,8 @@ func _write_display() -> void:
 		else HORIZONTAL_ALIGNMENT_RIGHT
 	display_label.position.z = DISPLAY_CENTER.z if selling else right
 	var room := DISPLAY_SIZE.x - DISPLAY_PAD * 2.0
+	display_label.font_size = CharmDiskView.fit_line(_sale, room / CharmDiskView.PIXEL, int(DISPLAY_FONT), NAME_SMALLEST) \
+		if selling else int(DISPLAY_FONT)
 	if display_label.text != "" and not selling:
 		room -= CharmDiskView.disk_font().get_string_size(display_label.text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, display_label.font_size).x * CharmDiskView.PIXEL \
@@ -267,8 +269,9 @@ func lens_global_position() -> Vector3:
 	return to_global(_lens_at)
 
 ## Lage der eingelegten Diskette (Ursprung = Mitte ihrer Unterseite).
+## Ohne den Maßstab des wachsenden Laufwerks: eine Diskette hat überall dieselbe Größe.
 func disk_global_transform() -> Transform3D:
-	return global_transform * Transform3D(Basis(),
+	return global_transform.orthonormalized() * Transform3D(Basis(),
 		Vector3(LOADED_X, SLOT_Y - CharmDiskView.SIZE.y * 0.5, 0.0))
 
 ## Mitte des Displays in Weltkoordinaten (Anker der Charm-Kometen).

@@ -118,8 +118,8 @@ func test_hydrogen_is_a_lens_on_the_shown_value():
 	assert_eq(EssenceEffects.eye_value(Essence.HYDROGEN, 5), 5)
 
 func test_the_hydrogen_lens_follows_the_charm_transform():
-	# Verwandlung zuerst (1 -> 6 durch Glückszigaretten), dann die Linse: 12.
-	assert_eq(DiceScoring.shown_value(1, _ids([Charm.LUCKY_CIGARETTES]), _ids([Essence.HYDROGEN])), 12)
+	# Verwandlung zuerst (1 -> 2 durch Glückszigaretten), dann die Linse: 4.
+	assert_eq(DiceScoring.shown_value(1, _ids([Charm.LUCKY_CIGARETTES]), _ids([Essence.HYDROGEN])), 4)
 	assert_eq(DiceScoring.shown_value(6, NO_CHARMS, _ids([Essence.HYDROGEN])), 12)
 
 func test_the_hydrogen_lens_uses_the_overrun_digit_for_combinations():

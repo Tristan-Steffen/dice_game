@@ -398,7 +398,8 @@ func set_spotlight(key: String, on: bool) -> void:
 	if entry.is_empty() or entry["spot"] == on:
 		return
 	entry["spot"] = on
-	_spot_phase = 0.0
+	if on:
+		_spot_phase = 0.0
 	_sync_process()
 	_apply_lines()
 
