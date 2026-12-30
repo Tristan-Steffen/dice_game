@@ -90,13 +90,25 @@ func test_announced_kinds_share_the_room() -> void:
 func test_the_roll_matches_the_shown_odds() -> void:
 	var rng := _rng()
 	for filled in [0, 3, 20]:
-		for from: int in [Pack.RARITY_COMMON, StageRewards.BIG_TIER]:
+		for from: int in [Pack.RARITY_COMMON, Pack.RARITY_RARE]:
 			var hits := [0, 0, 0, 0, 0]
 			for i in 8000:
 				hits[StageRewards.roll_tier(Stage.ratio_at(filled), from, rng)] += 1
 			var odds := Stage.odds_at(filled, from)
 			for tier in Pack.RARITIES:
 				assert_almost_eq(hits[tier] / 8000.0, float(odds[tier]), 0.02)
+
+## Auch der große Abschnitt hält, was die Chancentafel sagt.
+func test_the_big_section_follows_the_shown_odds() -> void:
+	Drive.begin(run)
+	var rng := _rng()
+	var hits := [0, 0, 0, 0, 0]
+	for i in 2000:
+		for piece in StageRewards.roll_pieces(run, run.stage, _slot(PotPrize.ITEM_STAMP, true), rng):
+			hits[int(piece["item"]["tier"])] += 1
+	var odds := Stage.odds_at(0)
+	for tier in Pack.RARITIES:
+		assert_almost_eq(hits[tier] / 4000.0, float(odds[tier]), 0.025)
 
 func test_every_kind_gives_its_own_piece() -> void:
 	for kind: String in StageRewards.KIND_WEIGHTS:
@@ -116,12 +128,12 @@ func test_a_missing_rarity_falls_to_the_next_lower_one() -> void:
 	assert_eq(StageRewards._tiers_from(Pack.RARITY_COMMON), [0, 1, 2, 3, 4] as Array[int])
 	for space: int in [2, 1]:
 		run.energy = run.energy_cap() - space
-		# q = 0, nichts steigt: groß heißt selten, auch wenn der Platz knapp ist.
-		assert_eq(int(StageRewards._earn(PotPrize.ITEM_ENERGY, true, 0.0, PotPrize.room_of(run), _rng())["tier"]), Pack.RARITY_RARE)
+		# q = 0, nichts steigt: gewöhnlich, auch im großen Abschnitt und bei knappem Platz.
+		assert_eq(int(StageRewards._earn(PotPrize.ITEM_ENERGY, true, 0.0, PotPrize.room_of(run), _rng())["tier"]), Pack.RARITY_COMMON)
 	var epic: Dictionary = StageRewards._piece(PotPrize.ITEM_CHARM, Pack.RARITY_EPIC, 1, PotPrize.room_of(run), true, _rng())
 	assert_eq((epic["charm"] as Charm).rarity, Charm.RARITY_EPIC)
 
-func test_the_big_section_pays_two_rare_pieces_each_on_its_own() -> void:
+func test_the_big_section_pays_two_pieces_each_on_its_own() -> void:
 	var differ := false
 	for i in 30:
 		before_each()
@@ -131,7 +143,6 @@ func test_the_big_section_pays_two_rare_pieces_each_on_its_own() -> void:
 		assert_eq(pieces.map(func(piece: Dictionary) -> bool: return piece["extra"]), [false, false])
 		for piece in pieces:
 			var part: ComboPart = piece["item"]["part"]
-			assert_gte(int(piece["item"]["tier"]), Pack.RARITY_RARE)
 			if part.has_levels():
 				assert_eq(part.level, StageRewards.BIG_PART_LEVEL)
 		differ = differ or pieces[0]["item"]["tier"] != pieces[1]["item"]["tier"]
@@ -146,7 +157,7 @@ func test_the_bonus_comes_after_the_ground_pieces() -> void:
 		assert_eq(pieces.map(func(piece: Dictionary) -> bool: return piece["extra"]), [false, false, true, true] if big else [false, true, true])
 		assert_not_same(pieces[-1]["item"]["pack"], pieces[-2]["item"]["pack"], "eigener Wurf, eigenes Exemplar")
 		for piece in pieces:
-			assert_gte(int(piece["item"]["tier"]), Pack.RARITY_RARE if big else Pack.RARITY_COMMON)
+			assert_between(int(piece["item"]["tier"]), Pack.RARITY_COMMON, Pack.RARITY_LEGENDARY)
 
 func test_all_pieces_of_a_section_share_the_room() -> void:
 	Drive.begin(run)

@@ -272,6 +272,21 @@ func test_the_whole_way_from_the_first_hand_to_the_shop() -> void:
 	assert_true(engine.begin_stage())
 	assert_eq(run.stage_number, 4)
 
+## Die Szene rechnet damit nach, was die Mitte am Ziel mehr zahlt als die Zählung.
+func test_the_ceremony_money_is_what_the_ceremony_pays() -> void:
+	_fixed_pool([6, 6, 6, 6, 6, 6])
+	for def in run.owned_pool:
+		for f in def.faces.size():
+			def.set_face_material(f, DieMaterial.GOLD, 1)
+	run.owned_charms.append(Charm.street_musician())
+	_begin()
+	engine.throw()
+	var ids := run.charm_ids()
+	var result := engine.take(engine.best_selection(), Stage.AMOUNT)
+	var said := RoundEngine.ceremony_money(result["breakdown"], ids, run.paths)
+	assert_eq(said, 6 * (6 + CharmEffects.musician_income(run.paths)))
+	assert_eq(run.money, said)
+
 func test_a_lost_stage_books_nothing_at_the_end() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6])
 	Drive.skip_to(run, 3)
@@ -350,7 +365,7 @@ func test_interest_penny_counts_the_purse_not_the_pit() -> void:
 	run.money = 25
 	run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_LEGENDARY))
 	Drive.win(run)
-	assert_eq(engine.finish()["money"], 2, "$25: +$2, die Chips liegen noch in der Grube")
+	assert_eq(engine.finish()["money"], 2 + GameRun.STAGE_INCOME, "$25: +$2, Chips und Grundeinkommen zählen nicht mit")
 
 ## Vorreiter und Zwillingsring lesen die ganze Grube: die Auswahl der übrigen Würfel ändert nichts.
 func test_pit_charms_ignore_what_is_selected() -> void:

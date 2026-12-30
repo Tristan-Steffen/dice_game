@@ -17,8 +17,9 @@ func _dice(count: int) -> Array[DieDefinition]:
 	return defs
 
 func test_every_block_has_its_row() -> void:
-	assert_eq(tray.rows, GameRun.BLOCK_COUNT)
-	assert_eq(tray.slot_roots.size(), GameRun.POOL_SIZE)
+	assert_eq(tray.rows, GameRun.BLOCK_SEATS)
+	assert_eq(tray.slot_roots.size(), GameRun.BLOCK_SEATS * GameRun.BLOCK_SIZE)
+	assert_lte(GameRun.BLOCK_COUNT, GameRun.BLOCK_SEATS)
 
 func test_a_null_entry_leaves_its_seat_empty() -> void:
 	var defs := _dice(4)
@@ -125,7 +126,7 @@ func test_der_sitz_kommt_aus_dem_raster_und_nicht_vom_koerper() -> void:
 const LEGACY_Z := 12.15
 
 func test_die_beiden_tray_spannen_messen_wie_eh_und_je() -> void:
-	assert_eq(tray.rows, GameRun.POOL_SIZE / GameRun.BLOCK_SIZE)
+	assert_eq(tray.rows, GameRun.BLOCK_SEATS)
 	assert_eq(tray.columns, 6)
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)

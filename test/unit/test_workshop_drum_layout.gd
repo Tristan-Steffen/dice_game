@@ -65,12 +65,13 @@ func test_the_store_stands_under_the_pool() -> void:
 ## Mit den Maßen des Spiels (37,5 Display-px je Welt, Hub-Kante 3146): Vorrat und Lager passen übereinander.
 func test_all_blocks_and_the_store_end_on_the_hub_edge() -> void:
 	const PPW := 37.5
-	var grid := Vector2(GameRun.BLOCK_SIZE, GameRun.BLOCK_COUNT) * DiceTrayView.SPACING * PPW
+	var grid := Vector2(GameRun.BLOCK_SIZE, GameRun.BLOCK_SEATS) * DiceTrayView.SPACING * PPW
 	var face := DieBuilder.FACE_SIZE * DiceTrayView.DIE_SCALE * PPW
 	var edge := DieBuilder.HALF_EXTENT * 2.0 * DiceTrayView.DIE_SCALE * PPW
 	var wide := WorkshopView.drum_layout(Rect2(Vector2(2938.9, 1994.8), grid), edge, WorkshopView.unit_for(face),
 		3146.0, PoolFeederFrame.TOP * PPW, 5074.0)
 	assert_almost_eq((wide["store"] as Rect2).end.y, 3146.0, 0.1)
+	assert_gt((wide["store"] as Rect2).position.y, 1994.8 + grid.y, "unter der letzten Reihe")
 	assert_almost_eq(((wide["bank"] as Dictionary)["matrix"] as Rect2).end.y, 3146.0, 0.1)
 
 func test_the_matrix_columns_stand_under_the_board_columns() -> void:

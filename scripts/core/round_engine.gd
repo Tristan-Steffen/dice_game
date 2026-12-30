@@ -654,8 +654,19 @@ func _book_take_ceremony(breakdown: Dictionary, key: String) -> void:
 			if tip > 0:
 				run.add_money(tip)
 
+## Was _book_take_ceremony an Geld zahlt.
+static func ceremony_money(breakdown: Dictionary, ids: Array[String], paths: Dictionary) -> int:
+	var total := ids.count(Charm.STREET_MUSICIAN) * CharmEffects.musician_income(paths) * (breakdown["die_steps"] as Array).size()
+	for step: Dictionary in breakdown["die_steps"]:
+		total += _die_step_money(step)
+	for step: Dictionary in breakdown["charm_steps"]:
+		if not step.get("spotlight", false) and (step.get("pulses", []) as Array).is_empty() \
+				and float(step.get("crit_x", 1.0)) > 1.0:
+			total += int(step.get("tip_money", 0))
+	return total
+
 ## Zündungs-Geld und Trinkgeld eines Würfel-Schritts (Zündungen, Glieder).
-func _die_step_money(step: Dictionary) -> int:
+static func _die_step_money(step: Dictionary) -> int:
 	var total := 0
 	for group: Dictionary in step["die_triggers"]:
 		for pulse: Dictionary in group["firings"]:
@@ -664,7 +675,7 @@ func _die_step_money(step: Dictionary) -> int:
 			total += _pulse_money(pulse)
 	return total
 
-func _pulse_money(pulse: Dictionary) -> int:
+static func _pulse_money(pulse: Dictionary) -> int:
 	var total := int(pulse.get("money", 0))
 	for crit: Dictionary in pulse.get("crit_steps", []):
 		total += int(crit.get("tip_money", 0))

@@ -3,9 +3,9 @@ extends RefCounted
 ## Würfelt, was eine Etappe auslegt und zahlt: die Arten der Mitte zu Beginn eines Durchgangs, Seltenheit und Inhalt
 ## erst, wenn der Abschnitt voll ist, dazu die (geparkte) Regel einer Ziel-Etappe. Stücke haben die Form von PotPrize.
 
-## Der letzte Abschnitt eines Durchgangs ist der große: so viele Stücke seiner Art, ab selten, Module in Stufe II. [U]
+## Der letzte Abschnitt eines Durchgangs ist der große: so viele Stücke seiner Art, Module in Stufe II. Ihre
+## Seltenheit würfeln sie wie jedes andere, sonst löge die Chancentafel. [U]
 const BIG_COUNT := 2
-const BIG_TIER := Pack.RARITY_RARE
 const BIG_PART_LEVEL := 2
 
 ## Arten der Mitte und ihr Gewicht.
@@ -105,7 +105,7 @@ static func roll_tier(q: float, from: int, rng: RandomNumberGenerator = null) ->
 ## Ein Stück der angekündigten Art. Fehlt sie in der gewürfelten Seltenheit, gilt die nächstniedrigere, dann die höhere;
 ## ohne Platz fällt sie trotzdem und zahlt beim Nehmen ihren Ladenpreis.
 static func _earn(kind: String, big: bool, q: float, room: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	var rolled := roll_tier(q, BIG_TIER if big else Pack.RARITY_COMMON, rng)
+	var rolled := roll_tier(q, Pack.RARITY_COMMON, rng)
 	for tier in _tiers_from(rolled):
 		for fits: bool in [true, false]:
 			var item := _piece(kind, tier, BIG_PART_LEVEL if big else 1, room, fits, rng)

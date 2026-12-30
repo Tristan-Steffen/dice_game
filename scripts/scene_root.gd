@@ -721,7 +721,7 @@ func _music_mood() -> MusicDirector.Mood:
 			return MusicDirector.Mood.SHOP
 		Phase.PAYOUT:
 			return MusicDirector.Mood.PAYOUT
-		Phase.SCORING:
+		Phase.SCORING, Phase.ASSIGN:
 			return MusicDirector.Mood.SCORE
 		Phase.ROLLING, Phase.SHELL_ANIMATING:
 			return MusicDirector.Mood.ROLL
@@ -2163,9 +2163,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			and (_try_bar_click(event.position) or _try_picker_click(event.position)):
 		return
 
-	# Die Balken-Wahl und die Rückfrage vor dem Beenden nimmt ein Rechtsklick überall zurück.
+	# Die Rückfrage vor dem Beenden nimmt ein Rechtsklick überall zurück.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
-			and camera_rig.mode != CameraRig.Mode.TITLE and (_cancel_bar_choice() or _cancel_finish_question()):
+			and camera_rig.mode != CameraRig.Mode.TITLE and _cancel_finish_question():
 		return
 
 	if event is InputEventMouse and _forward_screen_mouse(event):
@@ -8336,7 +8336,7 @@ func _pit_row_floor_wanted() -> bool:
 
 ## Wurf und Zählung führen die Würfel selbst; nur in Ruhe darf die Reihe wandern.
 func _pit_row_shiftable() -> bool:
-	return phase != Phase.SHELL_ANIMATING and phase != Phase.ROLLING and phase != Phase.SCORING and not log_open
+	return phase != Phase.SHELL_ANIMATING and phase != Phase.ROLLING and not _hand_taken() and not log_open
 
 func _sync_pit_row() -> void:
 	if dice != null and _pit_row_shiftable():
@@ -8658,28 +8658,111 @@ const FORGIVEN_NOTES := {
 	Charm.PATCHWORK_RUG: "Flickenteppich: Der Fumble ist vergeben.",
 }
 
-## NEHMEN legt die Hand fest und fragt nach ihrem Balken; ohne liegende Hand ist die Taste BEENDEN.
+## Der Balken, unter dem gezählt wird: an den Seiten gilt nie etwas Eigenes, nur die Mitte zahlt am Ziel anders.
+const COUNT_BAR := Stage.AMOUNT
+
+## Die genommene Hand, je Balken unter seinen Regeln gewertet (_score_take), eingefroren vor der ersten Buchung; leer =
+## nichts genommen.
+var _takes: Array[Dictionary] = []
+
+## Gezählt oder gerade in der Zählung: die Hand steht fest.
+func _hand_taken() -> bool:
+	return phase == Phase.SCORING or phase == Phase.ASSIGN
+
+## NEHMEN ist endgültig: erst jetzt wird gerechnet und gezählt, danach fragt die Grube nach dem Balken. Ohne liegende
+## Hand ist die Taste BEENDEN.
 func _on_take_button_pressed() -> void:
 	if _can_finish():
 		_press_finish()
 		return
 	if phase != Phase.IDLE or not has_rolled_current_hand or not _hand_scores():
 		return
-	phase = Phase.ASSIGN
-	_sfx(&"ui_click")
+	_takes = _score_takes()
+	_count_hand()
 
-## Nimmt die ausgewählten Würfel als Hand (mit Vollzähler ALLE liegenden) für Balken bar, unter dessen Regeln.
-## Reihenfolge wie RoundEngine.take: alles Übrige zuerst, run.book_hand zuletzt.
-func _take_hand(bar: int) -> void:
-	phase = Phase.SCORING
-	_sfx(&"dice_take")
+## Je Balken die Wertung der Auswahl; wo dasselbe gilt, wird nur einmal gerechnet und gewürfelt.
+func _score_takes() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var known := {}
+	var plans := {}
+	for bar in Stage.BAR_COUNT:
+		var same := [run.at_goal(bar), run.first_hand(bar), (run.stage.bars[bar]["rules"] as Array).is_empty()]
+		if not known.has(same) or not same[2]:
+			known[same] = _score_take(bar, plans)
+		var take: Dictionary = (known[same] as Dictionary).duplicate()
+		take["bar"] = bar
+		out.append(take)
+	return out
+
+## {facts, broken, hidden (Slots, die hier nicht zählen), free (Punkte ohne Regeln), key ("" = wertet hier nicht), total,
+## mult}, dazu alles, was das Nehmen bucht. plans: der Wurf von Threading, Rekursion und Domino je Kombination.
+func _score_take(bar: int, plans: Dictionary) -> Dictionary:
 	var slots := _hand_slots()
 	var facts := run.hand_facts(_scoring_slots().size())
-	if not run.stage.broken(bar, facts).is_empty():
-		_take_nothing(bar, facts)
-		return
+	var ruled := not (run.stage.bars[bar]["rules"] as Array).is_empty()
+	var broken: Array[String] = []
 	var first := run.first_hand(bar)
-	var at_goal := run.at_goal(bar)
+	for rule in run.stage.broken(bar, facts):
+		broken.append(rule.id)
+	var legal := DiceScoring.legal_indices(_shown_pit_values(), run.bar_score_ctx(bar))
+	var visible_slots := _visible_pit_slots()
+	var take := {"facts": facts, "broken": broken, "key": "", "total": 0.0, "mult": 0.0,
+		"hidden": visible_slots.filter(func(slot: int) -> bool: return not legal.has(slot)),
+	var ctx := _score_ctx_for_slots(slots)
+	ctx.merge(run.bar_score_ctx(bar), true)
+	var key := String(DiceScoring.best_hand(sel_values, ids, first, sel_materials, run.scoring_parts(), ctx)["key"])
+	if key == DiceScoring.NO_HAND:
+		return take
+	if not plans.has(key):
+		plans[key] = run.roll_hand_chance(key, sel_values, sel_materials, ctx)
+	if not (plans[key] as Dictionary).is_empty():
+		ctx[DiceScoring.CTX_RIG_PLAN] = plans[key]
+	# EINE Quelle wie in der Wertung - sonst nähme der Zug einen anderen Echo-Kopf als die Punkte.
+	var shape := DiceScoring.hand_shape(key, sel_values, ids, ctx)
+	var participating: Array[int] = shape["participating"]
+	var scored: Array[int] = shape["scored"]
+	var order: Array[int] = shape["order"]
+	var breakdown := ScoreBreakdown.build(key, sel_values, ids, first, sel_materials, run.scoring_parts(), ctx)
+	# Geld EINZELNER Zündungen reist in der Schrittliste mit; noch in AUSWAHL-Indizes, also vor dem Rückrechnen.
+	ScoreBreakdown.attach_activation_money(breakdown, MaterialEffects.plan_activation_money(
+		_selected_defs(slots), _selected_faces(slots), sel_materials, scored, ids,
+		int(shape["echo_slot"]), DiceScoring.counted_essences(ctx, order, ids), order,
+		run.at_goal(bar), run.block_mark(GameRun.MARK_HANDS), participating,
+		run.scoring_chip(key), breakdown.get("rig", {}), 0, run.paths))
+	RoundEngine.remap_breakdown_to_slots(breakdown, slots)
+	var usage := UsageMeter.new()
+	run.measure_hand(key, sel_values, sel_materials, ctx, float(breakdown["total"]), usage)
+	take.merge({"key": key, "total": float(breakdown["total"]), "mult": float(breakdown["mult"]), "slots": slots,
+		"values": sel_values, "shape": shape, "breakdown": breakdown, "parts": run.scoring_chip(key), "usage": usage}, true)
+	if not ruled:
+		take["free"] = take["total"]
+	return take
+
+## Zählt die genommene Hand zusammen; ihre Gesamtzahl bleibt liegen, bis ein Balken gewählt ist.
+func _count_hand() -> void:
+	phase = Phase.SCORING
+	_sfx(&"dice_take")
+	var take := _takes[COUNT_BAR]
+	var key := String(take["key"])
+	var breakdown: Dictionary = take["breakdown"]
+	# Die Chronik hält den Zug fest, BEVOR irgendetwas gebucht wird.
+	_log_begin_take(breakdown, key, run.charm_ids())
+	# Module der Reihe: Zählwerk wächst, Münzprüfer zahlt, Stromabnehmer lädt - alles vor dem Licht.
+	_hold_part_growth(ComboRows.row_of(key))
+	_suppress_money_light = true
+	_part_money_shown = run.book_combo_scored(key)
+	_part_energy_shown = run.book_part_energy(key)
+	_suppress_money_light = false
+	var launched := run
+	await _play_take_animation(breakdown, _takes.any(func(own: Dictionary) -> bool:
+		return _hand_clears(float(own["total"]), int(own["bar"]))))
+	if phase != Phase.SCORING or run != launched:
+		return  # Reset während der Animation - nichts mehr anwenden
+	phase = Phase.ASSIGN
+	_refresh_bar_values()
+		"free": _free_score(slots, bar) if ruled else 0.0}
+	if not broken.is_empty():
+		return take
 	var ids := run.charm_ids()
 	var materials := _rolled_materials()
 	var sel_values: Array[int] = []
@@ -8688,59 +8771,36 @@ func _take_hand(bar: int) -> void:
 		sel_values.append(dice.values[s])
 		sel_materials.append(materials[s])
 
-	var sel_ctx := _score_ctx_for_slots(slots)
-	sel_ctx.merge(run.bar_score_ctx(bar), true)
-	var hand := DiceScoring.best_hand(sel_values, ids, first, sel_materials, run.scoring_parts(), sel_ctx)
-	if String(hand["key"]) == DiceScoring.NO_HAND:
+## Gibt die gezählte Hand Balken bar, gewertet unter dessen Regeln. Reihenfolge wie RoundEngine.take: alles Übrige
+## zuerst, run.book_hand zuletzt.
+func _take_hand(bar: int) -> void:
+	phase = Phase.SCORING
+	var take := _takes[bar]
+	var counted := _takes[COUNT_BAR]
+	_takes = []
+	var facts: Dictionary = take["facts"]
+	if String(take["key"]) == "":
 		_take_nothing(bar, facts)
 		return
-	# Threading und Rekursion würfeln EINMAL; der Plan reist durch alle Läufe dieses Zugs.
-	var rig_plan := run.roll_hand_chance(String(hand["key"]), sel_values, sel_materials, sel_ctx)
-	if not rig_plan.is_empty():
-		sel_ctx[DiceScoring.CTX_RIG_PLAN] = rig_plan
-	# EINE Quelle wie in der Wertung - sonst nähme der Zug einen anderen Echo-Kopf
-	# als die Punkte, die er gerade gezeigt hat.
-	var sel_shape := DiceScoring.hand_shape(hand["key"], sel_values, ids, sel_ctx)
+	var at_goal := run.at_goal(bar)
+	var ids := run.charm_ids()
+	var materials := _rolled_materials()
+	var taken_key := String(take["key"])
+	var slots: Array[int] = take["slots"]
+	var sel_values: Array[int] = take["values"]
+	var sel_shape: Dictionary = take["shape"]
 	var sel_participating: Array[int] = sel_shape["participating"]
 	var sel_scored: Array[int] = sel_shape["scored"]
-	var sel_order: Array[int] = sel_shape["order"]
-	# Zähl-Reihenfolge steckt in der Wertung selbst (DiceScoring.trigger_order =
-	# die aufgereihte Reihe) - kein Anordnungs-Parameter mehr, seit Krits am
-	# Würfel hängen können und die Ordnung wertungsrelevant ist.
-	# Schrittliste VOR den Nehmen-Effekten bauen (Knochen/Glas verändern gleich
-	# die Seiten); ihre Indizes auf echte Slots zurückrechnen.
-	var breakdown := ScoreBreakdown.build(hand["key"], sel_values, ids, first, sel_materials, run.scoring_parts(), sel_ctx)
-	# Geld, das EINZELNE Zündungen erzeugen (Goldseiten, Essenz-Geld), hängt an
-	# seiner Zündung: der Plan reist in der Schrittliste mit, die Zeremonie zahlt
-	# ihn dort. Noch in AUSWAHL-Indizes, also vor dem Rückrechnen anhängen.
-	ScoreBreakdown.attach_activation_money(breakdown, MaterialEffects.plan_activation_money(
-		_selected_defs(slots), _selected_faces(slots), sel_materials, sel_scored, ids,
-		int(sel_shape["echo_slot"]), DiceScoring.counted_essences(sel_ctx, sel_order, ids), sel_order,
-		at_goal, run.block_mark(GameRun.MARK_HANDS),
-		sel_participating,
-		run.scoring_chip(String(hand["key"])), breakdown.get("rig", {}), 0, run.paths))
-	RoundEngine.remap_breakdown_to_slots(breakdown, slots)
-	# Die Chronik hält den Zug fest, BEVOR irgendetwas gebucht wird: die Zerlegung
-	# ist fertig und die Grube liegt noch so da, wie sie gezählt wurde.
-	_log_begin_take(breakdown, String(hand["key"]), ids)
+	var breakdown: Dictionary = take["breakdown"]
+	var take_parts: Array = take["parts"]
+	var total := float(take["total"])
+	run.usage.absorb(take["usage"])
+	if not is_same(breakdown, counted["breakdown"]):
+		_log_retake(breakdown, taken_key, ids)
 	# Die gewerteten Slots, in ECHTEN Slots.
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
 		scored_slots.append(slots[p])
-	run.measure_hand(String(hand["key"]), sel_values, sel_materials, sel_ctx, float(breakdown["total"]))
-	# Module der Reihe: Zählwerk wächst, Münzprüfer zahlt, Stromabnehmer lädt -
-	# alles vor dem Licht.
-	var take_parts := run.scoring_chip(String(hand["key"]))
-	_hold_part_growth(ComboRows.row_of(String(hand["key"])))
-	_suppress_money_light = true
-	_part_money_shown = run.book_combo_scored(String(hand["key"]))
-	_part_energy_shown = run.book_part_energy(String(hand["key"]))
-	_suppress_money_light = false
-	var launched := run
-	var total := float(breakdown["total"])
-	await _play_take_animation(breakdown, _hand_clears(total, bar))
-	if phase != Phase.SCORING or run != launched:
-		return  # Reset während der Animation - nichts mehr anwenden
 
 	round_best_hand_score = maxf(round_best_hand_score, float(breakdown["total"]))
 
@@ -8754,7 +8814,7 @@ func _take_hand(bar: int) -> void:
 	for p in sel_participating:
 		combination.append(slots[p])
 	# Die übrige Etappen-Bilanz der Nebenwetten braucht die GEWERTETEN Würfel.
-	_note_hand_for_side_bets(String(hand["key"]), float(breakdown["total"]), slots.size(), combination.size(),
+	_note_hand_for_side_bets(taken_key, float(breakdown["total"]), slots.size(), combination.size(),
 		CharmEffects.transform_values(sel_values, ids), sel_scored)
 	# Echo-Kammer: Kopf der Zählreihe, in Auswahl-Indizes bestimmt, dann auf den
 	# echten Slot zurück.
@@ -8780,7 +8840,6 @@ func _take_hand(bar: int) -> void:
 	# Lasurpinsel: läuft die Firnis-Schicht auf einer Stufe-III-Seite ins Leere,
 	# fällt stattdessen eine Material-Kopie in den Vorrat.
 	run.apply_glaze_brush(active_kinds, dice.face_indices, participating)
-	var taken_key := String(hand["key"])
 	# Shader: die Zeile zeigt den alten Wert, bis das Licht der Maschine ankommt.
 	_shader_held = ((breakdown.get("rig", {}) as Dictionary).get("growth_all", {}) as Dictionary).duplicate()
 	_note_rig_take(run.note_take(taken_key, breakdown, active_kinds, dice.face_indices))
@@ -8788,6 +8847,10 @@ func _take_hand(bar: int) -> void:
 	# der Speicher zieht sich still aus energy_changed nach.
 	report.energy_spent = int(breakdown.get("energy_spent", 0))
 	if report.energy_spent > 0:
+	# Zahlt der Balken mehr, als die Zählung zeigte (die Mitte am Ziel), kommt der Rest hier nach.
+	if not is_same(breakdown, counted["breakdown"]):
+		take_money += maxi(0, RoundEngine.ceremony_money(breakdown, ids, run.paths)
+			- RoundEngine.ceremony_money(counted["breakdown"], ids, run.paths))
 		run.spend_energy(report.energy_spent)
 	# Kupfer speist je Zündung; was über den Speicher hinausläuft, verfällt.
 	# Gebucht wird SOFORT, das Licht fliegt hinterher - wie beim Funkenflug.
@@ -8841,7 +8904,7 @@ func _take_hand(bar: int) -> void:
 	_refresh_side_bet_panel()  # Live-Fortschritt der Nebenwetten (alle Stats final)
 	_discard_pit()
 	facts["mult"] = breakdown["mult"]
-	_book_hand(total, String(hand["key"]), bar, facts)
+	_book_hand(total, taken_key, bar, facts)
 
 ## Die Hand wertet an diesem Balken nicht: sie ist verbraucht und bringt ihm 0.
 func _take_nothing(bar: int, facts: Dictionary) -> void:
@@ -10367,6 +10430,7 @@ func _sync_pit_bet_offer() -> void:
 		return
 	var pit := _pit_screen_rect()
 	var inset := pit.size.x * PIT_FLOOR_INSET * 0.5
+	_takes = []
 	pit_bet_offer_view.position = pit.position + Vector2(inset, inset)
 	pit_bet_offer_view.size = pit.size - Vector2(inset, inset) * 2.0
 	pit_bet_offer_view.show_offers(table_screen.side_bet_window)
@@ -10584,7 +10648,7 @@ func _charm_name(index: int) -> String:
 func _book_money_packet_on_arrival(travel: float, value: int, _chip_color: Color, guard: Phase,
 		on_book := Callable()) -> void:
 	get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
-		if phase != guard:
+		if phase != guard and not (guard == Phase.SCORING and _hand_taken()):
 			return
 		_suppress_money_light = true
 		run.add_money(value)
@@ -10611,7 +10675,7 @@ func _fire_die_money(from_px: Vector2, amount: int) -> void:
 			_fire_die_money_packet(from_px, value)
 		else:
 			get_tree().create_timer(float(i) * MONEY_PULSE_GAP).timeout.connect(func() -> void:
-				if phase == Phase.SCORING:
+				if _hand_taken():
 					_fire_die_money_packet(from_px, value))
 
 ## Ein Chip-Paket aus der Grube - dieselbe Buchung wie am Dock-Pad, nur reist es
@@ -10924,11 +10988,10 @@ func _sync_stage() -> void:
 		bars.seat(state, _stage_seen.is_empty())
 		_stage_seen = state
 	var asks := phase == Phase.ASSIGN and _stage_held.is_empty()
-	var offers := has_rolled_current_hand and (asks or phase == Phase.IDLE) and _stage_held.is_empty()
-	var offer := [offers, _bar_values]
+	var offer := [asks, _bar_values]
 	if changed or offer != _offer_seen:
 		_offer_seen = offer.duplicate()
-		_stage_previews = _bar_values.duplicate() if offers else ([] as Array[Dictionary])
+		_stage_previews = _bar_values.duplicate() if asks else ([] as Array[Dictionary])
 		bars.offer(_stage_previews)
 	var live := _stage_pointer_live()
 	var mouse := _screen_pixel(_part_pointer())
@@ -10971,9 +11034,9 @@ func _sync_pit_card(state: Dictionary, asks: bool) -> void:
 		return  # die Zählung führt die Gesamtzahl
 	var card := {}
 	var value := 0.0
-	if asks and not _bar_values.is_empty():
+	if asks and not _takes.is_empty() and not _bar_values.is_empty():
 		var preview: Dictionary = _bar_values[_bar_hover] if _bar_hover >= 0 else {}
-		value = StageText.hand_points(preview) if not preview.is_empty() else _free_total()
+		value = StageText.hand_points(preview) if not preview.is_empty() else float(_takes[COUNT_BAR]["free"])
 		card = StageText.pit_card(state, _bar_hover, preview)
 	elif _finish_asking:
 		card = StageText.finish_card(state)
@@ -10984,13 +11047,6 @@ func _sync_pit_card(state: Dictionary, asks: bool) -> void:
 		return
 	if not total.visible or total.value != value or total.question != String(card["question"]) or total.tone != String(card["tone"]):
 		table_screen.ask_pit_total(card, value)
-
-## Der Wert der Hand ohne Regeln, wie ihn der freieste Balken zahlt.
-func _free_total() -> float:
-	var best := 0.0
-	for preview in _bar_values:
-		best = maxf(best, float(preview.get("free", 0.0)))
-	return best
 
 ## Dürfen Balken und Block-Wähler den Zeiger lesen?
 func _stage_pointer_live() -> bool:
@@ -11047,23 +11103,11 @@ func _try_bar_click(screen_pos: Vector2) -> bool:
 		return false
 	return table_screen.stage_bars.click_at(_screen_pixel(screen_pos))
 
-## Mit liegender Hand wirkt der erste Klick auf einen Balken wie NEHMEN, der zweite bucht endgültig.
+## Die gezählte Hand geht an diesen Balken, endgültig.
 func _on_bar_chosen(i: int) -> void:
-	if run == null or not has_rolled_current_hand:
-		return
-	if phase == Phase.IDLE:
-		_on_take_button_pressed()
-	elif phase == Phase.ASSIGN and run.stage.can_take(i):
+	if run != null and phase == Phase.ASSIGN and not _takes.is_empty() and run.stage.can_take(i):
 		_sfx(&"pack_confirm")
 		_take_hand(i)
-
-## Rechtsklick vor der Buchung: die Hand liegt wieder frei.
-func _cancel_bar_choice() -> bool:
-	if phase != Phase.ASSIGN:
-		return false
-	phase = Phase.IDLE
-	_sfx(&"ui_click")
-	return true
 
 func _cancel_finish_question() -> bool:
 	if not _finish_asking:
@@ -11101,37 +11145,26 @@ func _finish_now() -> void:
 	_sfx(&"round_commit")
 	_on_stage_won(win)
 
-## Was die liegende Auswahl an jedem Balken brächte; gerechnet wie RoundEngine.preview.
+## Was die GEZÄHLTE Hand an jedem Balken brächte (vor dem NEHMEN nichts); die Punkte stehen in _takes fest.
 func _refresh_bar_values() -> void:
 	_bar_values = []
 	_bar_dimmed = []
-	if run == null or not run.stage_running() or not has_rolled_current_hand or not _hand_scores():
+	if run == null or not run.stage_running():
 		return
-	var slots := _hand_slots()
-	var visible_slots := _visible_pit_slots()
-	var shown := _shown_pit_values()
-	for i in Stage.BAR_COUNT:
-		var facts := run.hand_facts(_scoring_slots().size())
-		var broken: Array[String] = []
-		for rule in run.stage.broken(i, facts):
-			broken.append(rule.id)
-		var free := _score_at(slots, i, false)
-		var ruled := {"key": "", "total": 0.0}
-		if broken.is_empty():
-			ruled = free if (run.stage.bars[i]["rules"] as Array).is_empty() else _score_at(slots, i, true)
-		var legal := DiceScoring.legal_indices(shown, run.bar_score_ctx(i))
-		var hidden: Array = visible_slots.filter(func(slot: int) -> bool: return not legal.has(slot))
-		facts["combo"] = ruled["key"]
+	for take in _takes:
+		var facts: Dictionary = (take["facts"] as Dictionary).duplicate()
+		facts["combo"] = take["key"]
 		if run.boot_mutes():
-			facts["boot_mult"] = float(ruled.get("mult", 0.0))
-		var preview := run.preview_assign(i, float(ruled["total"]), facts)
+			facts["boot_mult"] = take["mult"]
+		var preview := run.preview_assign(int(take["bar"]), float(take["total"]), facts)
 		if not preview.is_empty():
-			preview.merge({"free": free["total"], "broken": broken, "hidden": hidden.size(), "facts": facts, "key": ruled["key"]})
+			preview.merge({"free": take["free"], "broken": take["broken"], "hidden": (take["hidden"] as Array).size(),
+				"facts": facts, "key": take["key"]})
 		_bar_values.append(preview)
-		_bar_dimmed.append(hidden if ruled["key"] != "" else visible_slots)
+		_bar_dimmed.append(take["hidden"] if String(take["key"]) != "" else _visible_pit_slots())
 
-## {key ("" = nichts), total, mult} einer Auswahl an Balken bar, mit oder ohne seine Regeln.
-func _score_at(slots: Array[int], bar: int, rules: bool) -> Dictionary:
+## Punkte einer Auswahl an Balken bar ohne seine Regeln.
+func _free_score(slots: Array[int], bar: int) -> float:
 	var materials := _rolled_materials()
 	var values: Array[int] = []
 	var chosen: Array[String] = []
@@ -11139,14 +11172,8 @@ func _score_at(slots: Array[int], bar: int, rules: bool) -> Dictionary:
 		values.append(dice.values[s])
 		chosen.append(materials[s])
 	var ctx := _score_ctx_for_slots(slots)
-	ctx.merge(run.bar_score_ctx(bar, rules), true)
-	var ids := run.charm_ids()
-	var first := run.first_hand(bar)
-	var key := String(DiceScoring.best_hand(values, ids, first, chosen, run.scoring_parts(), ctx)["key"])
-	if key == DiceScoring.NO_HAND:
-		return {"key": "", "total": 0.0}
-	var breakdown := ScoreBreakdown.build(key, values, ids, first, chosen, run.scoring_parts(), ctx)
-	return {"key": key, "total": float(breakdown["total"]), "mult": float(breakdown["mult"])}
+	ctx.merge(run.bar_score_ctx(bar, false), true)
+	return float(DiceScoring.best_hand(values, run.charm_ids(), run.first_hand(bar), chosen, run.scoring_parts(), ctx)["score"])
 
 ## Füllt diese Hand an Balken bar etwas? Dann verschmilzt sie überheiß.
 func _hand_clears(total: float, bar: int) -> bool:
@@ -11399,6 +11426,7 @@ func _on_run_lost() -> void:
 	_lost_skip = false
 	var left := LOST_HOLD
 	while left > 0.0 and not _lost_skip and run == launched:
+	_takes = []
 		await get_tree().process_frame
 		left -= get_process_delta_time()
 	if run == launched and phase == Phase.GAME_OVER:
@@ -12173,11 +12201,13 @@ func _book_pot_take() -> Dictionary:
 			_pot_withheld.append(int(uid))
 	return receipt
 
-## Die Etappe ist gewonnen (gebucht): der Wartungsvertrag zahlt als Licht von der Grube.
+## Die Etappe ist gewonnen (gebucht): Grundeinkommen und Wartungsvertrag bekommen ihre Zeilen.
 func _play_round_cleared_income(receipt: Dictionary) -> void:
-	if int(receipt.get("money", 0)) > 0:
-		_ledger_money("pot_keep", "Wartungsvertrag", int(receipt["money"]))
-		_sfx(&"energy_gain")
+	if receipt.is_empty():
+		return
+	_ledger_money("stage_income", "Etappe geschafft", int(receipt["base"]))
+	_ledger_money("pot_keep", "Wartungsvertrag", int(receipt["keep"]))
+	_sfx(&"energy_gain")
 
 # --- Die Wahl nach der Etappe: Expansion, seltener Patch oder Firmware (GameRun.stage_choice_kind) ---
 # Die Angebote fahren als echte Körper aus dem Grubenboden; gebucht wird mit EINSTECKEN, dann fliegt
@@ -13144,14 +13174,12 @@ func _refresh_ui() -> void:
 		if phase != Phase.SCORING:
 			table_screen.update_pit_score(0, 0)
 	else:
-		# Die Dauerzahlen über der Grube zeigen die Kombination der gewerteten
-		# Würfel (mit Vollzähler die ganze Grube) und springen beim Um-/Abwählen
-		# sofort mit; keine gewerteten = keine Hand (0 / 0).
+		# Die Dauerzahlen über der Grube springen beim Um-/Abwählen sofort mit; keine gewerteten = keine Hand (0 / 0).
 		hand_label.text = ""
 		var slots := _hand_slots()
 		if slots.is_empty():
 			_refresh_combos("")
-			if phase != Phase.SCORING:
+			if not _hand_taken():
 				table_screen.update_pit_score(0, 0)
 		else:
 			var all_materials := _rolled_materials()
@@ -13164,11 +13192,10 @@ func _refresh_ui() -> void:
 			_refresh_combos(hand["key"])
 			_take_preview_score = float(hand["score"])
 			_take_preview_key = String(hand["key"])
-			if phase != Phase.SCORING:
-				# Die Vorschau nennt Basis samt Augen: Basis × Mult = die Zahl an der Zeile.
-				var preview := DiceScoring.base_and_mult(hand["key"], sel_values, run.charm_ids(),
-					sel_materials, run.scoring_parts(), _score_ctx_for_slots(slots))
-				table_screen.update_pit_score(preview[0], preview[1])
+			if not _hand_taken():
+				# Vor dem NEHMEN steht nur, was die Kombination selbst bringt: den Rest verrät erst die Zählung.
+				var cell: ComboCellView = combo_labels.get(_take_preview_key)
+				table_screen.update_pit_score(cell.points if cell != null else 0.0, cell.mult if cell != null else 0.0)
 	_sync_combo_options()
 
 ## Verwandlungs-Charms (Glückszigaretten & Co.) am liegenden Würfel sichtbar
@@ -13178,7 +13205,7 @@ func _refresh_ui() -> void:
 ## Während des Zählens schweigt die Vorschau: dort führt der Wertwandel
 ## zwischen den Aktivierungen die Anzeige (siehe _play_die_pulse).
 func _sync_transform_previews() -> void:
-	if dice == null or run == null or phase == Phase.SCORING or log_open:
+	if dice == null or run == null or _hand_taken() or log_open:
 		return  # im Rückblick führen die aufgezeichneten laufenden Werte
 	var ids := run.charm_ids()
 	var sets := _slot_essences()
@@ -13250,11 +13277,22 @@ func _log_record_throw() -> void:
 ## Der Zug, aufgezeichnet VOR jeder Buchung: die Schrittliste kommt aus der
 ## fertigen (schon auf echte Slots geremappten) Zerlegung, die Dock-Plätze der
 ## Charms reisen mit - der Erinnerungs-Modus fragt den Lauf nie nach ihnen.
+## Der gewählte Balken wertet anders als die Zählung: die Chronik zeigt, was gebucht wird.
+func _log_retake(breakdown: Dictionary, key: String, ids: Array[String]) -> void:
+	if round_log.is_empty():
+		return
+	var entry: Dictionary = round_log.entries[-1]
+	entry["label"] = _take_label(breakdown, key)
+	entry["breakdown"] = breakdown.duplicate(true)
+	entry["steps"] = RoundLog.flatten(entry["breakdown"], ids)
+
+func _take_label(breakdown: Dictionary, key: String) -> String:
+	return "Zug: %s — %s Punkte" % [DiceScoring.label_for(key), ScoreBreakdown.format_points(float(breakdown["total"]))]
+
 func _log_begin_take(breakdown: Dictionary, key: String, ids: Array[String]) -> void:
 	if run == null:
 		return
-	var entry := _log_entry_base(RoundLog.ENTRY_TAKE,
-		"Zug: %s — %s Punkte" % [DiceScoring.label_for(key), ScoreBreakdown.format_points(float(breakdown["total"]))])
+	var entry := _log_entry_base(RoundLog.ENTRY_TAKE, _take_label(breakdown, key))
 	entry["breakdown"] = breakdown.duplicate(true)
 	entry["steps"] = RoundLog.flatten(entry["breakdown"], ids)
 	entry["charm_ids"] = ids.duplicate()

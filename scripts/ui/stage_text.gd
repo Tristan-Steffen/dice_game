@@ -405,7 +405,7 @@ static func _peek_section(slot: Dictionary, k: int, held: Array) -> Dictionary:
 	if earned.is_empty() or earned.any(func(piece: Dictionary) -> bool: return piece["item"] in held):
 		var hint := "Was genau und wie selten, zeigt sich in der Grube."
 		if bool(slot["big"]):
-			hint = "Jedes für sich gewürfelt und mindestens selten."
+			hint = "Jedes für sich gewürfelt; was und wie selten, zeigt sich in der Grube."
 		if int(slot["bonus"]) > 0:
 			hint = "%d davon %s aus der Menge. " % [int(slot["bonus"]), "kommt" if int(slot["bonus"]) == 1 else "kommen"] + hint
 		return {"line": "Abschnitt %d: %s" % [k + 1, kind_text(slot)], "tone": TONE_ASK, "hint": hint}

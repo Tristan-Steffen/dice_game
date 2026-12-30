@@ -186,9 +186,10 @@ func test_a_full_store_lets_stamps_wait() -> void:
 
 func test_a_cleared_stage_pays_its_income_once() -> void:
 	var r := run.round_cleared_income()
-	assert_eq(int(r["money"]), 0)
-	assert_eq(run.money, 0, "nichts genommen")
+	assert_eq([r["money"], r["base"], r["keep"]], [GameRun.STAGE_INCOME, GameRun.STAGE_INCOME, 0])
+	assert_eq(run.money, GameRun.STAGE_INCOME)
 	assert_true(run.round_cleared_income().is_empty(), "einmal je Etappe")
+	assert_eq(run.money, GameRun.STAGE_INCOME)
 	Drive.win(run)
 	Drive.begin(run)
 	assert_eq(run.stage_number, 2)

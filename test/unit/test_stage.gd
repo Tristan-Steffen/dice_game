@@ -276,7 +276,7 @@ func test_a_level_brought_along_is_safe_from_the_start() -> void:
 
 func test_no_rarity_is_ever_likelier_than_the_one_below() -> void:
 	for runs: int in range(60) + [200, 1000, 5000]:
-		for from: int in [Pack.RARITY_COMMON, StageRewards.BIG_TIER]:
+		for from: int in [Pack.RARITY_COMMON, Pack.RARITY_RARE]:
 			var odds := Stage.odds_at(runs, from)
 			for tier in Pack.RARITIES:
 				if tier < from:

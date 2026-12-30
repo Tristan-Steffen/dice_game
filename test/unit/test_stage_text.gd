@@ -219,7 +219,7 @@ func test_a_section_shows_its_kind_until_it_is_revealed() -> void:
 	var state := run.stage_state()
 	assert_eq(StageText.peek(state, 1, 0)["line"], "Abschnitt 1: Chips")
 	assert_eq(StageText.peek(state, 1, 1)["line"], "Abschnitt 2: 2× Stempel")
-	assert_string_contains(StageText.peek(state, 1, 1)["hint"], "mindestens selten")
+	assert_string_contains(StageText.peek(state, 1, 1)["hint"], "für sich gewürfelt")
 	var item := PotPrize.money_piece(Pack.RARITY_RARE)
 	run.pot.add_loot(item)
 	run.stage.note_earned(0, [{"item": item, "extra": false}])

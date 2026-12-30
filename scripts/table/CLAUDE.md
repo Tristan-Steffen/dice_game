@@ -115,7 +115,7 @@ EIN Schacht für alles, was der Tisch präsentiert oder einzieht. Instanzen in `
 ## Wo die Möbel stehen
 - Alle Lagen rechnet `scene_root` aus den Nachbarn (`_setup_table_screen`, `_hub_center`, `WorkshopView.drum_layout`), nie aus festen Pixeln. Zwischen Stationen liegt sichtbare Luft, innerhalb einer Station weniger; die Maße sind Konstanten (`SHOP_LEFT_WORLD`, `PressBenchView.SIDE_GAP_UNITS`, `PressBenchView.MATRIX_GAP_UNITS`, `WorkshopView.INFO_GAP`).
 - Die Prägebank steht auf einem Sockel und verdeckt aus der Schräge, was hinter ihr liegt: ihre Fuge ist darum breiter als die übrigen.
-- Matrix und Lager enden gemeinsam auf der Außenkante des Hub-Rahmens (`hub_bottom`); der Vorrat (drei Reihen) steht oben bündig mit der Bank, zwischen ihm und dem Lager bleibt freies Deck; der Info-Schirm steht zwischen ANWENDEN und ENDZIFFER. Probe `tools/godot_table_air_probe.gd`.
+- Matrix und Lager enden gemeinsam auf der Außenkante des Hub-Rahmens (`hub_bottom`); der Vorrat (fünf Reihen, die letzten zwei als leere Kassetten) steht oben bündig mit der Bank, zwischen ihm und dem Lager bleibt freies Deck; der Info-Schirm steht zwischen ANWENDEN und ENDZIFFER. Probe `tools/godot_table_air_probe.gd`.
 
 ## Der Vorrat: Bühne
 Der Vorrat (`DiceTrayView`, Regeln in `scripts/dice/CLAUDE.md`) steht auf EINER Hebebühne, `pool_shaft`; `scene_root._pool_shaft_on` ist ihr EINER Schreiber.

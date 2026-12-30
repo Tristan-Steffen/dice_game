@@ -328,8 +328,10 @@ func test_the_plate_counts_the_uses_left() -> void:
 func test_the_supply_scene_seats_every_block() -> void:
 	var pool := (load("res://scenes/dice_pool_tray.tscn") as PackedScene).instantiate() as DiceTrayView
 	add_child_autofree(pool)
-	assert_eq(pool.rows * pool.columns, GameRun.POOL_SIZE)
-	assert_eq(pool.slot_roots.size(), GameRun.POOL_SIZE)
+	assert_eq([pool.rows, pool.columns], [GameRun.BLOCK_SEATS, GameRun.BLOCK_SIZE])
+	pool.fill(GameRun.new_run().owned_pool)
+	for i in pool.slot_roots.size():
+		assert_eq(pool.slot_defs[i] != null, i < GameRun.POOL_SIZE, "über den Blöcken bleiben die Kassetten leer")
 
 func test_each_block_is_a_tray_lit_in_its_row_state() -> void:
 	var sled := _sled()

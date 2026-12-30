@@ -49,8 +49,8 @@ func _idle() -> bool:
 func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
-## Wirft echte Würfel und bietet die Hand an; danach stehen die Vorschauen an den Balken.
-func _throw() -> void:
+## Wirft echte Würfel und nimmt die Hand; nach der Zählung stehen die Vorschauen an den Balken.
+func _throw(take := true) -> void:
 	await _ready_for_hand()
 	game.call("_on_throw_button_pressed")
 	await _until("wurf", func() -> bool: return bool(game.get("has_rolled_current_hand")) and int(game.get("phase")) == IDLE)
@@ -59,6 +59,8 @@ func _throw() -> void:
 	for i in dice.count():
 		dice.set_selected(i, true)
 	await _wait(0.2)
+	if not take:
+		return
 	for i in dice.count():
 		if int(game.get("phase")) == IDLE:
 			game.call("_on_take_button_pressed")
@@ -196,8 +198,7 @@ func _play() -> void:
 	run._grant_charm(Charm.gallows_reprieve())
 	for i: int in [Stage.CENTER, Stage.AMOUNT]:
 		run.stage.bars[i]["points"] = float(run.stage.bars[i]["goal"]) * 0.95
-	await _throw()
-	game.call("_cancel_bar_choice")
+	await _throw(false)
 	game.call("_on_farkle")
 	await _until("licht", func() -> bool: return bool(game.get("_assign_running")))
 	await _watch("galgenfrist", [0.8, 2.0])

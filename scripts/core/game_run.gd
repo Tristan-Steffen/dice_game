@@ -30,9 +30,13 @@ signal expansions_changed
 
 ## BLOCK_COUNT Blöcke zu BLOCK_SIZE, jeder spielt USES_PER_BLOCK Hände je Etappe.
 const BLOCK_COUNT := 3
+## Reihen des Vorrats: die über BLOCK_COUNT stehen als leere Kassetten da, bis die Zahl der Blöcke einstellbar ist.
+const BLOCK_SEATS := 5
 const POOL_SIZE := BLOCK_COUNT * BLOCK_SIZE
 const USES_PER_BLOCK := 2
 const START_MONEY := 25  # [U]
+## Grundeinkommen je gewonnener Etappe. [U]
+const STAGE_INCOME := 10
 ## Je PROJEKTOR ein Charm-Platz; jeder hängt an einem der USB-Ports des Tisches.
 const START_PROJECTORS := 3
 const MAX_PROJECTORS := 10
@@ -1379,7 +1383,8 @@ func starter_fires() -> bool:
 		DiceScoring.CTX_PATHS: paths})
 
 ## Mißt eine gewertete Hand (UsageMeter), nach ihrer Schrittliste und vor book_combo_scored; ändert nur usage.
-func measure_hand(key: String, values: Array[int], materials: Array[String], ctx: Dictionary, total: float) -> void:
+func measure_hand(key: String, values: Array[int], materials: Array[String], ctx: Dictionary, total: float,
+		into: UsageMeter = null) -> void:
 	for id in owned_charm_ids():
 		usage.see(ItemPath.charm(id))
 	for row: int in combo_parts:
@@ -1389,7 +1394,7 @@ func measure_hand(key: String, values: Array[int], materials: Array[String], ctx
 	for def in owned_pool:
 		if def != null and def.essence_id != "":
 			usage.see(ItemPath.essence(def.essence_id))
-	usage.measure(key, values, charm_ids(), materials, scoring_parts(), ctx, total)
+	(into if into != null else usage).measure(key, values, charm_ids(), materials, scoring_parts(), ctx, total)
 
 ## Merkt, was ein Charm zahlte, dessen Meisterschritt danach fragt.
 func note_path_paid(charm_id: String, amount: int) -> void:
@@ -2665,7 +2670,7 @@ func resolve_side_bets(result: Dictionary) -> Array[SideBet]:
 
 ## Gesetzt vom Sieg der Etappe, gelöscht von take_pot: nur dann wird genommen.
 var pot_payout_pending := false
-## Der Wartungsvertrag der Etappe ist gezahlt (round_cleared_income ist idempotent).
+## Das Einkommen der Etappe ist gezahlt (round_cleared_income ist idempotent).
 var _round_income_paid := false
 
 ## Überflieger und Jackpotglocke, schon gebucht (CharmEffects.bar_income_entries).
@@ -2675,15 +2680,14 @@ func _pay_bar_charms(levels: int, legendary: int) -> Array[Dictionary]:
 		add_money(int(entry["amount"]))
 	return out
 
-## Die gewonnene Etappe endet: der Wartungsvertrag zahlt, einmal ({} = schon gezahlt).
+## Die gewonnene Etappe endet: Grundeinkommen und Wartungsvertrag zahlen, einmal ({} = schon gezahlt).
 func round_cleared_income() -> Dictionary:
 	if _round_income_paid:
 		return {}
 	_round_income_paid = true
-	var income := rig.keep_income()
-	if income > 0:
-		add_money(income)
-	return {"money": income}
+	var keep := rig.keep_income()
+	add_money(STAGE_INCOME + keep)
+	return {"money": STAGE_INCOME + keep, "base": STAGE_INCOME, "keep": keep}
 
 ## Der Topf der gewonnenen Etappe ({} = nichts wartet): bucht die ganze Beute atomar und legt DANACH das Angebot aus
 ## (offer), denn seine Karten lesen Energie, Projektoren und Essenzen. Beleg von _book_items, dazu {loot}.

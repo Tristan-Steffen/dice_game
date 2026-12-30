@@ -28,6 +28,15 @@ func test_a_charm_without_points_has_no_share() -> void:
 	assert_eq(meter.entries["charm:interest_penny"], {"hands": 1, "share": 0.0})
 	assert_almost_eq(_share(meter, "charm:house_joker"), 4.0 / (DiceScoring.mult_for(PAIR) + 4.0), 0.0001)
 
+func test_a_hand_measured_aside_counts_like_one_measured_here() -> void:
+	var meter := _measure([Charm.HOUSE_JOKER], [2, 2])
+	var share := _share(meter, "charm:house_joker")
+	meter.absorb(_measure([Charm.HOUSE_JOKER], [2, 2]))
+	meter.absorb(_measure([Charm.INTEREST_PENNY], [2, 2]))
+	assert_eq(meter.entries["charm:house_joker"]["hands"], 2)
+	assert_almost_eq(_share(meter, "charm:house_joker"), share * 2.0, 0.0001)
+	assert_eq(meter.entries["charm:interest_penny"]["hands"], 1)
+
 func test_only_what_can_still_rise_is_measured() -> void:
 	var ctx := {DiceScoring.CTX_PATHS: {"charm:house_joker": ItemPath.last("charm:house_joker")}}
 	assert_eq(_measure([Charm.HOUSE_JOKER, Charm.GOLDSMITH], [2, 2], {}, ctx).entries, {})

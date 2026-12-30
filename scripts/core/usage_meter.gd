@@ -12,6 +12,13 @@ func note(key: String, share: float) -> void:
 	entry["hands"] += 1
 	entry["share"] += clampf(share, 0.0, 1.0)
 
+## Übernimmt eine beiseite gemessene Hand (GameRun.measure_hand mit into).
+func absorb(other: UsageMeter) -> void:
+	for key: String in other.entries:
+		var entry: Dictionary = entries.get_or_add(key, {"hands": 0, "share": 0.0})
+		entry["hands"] += int(other.entries[key]["hands"])
+		entry["share"] += float(other.entries[key]["share"])
+
 func see(key: String) -> void:
 	seen[key] = true
 

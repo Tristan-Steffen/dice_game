@@ -215,8 +215,8 @@ func test_wraparound_flips_at_the_exact_limit_once_per_leg() -> void:
 func test_maintenance_pays_each_cleared_round() -> void:
 	_install(Patch.MAINTENANCE, 1)
 	var r := run.round_cleared_income()
-	assert_eq(int(r["money"]), 2)
-	assert_eq(run.money, 2)
+	assert_eq(int(r["keep"]), 2)
+	assert_eq(run.money, GameRun.STAGE_INCOME + 2)
 
 func test_cold_storage_keeps_the_loot() -> void:
 	_install(Patch.COLD_STORAGE)

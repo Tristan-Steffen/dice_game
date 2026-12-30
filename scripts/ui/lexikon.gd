@@ -437,8 +437,8 @@ static func _build_concepts() -> void:
 		"Die Betriebswährung des Casinos, angezeigt als ⚡ und gelagert in der Akku-Bank. Energie kommt aus Kupfer-Seiten, der Beute und aus Charms. Ausgegeben wird sie im Schwarzmarkt und in der Werkstatt.",
 		CAT_BEGRIFFE)
 	_add(GELD, "Geld",
-		"Die Währung $; ein Lauf beginnt mit $%d. Geld bringen die Chips der Beute, gewertete Gold-Seiten, viele Charms und der Verkauf eines Charms. Beute, die keinen Platz findet, zahlt ihren Ladenpreis. Ausgegeben wird es im Regal des Ladens: für Charms, Pakete und Nachschub; der Schwarzmarkt nimmt nur ⚡. Das Chip-Tray zeigt dein Geld als Chips in %d Werten, von $%d bis $%s." % [
-			GameRun.START_MONEY, ChipTrayView.VALUES.size(), ChipTrayView.VALUES[0], BigNumber.grouped(ChipTrayView.VALUES[ChipTrayView.TOP])],
+		"Die Währung $; ein Lauf beginnt mit $%d, und jede gewonnene Etappe zahlt $%d. Mehr bringen die Chips der Beute, gewertete Gold-Seiten, viele Charms und der Verkauf eines Charms. Beute, die keinen Platz findet, zahlt ihren Ladenpreis. Ausgegeben wird es im Regal des Ladens: für Charms, Pakete und Nachschub; der Schwarzmarkt nimmt nur ⚡. Das Chip-Tray zeigt dein Geld als Chips in %d Werten, von $%d bis $%s." % [
+			GameRun.START_MONEY, GameRun.STAGE_INCOME, ChipTrayView.VALUES.size(), ChipTrayView.VALUES[0], BigNumber.grouped(ChipTrayView.VALUES[ChipTrayView.TOP])],
 		CAT_BEGRIFFE)
 	_add(AUSLOESUNG, "Auslösung",
 		"Ein volles Feuern eines gewerteten Würfels: Augen, Material und Charms zählen einmal. Essenzen wie Argon lassen den ganzen Würfel mehrfach auslösen, Quarz legt je Seite Auslösungen obendrauf - Würfel-Faktor und Seiten-Faktor multiplizieren sich.",
@@ -465,10 +465,10 @@ static func _build_concepts() -> void:
 		"Die gewertete Hand eines Wurfs: Pasch, Straße, Full House und Verwandte. Was physisch liegt, gewinnt - die höchste Kategorie zählt, nie die punktreichste. Je drei Kombinationen bilden eine Reihe und teilen sich deren Module; Punkte und Mult hat jede für sich.",
 		CAT_BEGRIFFE)
 	_add(BALKEN, "Balken",
-		"Drei Balken liegen über der Grube, und sie bleiben den ganzen Lauf: ihre Punkte, ihre Kosten und was sie geben. Jede genommene Hand geht ganz an EINEN von ihnen, und du wählst ihn, nachdem du gesehen hast, was sie an jedem wert ist. Die Mitte zahlt Beute und bringt Level; sie läuft über, eine Hand kann viele Level füllen. Links wächst die Menge, rechts der Aufstieg, beide erst, wenn der Balken ganz voll ist; je Hand werden sie höchstens einmal voll, der Rest verfällt. Alle beginnen bei %s Punkten, jeder volle kostet beim nächsten Mal mehr, und das immer schneller." % BigNumber.grouped(int(Stage.COST_START)),
+		"Drei Balken liegen über der Grube, und sie bleiben den ganzen Lauf: ihre Punkte, ihre Kosten und was sie geben. Jede genommene Hand geht ganz an EINEN von ihnen. Was sie wert ist, zeigt erst die Zählung nach dem NEHMEN; dann wählst du ihren Balken, zurück geht es nicht mehr. Die Mitte zahlt Beute und bringt Level; sie läuft über, eine Hand kann viele Level füllen. Links wächst die Menge, rechts der Aufstieg, beide erst, wenn der Balken ganz voll ist; je Hand werden sie höchstens einmal voll, der Rest verfällt. Alle beginnen bei %s Punkten, jeder volle kostet beim nächsten Mal mehr, und das immer schneller." % BigNumber.grouped(int(Stage.COST_START)),
 		CAT_BEGRIFFE)
 	_add(ABSCHNITT, "Abschnitt",
-		"Die Teile des mittleren Balkens: erst %d, alle %d Level einer mehr, höchstens %d. Sie teilen ihn nur, seine Kosten ändern sie nicht. Unter jedem liegt sein Stück als Rohling, dem man nur die Art ansieht. Ist der Abschnitt voll, fällt es in die Grube und zeigt dort, was es ist und wie selten. Der letzte zahlt %d Stücke seiner Art, jedes für sich gewürfelt und mindestens selten. Steht ×3 darin, zahlt er drei. Die Balken links und rechts haben keine Abschnitte." % [
+		"Die Teile des mittleren Balkens: erst %d, alle %d Level einer mehr, höchstens %d. Sie teilen ihn nur, seine Kosten ändern sie nicht. Unter jedem liegt sein Stück als Rohling, dem man nur die Art ansieht. Ist der Abschnitt voll, fällt es in die Grube und zeigt dort, was es ist und wie selten. Der letzte zahlt %d Stücke seiner Art, jedes für sich gewürfelt. Steht ×3 darin, zahlt er drei. Die Balken links und rechts haben keine Abschnitte." % [
 			Stage.START_SECTIONS, Stage.LEVELS_PER_SECTION, Stage.MAX_SECTIONS, StageRewards.BIG_COUNT],
 		CAT_BEGRIFFE)
 	_add(LEVEL, "Level",
@@ -485,7 +485,7 @@ static func _build_concepts() -> void:
 		"Der linke Balken. Ist er ganz voll, bekommt jeder Abschnitt der sichtbaren Mitte, der noch nicht verdient ist, ein Stück seiner Art mehr; ein halb voller gibt nichts. Das stapelt sich und bleibt auch über das Ende der Etappe. Ist die Mitte voll, ist es verbraucht: das nächste Level zahlt wieder normal.",
 		CAT_BEGRIFFE)
 	_add(AUFSTIEG, "Aufstieg",
-		"Der rechte Balken. Er nennt die Chance, daß ein Stück der Mitte ungewöhnlich oder besser wird: zu Beginn %d %%, nach dem ersten vollen Balken %d %%, und jeder weitere hebt sie, für den ganzen Lauf. Auch die höheren Seltenheiten werden häufiger, aber nie häufiger als die Stufe darunter. Die Stücke des letzten Abschnitts sind mindestens selten. Dieselben Chancen gelten für die Ware im Laden. Die Chancentafel neben der Grube zeigt, wie selten ein Stück gerade wird. Was schon liegt, ändert sich nicht." % [
+		"Der rechte Balken. Er nennt die Chance, daß ein Stück der Mitte ungewöhnlich oder besser wird: zu Beginn %d %%, nach dem ersten vollen Balken %d %%, und jeder weitere hebt sie, für den ganzen Lauf. Auch die höheren Seltenheiten werden häufiger, aber nie häufiger als die Stufe darunter. Dieselben Chancen gelten für die Ware im Laden. Die Chancentafel neben der Grube zeigt, wie selten ein Stück gerade wird. Was schon liegt, ändert sich nicht." % [
 			roundi(Stage.rise_at(0) * 100.0), roundi(Stage.rise_at(1) * 100.0)],
 		CAT_BEGRIFFE)
 	_add(REGEL, "Regel",
