@@ -12,6 +12,7 @@ func before_each() -> void:
 	run = GameRun.new_run()
 
 func after_each() -> void:
+	Prestige.ENABLED = false
 	GameRun.secret_projector_chance = GameRun.SECRET_PROJECTOR_CHANCE
 
 func _rng(seed_value := 3) -> RandomNumberGenerator:
@@ -62,6 +63,7 @@ func _assert_refused(index: int, charm := -1, block := -1, why := "") -> void:
 # --- Lagen ---
 
 func test_the_lead_decides_between_ahead_and_on_track() -> void:
+	Prestige.ENABLED = true
 	for row: Array in [[10, RunOffer.ON_TRACK, 0, 0], [14, RunOffer.ON_TRACK, 4, 0], [15, RunOffer.AHEAD, 5, 2], [17, RunOffer.AHEAD, 7, 3],
 			[40, RunOffer.AHEAD, 30, 15]]:
 		before_each()
@@ -107,6 +109,7 @@ func test_the_other_stages_offer_nothing() -> void:
 # --- Karten ---
 
 func test_the_cards_name_what_they_give_and_take() -> void:
+	Prestige.ENABLED = true
 	_win_at(3, 15)
 	var texts: Array = run.offer["cards"].map(func(card: Dictionary) -> Array: return [card["gives"], card["takes"]])
 	var essence := Essence.by_id(run.offer["cards"][0]["essence"])
@@ -123,6 +126,7 @@ func test_the_cards_name_what_they_give_and_take() -> void:
 	assert_eq(run.offer["cards"].map(func(card: Dictionary) -> bool: return card["needs_block"]), [false, true, false])
 
 func test_cards_nobody_can_fulfil_stay_out() -> void:
+	Prestige.ENABLED = true
 	run.projectors = GameRun.MAX_PROJECTORS
 	_win_at(3, 15)
 	assert_eq(_ids(), [RunOffer.ESSENCE, RunOffer.PRESTIGE])
@@ -206,6 +210,7 @@ func test_a_pot_that_fills_the_last_port_drops_the_projector_card() -> void:
 # --- Buchen ---
 
 func test_every_ahead_card_raises_all_later_goals() -> void:
+	Prestige.ENABLED = true
 	for id: String in RunOffer.CARDS[RunOffer.AHEAD]:
 		before_each()
 		_win_at(3, 17)
@@ -326,6 +331,7 @@ func test_a_relieved_goal_can_still_be_missed() -> void:
 	assert_eq(run.take_pot(), {}, "eine Niederlage legt nichts aus")
 
 func test_prestige_counts_only_at_the_raised_goal_and_multiplies() -> void:
+	Prestige.ENABLED = true
 	_win_at(3, 16)
 	_book(RunOffer.PRESTIGE)
 	assert_eq([run.prestige_pending, run.prestige_deals], [true, 0])

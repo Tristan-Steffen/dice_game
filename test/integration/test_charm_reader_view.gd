@@ -78,3 +78,37 @@ func test_a_long_name_shrinks_to_fit_beside_its_counter() -> void:
 	var alone := reader.name_label.font_size
 	reader.set_badge("+12")
 	assert_lte(reader.name_label.font_size, alone, "neben dem Zähler bleibt weniger Breite")
+
+func test_the_lens_takes_the_light_of_a_way_and_goes_dark_when_empty() -> void:
+	reader.set_charm(Charm.house_joker())
+	var plain := reader.lens_color()
+	reader.set_light(CharmRowView.light_of(CharmWay.JOKER_CRIT))
+	assert_ne(reader.lens_color(), plain)
+	reader.set_charm(null)
+	assert_eq(reader.lens_color(), CharmReaderView.DARK)
+
+func test_a_call_lights_the_reader_and_ranks_between_sale_and_offer() -> void:
+	reader.set_charm(Charm.house_joker())
+	reader.set_badge("+4")
+	reader.set_offer("$12")
+	var rest := reader.glow_color()
+	var halo := reader.halo_color()
+	reader.set_call("AUSBAU")
+	assert_eq(reader.display_text(), "AUSBAU")
+	assert_string_contains(reader.name_text(), "HAUSJOKER")
+	assert_gt(reader.glow_color().b, rest.b * 1.5)
+	assert_gt(reader.halo_color().b, halo.b)
+	reader.set_sale("VERKAUF $4")
+	assert_eq(reader.display_text(), "VERKAUF $4")
+	reader.set_sale("")
+	reader.set_call("")
+	assert_eq(reader.display_text(), "$12")
+	assert_eq([reader.glow_color(), reader.halo_color()], [rest, halo])
+
+func test_a_flash_falls_back_to_the_call() -> void:
+	reader.set_charm(Charm.house_joker())
+	reader.set_call("AUSBAU")
+	var called := reader.glow_color()
+	reader.flash()
+	await wait_seconds(0.6)
+	assert_almost_eq(reader.glow_color().b, called.b, 0.02)

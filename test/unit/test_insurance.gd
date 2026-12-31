@@ -3,6 +3,12 @@ extends GutTest
 
 const Drive := preload("res://test/stage_drive.gd")
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func _run(level: int) -> GameRun:
 	var prestige := Prestige.new()
 	prestige.levels = {Upgrade.INSURANCE: level}

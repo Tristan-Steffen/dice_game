@@ -44,6 +44,8 @@ const APPEAR_TIME := 0.35
 const DARK := Color(0.05, 0.06, 0.07)
 const RING_REST := 0.62
 const RING_FLASH := 2.2
+## So hell steht der Projektor, dem ein Angebot im Regal gilt.
+const RING_CALL := 1.5
 const LENS_COLOR := Color(0.25, 0.9, 1.0)
 const DISPLAY_TEXT := Color(1.4, 1.16, 0.14)
 const SELL_TEXT := Color(1.5, 1.24, 0.15)
@@ -63,6 +65,8 @@ var _shell: Node3D
 var _lens_at := LENS
 var _parts := {}  # Name -> MeshInstance3D
 var _flash_tween: Tween
+var _light := LENS_COLOR
+var _call := ""
 var _badge := ""
 var _sale := ""
 var _offer := ""
@@ -185,6 +189,23 @@ func set_charm(value: Charm) -> void:
 		_build()
 	_refresh()
 
+## Farbe der Linse: ausgebaut die Wertungsart der Richtung, sonst LENS_COLOR.
+func set_light(color: Color) -> void:
+	_light = color
+	if _lens != null:
+		_lens.albedo_color = CharmDiskView.energized(_light, 1.4) if charm != null else DARK
+
+func lens_color() -> Color:
+	return _lens.albedo_color if _lens != null else DARK
+
+## Ein Angebot im Regal gilt diesem Charm: er leuchtet und nennt es neben seinem Namen ("" = keines).
+func set_call(text: String) -> void:
+	if text == _call:
+		return
+	_call = text
+	if _glow != null:
+		_refresh()
+
 ## Der Zähler-Chip des Charms (leer = nichts).
 func set_badge(text: String) -> void:
 	_badge = text
@@ -208,18 +229,31 @@ func display_text() -> String:
 func _refresh() -> void:
 	var lit := charm != null
 	var tint := CharmDiskView.rarity_color(charm.rarity) if lit else DARK
-	_glow.albedo_color = CharmDiskView.energized(tint, RING_REST) if lit else DARK
-	_lens.albedo_color = CharmDiskView.energized(LENS_COLOR, 1.4) if lit else DARK
+	if lit:
+		_paint_glow(_rest())
+	else:
+		_glow.albedo_color = DARK
+		_halo.set_shader_parameter("tint", Color.BLACK)
+	set_light(_light)
 	_eject.albedo_color = Color(0.18, 0.18, 0.2) if lit else Color(0.06, 0.06, 0.07)
 	_plug.albedo_color = CharmDiskView.energized(tint, RING_REST) if lit else STANDBY
-	_halo.set_shader_parameter("tint", tint * HALO_REST if lit else Color.BLACK)
 	_write_display()
+
+func _rest() -> float:
+	return RING_CALL if _call != "" else RING_REST
+
+## Leuchtteile und Lichthof gemeinsam in einer Energie.
+func _paint_glow(energy: float) -> void:
+	var tint := CharmDiskView.rarity_color(charm.rarity) if charm != null else DARK
+	_glow.albedo_color = CharmDiskView.energized(tint, energy)
+	_halo.set_shader_parameter("tint", tint * remap(energy, RING_REST, RING_FLASH, HALO_REST, HALO_FLASH))
 
 func _write_display() -> void:
 	if display_label == null:
 		return
 	var selling := _sale != "" and charm != null
-	display_label.text = _sale if selling else ((_offer if _offer != "" else _badge) if charm != null else "")
+	var beside := _call if _call != "" else (_offer if _offer != "" else _badge)
+	display_label.text = _sale if selling else (beside if charm != null else "")
 	display_label.modulate = SELL_TEXT if selling else DISPLAY_TEXT
 	# Der Preis steht mittig allein, der Zähler rechtsbündig neben dem Namen.
 	var right := DISPLAY_CENTER.z + DISPLAY_SIZE.x * 0.5 - DISPLAY_PAD
@@ -248,17 +282,15 @@ func name_text() -> String:
 func flash() -> void:
 	if charm == null:
 		return
-	var tint := CharmDiskView.rarity_color(charm.rarity)
 	if _flash_tween != null:
 		_flash_tween.kill()
 	var paint := func(energy: float) -> void:
-		_glow.albedo_color = CharmDiskView.energized(tint, energy)
-		_halo.set_shader_parameter("tint", tint * remap(energy, RING_REST, RING_FLASH,
-			HALO_REST, HALO_FLASH))
+		if charm != null:
+			_paint_glow(energy)
 	_flash_tween = create_tween()
-	_flash_tween.tween_method(paint, RING_REST, RING_FLASH, 0.08) \
+	_flash_tween.tween_method(paint, _rest(), RING_FLASH, 0.08) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_flash_tween.tween_method(paint, RING_FLASH, RING_REST, 0.4) \
+	_flash_tween.tween_method(paint, RING_FLASH, _rest(), 0.4) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func glow_color() -> Color:

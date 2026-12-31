@@ -107,7 +107,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var tail_slot: int = shape["tail_slot"]
 	var singles: Array[int] = []
 	if charm_ids.has(Charm.METRONOME):
-		singles = DiceScoring.single_trigger_slots(eye_slots, dice, charm_ids, ctx, int(shape["echo_slot"]), tail_slot, participating, chip, rig, materials)
+		singles = DiceScoring.single_trigger_slots(eye_slots, dice, charm_ids, ctx, int(shape["echo_slot"]), tail_slot, participating, chip, rig, materials, key)
 
 	# 1. Kombination: feste Punkte + Kategorie-Mult, PUR.
 	# Der Dreifache Boden reist NICHT stillschweigend in dieser Zahl mit - er
@@ -197,7 +197,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		if has_die_bonus:
 			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
 				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, block_hands, paths)
-				+ CharmEffects.grind_retriggers(DiceScoring.equal_faces_for(ctx, i), charm_ids, paths), eye_slots.size(), tail_slot,
+				+ CharmEffects.extra_die_triggers(DiceScoring.equal_faces_for(ctx, i), charm_ids, paths, key, in_combination), eye_slots.size(), tail_slot,
 				in_combination, chip, ends.x, ends.y, paths)
 			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
 				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info), charm_ids), essence_ids,
@@ -341,7 +341,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					crit_steps.append(_crit_step(essence_crit, -1, base, mult, charm_ids))
 				var crit_indices_now: Array[int] = []
 				for j in charm_ids.size():
-					var cx := CharmEffects.die_charm_crit_at(j, i, dice, charm_ids, key, scored, shown, paths)
+					var cx := CharmEffects.die_charm_crit_at(j, i, dice, charm_ids, key, scored, shown, paths, t == 0 and f == 0)
 					if is_equal_approx(cx, 1.0):
 						continue
 					crits += 1
@@ -517,7 +517,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 			+ CharmEffects.boot_mult_at(j, charm_ids, ctx)
 		# Krit: eigener Hook, wirkt im Schritt als Mult-Faktor; crit_x bleibt
 		# separat sichtbar, damit die UI Krits inszenieren kann.
-		var crit_x := CharmEffects.charm_crit_at(j, dice, charm_ids, ctx, participating, key, scored)
+		var crit_x := CharmEffects.charm_crit_at(j, dice, charm_ids, ctx, participating, key, scored, materials)
 		if not is_equal_approx(crit_x, 1.0):
 			crits += 1
 		var mult_x := crit_x

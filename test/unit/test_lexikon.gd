@@ -7,8 +7,10 @@ func before_each() -> void:
 	BarRule.ENABLED = true
 	SideBet.ENABLED = true
 	ExpansionRig.ENABLED = true
+	Prestige.ENABLED = true
 
 func after_each() -> void:
+	Prestige.ENABLED = false
 	BarRule.ENABLED = false
 	SideBet.ENABLED = false
 	ExpansionRig.ENABLED = false
@@ -18,8 +20,10 @@ func test_parked_mechanics_are_silent() -> void:
 	BarRule.ENABLED = false
 	SideBet.ENABLED = false
 	ExpansionRig.ENABLED = false
+	Prestige.ENABLED = false
 	assert_true(Lexikon.ids_in_category(Lexikon.CAT_REGELN).is_empty())
-	for id in [Lexikon.REGEL, Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.ANSAGE, Lexikon.NEBENWETTE]:
+	for id in [Lexikon.REGEL, Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.ANSAGE, Lexikon.NEBENWETTE,
+			Lexikon.PRESTIGE, Lexikon.FREIWURF, Lexikon.VERSICHERUNG, Lexikon.ZUGABE]:
 		assert_true(Lexikon.parked(id))
 		assert_false(Lexikon.has_entry(id), id)
 	assert_true(Lexikon.ids_in_category(Lexikon.CAT_EXPANSIONS).is_empty())

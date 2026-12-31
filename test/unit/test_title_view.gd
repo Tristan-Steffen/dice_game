@@ -8,7 +8,12 @@ const Drive := preload("res://test/stage_drive.gd")
 
 var view: TitleView
 
+func after_each() -> void:
+	Prestige.ENABLED = false
+
+## Hier mit Prestige, ohne steht es in test_new_run_view; der Schalter wählt die Karten beim Bauen.
 func before_each() -> void:
+	Prestige.ENABLED = true
 	view = TitleView.new()
 	view.size = Vector2(1000, 1050)
 	add_child_autofree(view)

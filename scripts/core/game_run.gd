@@ -195,12 +195,13 @@ var ash_fumbles: int = 0
 static func new_run(prestige: Prestige = null) -> GameRun:
 	var run := GameRun.new()
 	if prestige != null:
-		run.perks = prestige.levels.duplicate()
-		run.paths = prestige.paths.duplicate()
 		run.start_set = prestige.start_set
-		run.promised = prestige.promised.duplicate()
-		run.opening_free_pack = run.perk(Upgrade.OPENING_PACK) > 0
 		run.cost_step = prestige.step
+		if Prestige.ENABLED:
+			run.perks = prestige.levels.duplicate()
+			run.paths = prestige.paths.duplicate()
+			run.promised = prestige.promised.duplicate()
+			run.opening_free_pack = run.perk(Upgrade.OPENING_PACK) > 0
 	for i in POOL_SIZE:
 		run.owned_pool.append(DieDefinition.standard())
 	run.money = START_MONEY
@@ -208,9 +209,9 @@ static func new_run(prestige: Prestige = null) -> GameRun:
 	run._roll_secret_stock()  # der Schwarzmarkt steht ab dem Eröffnungsladen offen
 	return run
 
-## Startsatz: Würfel des ersten Blocks, Geld und Projektoren; ohne seine Aufwertung immer der normale.
+## Startsatz: Würfel des ersten Blocks, Geld und Projektoren; mit Prestige ist er ohne seine Aufwertung immer der normale.
 func _lay_start_set() -> void:
-	if perk(Upgrade.START_SET) <= 0 or not StartSet.CATALOG.has(start_set):
+	if (Prestige.ENABLED and perk(Upgrade.START_SET) <= 0) or not StartSet.CATALOG.has(start_set):
 		start_set = StartSet.NORMAL
 	var kit: Dictionary = StartSet.CATALOG[start_set]
 	for die: DieDefinition in owned_pool.slice(0, BLOCK_SIZE):
@@ -228,6 +229,7 @@ func perk(id: String) -> int:
 
 ## Wirkende Charm-ids für Wertungen: Totems (Papagei/Echo) liefern die id ihres
 ## Nachbarn statt der eigenen; ein Totem auf Totem/Leere bleibt wirkungslos.
+## Ein ausgebauter Charm nennt seine Richtung (CharmWay), nicht sich selbst.
 func charm_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for entry in _resolved_charms():
@@ -249,7 +251,7 @@ func charm_slots() -> Array[int]:
 func _resolved_charms() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for i in owned_charms.size():
-		var charm_id := owned_charms[i].id
+		var charm_id := owned_charms[i].effect_id()
 		match charm_id:
 			Charm.PARROT_TOTEM:
 				charm_id = _neighbor_id(i - 1)
@@ -269,7 +271,7 @@ func owned_charm_ids() -> Array[String]:
 func _neighbor_id(index: int) -> String:
 	if index < 0 or index >= owned_charms.size():
 		return ""
-	var neighbor_id := owned_charms[index].id
+	var neighbor_id := owned_charms[index].effect_id()
 	if neighbor_id == Charm.PARROT_TOTEM or neighbor_id == Charm.ECHO_TOTEM:
 		return ""  # Totems kopieren keine Totems
 	return neighbor_id
@@ -372,6 +374,44 @@ func swap_charm(index: int, charm: Charm, price: int) -> bool:
 		return false
 	sell_charm(index)
 	return purchase_charm(charm, price)
+
+# --- Ausbau im Laden (CharmWay, docs/plan_charm_ausbau_laden.md) ---
+
+## Welche Richtungen in diesem Lauf auslagen und welche gekauft wurden; Prestige zählt sie über die Läufe.
+var ways_seen: Array[String] = []
+var ways_bought: Array[String] = []
+
+func note_way_seen(way: String) -> void:
+	if not ways_seen.has(way):
+		ways_seen.append(way)
+
+## Der Platz des eigenen, noch unausgebauten Charms, dem dieses Angebot gilt (-1 = es gilt nicht mehr).
+func way_target(offer: Charm) -> int:
+	if offer == null or offer.way == "":
+		return -1
+	for i in owned_charms.size():
+		if owned_charms[i].id == offer.id and owned_charms[i].way == "":
+			return i
+	return -1
+
+func can_install_way(offer: Charm, price: int) -> bool:
+	return shop_open() and way_target(offer) >= 0 and can_afford(price)
+
+## Kauft den Ausbau: die neue Diskette ersetzt die alte am selben Platz, auch am vollen Dock. Alles oder nichts; der Verkaufswert
+## ist die Hälfte beider Preise, der Zustand des Exemplars bleibt.
+func install_way(offer: Charm, price: int) -> bool:
+	if not can_install_way(offer, price):
+		return false
+	var slot := way_target(offer)
+	var old := owned_charms[slot]
+	offer.sell_value = old.sell_value + mini(offer.sell_value, maxi(1, price))
+	offer.spent_charges = old.spent_charges
+	offer.switched_off = old.switched_off
+	add_money(-price)
+	owned_charms[slot] = offer
+	ways_bought.append(offer.way)
+	charms_changed.emit()
+	return true
 
 var projectors: int = START_PROJECTORS
 
@@ -1455,6 +1495,8 @@ func starter_fires() -> bool:
 ## Mißt eine gewertete Hand (UsageMeter), nach ihrer Schrittliste und vor book_combo_scored; ändert nur usage.
 func measure_hand(key: String, values: Array[int], materials: Array[String], ctx: Dictionary, total: float,
 		into: UsageMeter = null) -> void:
+	if not Prestige.ENABLED:
+		return  # gemessen wird nur für die Wahlen nach dem Lauf
 	for id in owned_charm_ids():
 		usage.see(ItemPath.charm(id))
 	for row: int in combo_parts:

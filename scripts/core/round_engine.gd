@@ -197,7 +197,7 @@ func throw(keep: Array[int] = []) -> Dictionary:
 		_pre_faces = faces_before
 		_pre_selected = selected.duplicate()
 		rerolls_this_hand += 1
-		pendulum_acc = CharmEffects.swing(pendulum_acc, thrown.size(), run.paths)
+		pendulum_acc = CharmEffects.swing(pendulum_acc, thrown.size(), run.paths, run.charm_ids())
 		if CharmEffects.is_full_reroll(thrown.size(), active.size(), run.paths):
 			full_reroll_stacks += 1
 	for i in thrown:
@@ -561,7 +561,7 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 		sel_defs, sel_faces, sel_materials, sel_scored, ids,
 		int(sel_shape["echo_slot"]), DiceScoring.counted_essences(sel_ctx, sel_order, ids), sel_order,
 		at_goal, run.block_mark(GameRun.MARK_HANDS), sel_participating, run.scoring_chip(key), breakdown.get("rig", {}),
-		0, run.paths))
+		0, run.paths, key))
 	remap_breakdown_to_slots(breakdown, hand_slots)
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
@@ -586,7 +586,7 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 			EssenceEffects.borrows_whole_hand(ids)), take_order,
 		at_goal, visible_slots(),
 		run.block_mark(GameRun.MARK_HANDS), run.block_mark(GameRun.MARK_BARE), discarded, combination,
-		0, take_parts, breakdown.get("rig", {}), run.paths)
+		0, take_parts, breakdown.get("rig", {}), run.paths, key)
 	run.note_bare_dice(report.bare_dice)
 	run.note_phosphor_stores(active, breakdown)
 	run.note_hand_counters(breakdown)
@@ -812,7 +812,7 @@ func _book_stage_end_charms(ids: Array[String], penny_basis: int) -> void:
 			run.old_penny_payouts, run.owned_packs.size(), run.stage_fumbles == 0, run.paths):
 		amounts[int(entry["charm_index"])] = int(entry["amount"])
 	for j in ids.size():
-		match ids[j]:
+		match CharmWay.base_of(ids[j]):
 			Charm.INTEREST_PENNY, Charm.GOLD_RUSH, Charm.OLD_PENNY, Charm.EMERGENCY_FUND, \
 					Charm.DEPOSIT_SHELF:
 				if amounts.has(j):

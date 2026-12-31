@@ -146,8 +146,14 @@ static func mult_bonus_once(i: int, values: Array[int], materials: Array[String]
 static func mult_once_for(face_material: String, value: int, charm_ids: Array[String], level: int = 1) -> int:
 	if face_material != DieMaterial.RUBY:
 		return 0
-	var eyes := mini(value, BLOOD_DIAMOND_CAP) if charm_ids.has(Charm.BLOOD_DIAMOND) else 0
-	return (_ruby_mult(level, value) + eyes) * payoff_repeats(level, charm_ids)
+	return (_ruby_mult(level, value) + diamond_mult(value, charm_ids)) * payoff_repeats(level, charm_ids)
+
+## Aufschlag des Blutdiamanten auf eine Rubin-Auslösung, je nach Ausbau.
+static func diamond_mult(value: int, charm_ids: Array[String]) -> int:
+	if charm_ids.has(CharmWay.DIAMOND_EYES):
+		return maxi(0, value) * CharmWay.value(CharmWay.DIAMOND_EYES)
+	var owned := charm_ids.has(Charm.BLOOD_DIAMOND) or charm_ids.has(CharmWay.DIAMOND_CRIT)
+	return mini(value, BLOOD_DIAMOND_CAP) if owned else 0
 
 ## Material-Krit EINER Auslösung: nur Glas kritet, in jeder Stufe. 1 = kein Krit;
 ## ein Faktor unter ×2 ist keiner (Stufe 3 mit höchster Ziffer 1, oder 0 Augen).
@@ -393,8 +399,8 @@ static func _quartz_at(materials: Array[String], i: int, level: int, charm_ids: 
 ## combination ist die engere Menge der Kombinationswürfel - leer heißt "beide
 ## gleich", was ohne diese beiden Erweiterungen immer stimmt.
 ## chip_parts: die Steckplätze der genommenen Kombination (Relais, Endstufe).
-## rig: das "rig" der Schrittliste in denselben Slots ({passed, extra}; {} ohne Expansions).
-static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], at_goal: bool = false, lying: Array[int] = [], block_hands: int = 0, block_bare_dice: int = 0, discard_defs: Array[DieDefinition] = [], combination: Array[int] = [], clause_growth: int = 0, chip_parts: Array = [], rig: Dictionary = {}, paths: Dictionary = {}) -> TakeReport:
+## rig: das "rig" der Schrittliste in denselben Slots ({passed, extra}; {} ohne Expansions). combo_key: die genommene Kombination.
+static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], at_goal: bool = false, lying: Array[int] = [], block_hands: int = 0, block_bare_dice: int = 0, discard_defs: Array[DieDefinition] = [], combination: Array[int] = [], clause_growth: int = 0, chip_parts: Array = [], rig: Dictionary = {}, paths: Dictionary = {}, combo_key: String = "") -> TakeReport:
 	var combo_slots := participating if combination.is_empty() else combination
 	var ends := ComboPartEffects.combo_ends(_take_order(order, participating), combo_slots)
 	# Die GEZEIGTEN Werte und der Schluss der Reihe: beide Achsen müssen exakt so
@@ -417,7 +423,7 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 	# Zündung - hier steht es nur noch als Summe, damit nichts doppelt bucht.
 	report.activation_money = activation_money_total(plan_activation_money(defs, face_indices,
 		materials, participating, charm_ids, echo_slot, essences, order, at_goal, block_hands, combination, chip_parts, rig,
-		clause_growth, paths))
+		clause_growth, paths, combo_key))
 	# Vor der ersten Mutation, wie im ctx der Wertung.
 	var equal_faces := equal_face_info(defs, face_indices)
 	var passed: Dictionary = rig.get("passed", {})
@@ -436,7 +442,7 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 		# Die beiden Achsen, exakt wie DiceScoring sie zählt.
 		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, shown_values, block_hands, paths)
-				+ CharmEffects.grind_retriggers(equal_faces.get(i, DiceScoring.NO_EQUAL_FACES), charm_ids, paths),
+				+ CharmEffects.extra_die_triggers(equal_faces.get(i, DiceScoring.NO_EQUAL_FACES), charm_ids, paths, combo_key, combo_slots.has(i)),
 			participating.size(), tail_slot, combo_slots.has(i), chip_parts, ends.x, ends.y, paths)
 		var face_triggers := face_trigger_count(shown, charm_ids, int(passed.get(i, 0))
 			+ quartz_activations(face_material, level, charm_ids), essence_ids, paths, CharmEffects.sixes_before(i, order, charm_values))
@@ -526,7 +532,7 @@ static func _keep_digits(defs: Array[DieDefinition], face_indices: Array[int], p
 ## Parameter wie apply_take_effects. Ergebnis je Slot:
 ##   {"groups": [{"firings": [int], "links": [int]}], "total": int}
 ## EINE Quelle: der Zug meldet die Summe als activation_money und bucht sie nicht.
-static func plan_activation_money(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], at_goal: bool = false, block_hands: int = 0, combination: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}, clause_growth: int = 0, paths: Dictionary = {}) -> Dictionary:
+static func plan_activation_money(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], at_goal: bool = false, block_hands: int = 0, combination: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}, clause_growth: int = 0, paths: Dictionary = {}, combo_key: String = "") -> Dictionary:
 	# Vor der ersten Mutation, wie im ctx der Wertung.
 	var equal_faces := equal_face_info(defs, face_indices)
 	var passed: Dictionary = rig.get("passed", {})
@@ -560,7 +566,7 @@ static func plan_activation_money(defs: Array[DieDefinition], face_indices: Arra
 		var level := EssenceEffects.boosted_level(face_level(defs[i], face), essence_ids)
 		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, shown_values, block_hands, paths)
-				+ CharmEffects.grind_retriggers(equal_faces.get(i, DiceScoring.NO_EQUAL_FACES), charm_ids, paths),
+				+ CharmEffects.extra_die_triggers(equal_faces.get(i, DiceScoring.NO_EQUAL_FACES), charm_ids, paths, combo_key, combo_slots.has(i)),
 			participating.size(), tail_slot, combo_slots.has(i), chip_parts, ends.x, ends.y, paths)
 		var face_triggers := face_trigger_count(shown, charm_ids, int(passed.get(i, 0))
 			+ quartz_activations(face_material, level, charm_ids), essence_ids, paths, CharmEffects.sixes_before(i, order, charm_values))

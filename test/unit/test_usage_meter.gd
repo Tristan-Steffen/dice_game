@@ -3,6 +3,12 @@ extends GutTest
 
 const PAIR := DiceScoring.TWO_KIND
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
 	typed.assign(values)

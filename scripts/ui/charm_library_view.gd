@@ -20,6 +20,8 @@ var inspect_name_label: Label
 var inspect_desc_label: Label
 var inspect_thumb: CharmThumb
 var inspect_grant_button: Button
+## Debug: je Richtung des Charms eine Taste.
+var inspect_ways: VBoxContainer
 var inspect_charm: Charm
 
 func _ready() -> void:
@@ -91,6 +93,9 @@ func _build_inspect_root(parent: VBoxContainer) -> void:
 	CasinoStyle.style_button(inspect_grant_button, CasinoStyle.GREEN, CasinoStyle.GREEN_DARK, 14)
 	inspect_grant_button.pressed.connect(_on_grant_pressed)
 	inspect_root.add_child(inspect_grant_button)
+	inspect_ways = VBoxContainer.new()
+	inspect_ways.add_theme_constant_override("separation", 6)
+	inspect_root.add_child(inspect_ways)
 
 func toggle() -> void:
 	if visible:
@@ -131,6 +136,27 @@ func _refresh_grant_button() -> void:
 	else:
 		inspect_grant_button.text = "Debug: Für diesen Run holen"
 		inspect_grant_button.disabled = run == null
+	for child in inspect_ways.get_children():
+		inspect_ways.remove_child(child)
+		child.queue_free()
+	for way in CharmWay.of(inspect_charm.id) if not Prestige.ENABLED else ([] as Array[String]):
+		var button := Button.new()
+		button.text = "Debug-Ausbau: " + PathText.way_words(way)
+		button.disabled = not _can_grant_way(Charm.with_way(way))
+		CasinoStyle.style_button(button, CasinoStyle.GREEN, CasinoStyle.GREEN_DARK, 13)
+		button.pressed.connect(_on_way_pressed.bind(way))
+		inspect_ways.add_child(button)
+
+func _can_grant_way(offer: Charm) -> bool:
+	if run == null:
+		return false
+	return run.can_install_way(offer, 0) if _owned_ids().has(offer.id) else run.shop_open() and not run.charms_full()
+
+## Der eigene Charm bekommt die Richtung; fehlt er, kommt er gleich ausgebaut.
+func _on_way_pressed(way: String) -> void:
+	var offer := Charm.with_way(way)
+	if _can_grant_way(offer) and (run.install_way(offer, 0) if _owned_ids().has(offer.id) else run.purchase_charm(offer, 0)):
+		inspect(offer)
 
 func _on_grant_pressed() -> void:
 	if run == null or _owned_ids().has(inspect_charm.id):
@@ -157,7 +183,8 @@ func _rebuild() -> void:
 		return a.display_name.naturalnocasecmp_to(b.display_name) < 0)
 	var owned := _owned_ids()
 	for charm in charms:
-		rows.add_child(_build_row(charm, owned.has(charm.id)))
+		var at := owned.find(charm.id)
+		rows.add_child(_build_row(run.owned_charms[at] if at >= 0 else charm, at >= 0))
 
 func _owned_ids() -> Array[String]:
 	return run.owned_charm_ids() if run != null else []

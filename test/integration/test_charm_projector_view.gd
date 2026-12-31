@@ -25,6 +25,11 @@ func test_loaded_projector_shows_a_small_hologram_and_the_price() -> void:
 	assert_gt(projector.glow_color().r + projector.glow_color().g + projector.glow_color().b,
 		rest.r + rest.g + rest.b, "der Zeiger hebt das Leuchten")
 
+func test_an_upgrade_shines_in_the_light_of_its_way() -> void:
+	projector.set_charm(Charm.with_way(CharmWay.JOKER_CRIT))
+	var tint := ((projector.find_child("Kegel", false, false) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color
+	assert_eq(Color(tint, 1.0), CharmRowView.light_of(CharmWay.JOKER_CRIT))
+
 func test_sold_projector_drops_its_hologram() -> void:
 	projector.set_charm(Charm.rabbits_foot())
 	projector.set_charm(null)

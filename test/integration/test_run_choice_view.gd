@@ -4,6 +4,12 @@ extends GutTest
 const AREA := Vector2(2850.0, 1500.0)
 const PPW := 100.0
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func _card(key: String, role: String, from: int, hands := 0, share := 0.0) -> Dictionary:
 	return {"key": key, "role": role, "hands": hands, "share": share, "from": from, "to": ItemPath.next_step(key, from)}
 

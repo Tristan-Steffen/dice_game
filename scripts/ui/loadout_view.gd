@@ -42,12 +42,13 @@ func seat(next: Dictionary) -> void:
 	_built_for = size
 	_build()
 
-static func charms(run: GameRun) -> Dictionary:
+## Der Charm auf Platz lit (dem der überfahrene Ausbau gilt) steht golden.
+static func charms(run: GameRun, lit := -1) -> Dictionary:
 	var cards: Array = []
 	for charm in run.owned_charms:
 		# Die Marken stehen beim Namen: eine eigene Zeile sprengte das volle Dock.
-		cards.append({"name": ("%s %s" % [charm.display_name, PathText.own_marks(ItemPath.charm(charm.id))]).strip_edges(), "tag": "",
-			"color": charm.rarity_color(), "body": PathText.plain_charm(charm), "lit": false, "rows": []})
+		cards.append({"name": ("%s %s" % [charm.display_name, PathText.charm_marks(charm)]).strip_edges(), "tag": "",
+			"color": charm.rarity_color(), "body": PathText.plain_charm(charm), "lit": cards.size() == lit, "rows": []})
 	return {"title": CHARMS_TITLE, "count": "%d / %d" % [run.owned_charms.size(), run.charm_capacity()],
 		"empty": CHARMS_EMPTY, "cards": cards}
 

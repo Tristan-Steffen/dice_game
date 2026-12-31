@@ -13,9 +13,9 @@ const PIP_OFF := Color(0.18, 0.2, 0.34)
 const PIP_PLAIN := Color(0.51, 0.55, 0.86)
 const SOULLESS_BG := Color(0.13, 0.145, 0.27)
 ## VERGLEICH: Gold ist der Würfel, der geht, Grün der, der kommt (wie in der Block-Matrix).
-const OLD_TONE := BlockSummaryView.PICK
-const NEW_TONE := BlockSummaryView.CANDIDATE
-const WORSE_TONE := BlockSummaryView.WORSE
+const OLD_TONE := Color(1.0, 0.72, 0.15)
+const NEW_TONE := Color(0.35, 0.95, 0.5)
+const WORSE_TONE := Color(1.0, 0.42, 0.38)
 ## Im VERGLEICH tragen die Seiten das meiste: zwei Felder für 6 Zellen samt Änderung.
 const COMPARE_SOUL_SHARE := 0.28
 const COMPARE_STATS_SHARE := 0.18

@@ -80,6 +80,8 @@ static func _situation(kind: String, lead: int, shift: int, goal: int) -> Dictio
 
 ## Läßt sich diese Karte gerade geben und bezahlen? Dieselbe Prüfung beim Auslegen und beim Buchen.
 static func can_fulfil(run: GameRun, id: String) -> bool:
+	if id == PRESTIGE and not Prestige.ENABLED:
+		return false
 	if TAKES_PROJECTOR.has(id) and run.projectors <= MIN_PROJECTORS:
 		return false
 	if TAKES_BLOCK.has(id) and run.playing_blocks().size() <= MIN_BLOCKS:

@@ -4,6 +4,10 @@ extends RefCounted
 
 signal changed
 
+## Abgeschaltet, nicht gelöscht: stärker wird man im Lauf (docs/plan_charm_ausbau_laden.md, 3). Tests stellen es selbst an.
+## Aus zählt nur, was der Spieler sieht (Bestwerte, Startkosten, Startsatz); das übrige bleibt unberührt in der Datei stehen.
+static var ENABLED := false
+
 const PATH := "user://prestige.cfg"
 const SECTION := "prestige"
 const VERSION := 2
@@ -50,22 +54,29 @@ var choice_points := 0.0
 var promised: Array[String] = []
 ## Gewählter Startsatz (StartSet-id).
 var start_set := StartSet.NORMAL
+## CharmWay-id -> [Läufe, in denen sie auslag; Läufe, in denen sie gekauft wurde]. Zeigt, ob eine Richtung immer gewinnt.
+var way_stats: Dictionary = {}
 
-## Zurück auf den Stand des allerersten Starts.
+## Was ohne Prestige zu sehen ist; nur das löscht dann „Fortschritt löschen“.
+const SHOWN_FIELDS: Array[String] = ["best", "cleared", "runs", "step", "start_set", "way_stats"]
+
+## Zurück auf den Stand des allerersten Starts; ohne Prestige bleibt sein verborgener Stand, denn die Rückfrage nennt ihn nicht.
 func wipe() -> void:
 	var blank := Prestige.new()
 	for property in get_property_list():
-		if int(property["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+		if int(property["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and (ENABLED or property["name"] in SHOWN_FIELDS):
 			set(property["name"], blank.get(property["name"]))
 	changed.emit()
 
 # --- Wahlen nach dem Lauf -----------------------------------------------------------
 
 func choices_open() -> int:
-	return choices.filter(func(choice: Dictionary) -> bool: return int(choice["done"]) < 0).size()
+	return choices.filter(func(choice: Dictionary) -> bool: return int(choice["done"]) < 0).size() if ENABLED else 0
 
 ## Index der Wahl, die dran ist (-1 = keine).
 func current_choice() -> int:
+	if not ENABLED:
+		return -1
 	for i in choices.size():
 		if int(choices[i]["done"]) < 0:
 			return i
@@ -102,18 +113,22 @@ func remix_choice() -> bool:
 
 ## Die Zusage ist mit der ersten Etappe eingelöst; true = es gab eine.
 func redeem_promises() -> bool:
-	if promised.is_empty():
+	if promised.is_empty() or not ENABLED:
 		return false
 	promised.clear()
 	changed.emit()
 	return true
 
 func choose_start_set(id: String) -> bool:
-	if level_of(Upgrade.START_SET) <= 0 or not StartSet.CATALOG.has(id):
+	if not start_sets_open() or not StartSet.CATALOG.has(id):
 		return false
 	start_set = id
 	changed.emit()
 	return true
+
+## Mit Prestige ist die Wahl des Startsatzes eine Aufwertung, ohne steht sie jedem frei.
+func start_sets_open() -> bool:
+	return not ENABLED or level_of(Upgrade.START_SET) > 0
 
 ## Würfelt die Wahlen eines gebuchten Laufs. Offene alte bleiben vorn, ihre Karten liegen nicht noch einmal aus.
 ## Jede trägt die Marke, die sie brachte (mark; -1 = aus einer Datei von früher).
@@ -140,7 +155,7 @@ func level_of(id: String) -> int:
 
 func can_buy(id: String) -> bool:
 	var price := Upgrade.price(id, level_of(id))
-	return price >= 0.0 and points >= price and Upgrade.needs(id).all(func(need: String) -> bool:
+	return ENABLED and price >= 0.0 and points >= price and Upgrade.needs(id).all(func(need: String) -> bool:
 		return level_of(need) >= Upgrade.max_level(need))
 
 func buy(id: String) -> bool:
@@ -156,6 +171,8 @@ func buy(id: String) -> bool:
 ## Gibt zurück, was wirklich gezahlt wurde, nicht was es heute kostete; liefert die Summe.
 func refund_all() -> float:
 	var sum := 0.0
+	if not ENABLED:
+		return sum
 	for id: String in paid:
 		sum += float(paid[id])
 	paid.clear()
@@ -208,25 +225,37 @@ static func reached_first_goal(run: GameRun) -> bool:
 
 ## Was der Lauf jetzt zahlte: aufgegeben vor dem ersten erreichten Ziel nichts. Den Mindestbetrag des allerersten Laufs kennt nur book_run.
 static func worth_of(run: GameRun, given_up: bool) -> float:
-	if run == null or (given_up and not reached_first_goal(run)):
+	if not ENABLED or run == null or (given_up and not reached_first_goal(run)):
 		return 0.0
 	return payout(level_of_run(run), run.cost_step, run.prestige_deals)
 
-## Bucht das Ende des Laufs genau einmal, samt seinen Wahlen; {} = schon gebucht oder kein Lauf.
+## Bucht das Ende des Laufs genau einmal, samt seinen Wahlen; {} = schon gebucht oder kein Lauf. Der Beleg überlebt den Lauf:
+## step_best ist das beste Level der Stufe nach ihm, goals die erreichten Ziele, ways seine Ausbauten (jeder einmal).
 func book_run(run: GameRun, given_up: bool) -> Dictionary:
 	if run == null or run.prestige_paid:
 		return {}
 	run.prestige_paid = true
 	var level := level_of_run(run)
-	var total := worth_of(run, given_up)
-	var first := runs == 0 and not given_up and total < FIRST_PAYOUT
-	if first:
-		total = FIRST_PAYOUT
 	var record := level > int(best.get(run.cost_step, 0))
 	if record:
 		best[run.cost_step] = level
 	if reached_first_goal(run):
 		cleared[run.cost_step] = true
+	var ways := _count_ways(run)
+	var out := {"level": level, "step": run.cost_step, "best": record, "step_best": int(best.get(run.cost_step, 0)), "given_up": given_up,
+		"goals": run.stages_won / Stage.STAGES_PER_GOAL, "ways": ways, "total": 0.0, "choices": 0}
+	if ENABLED:
+		out.merge(_pay_run(run, given_up, level), true)
+	runs += 1
+	changed.emit()
+	return out
+
+## Punkte und Wahlen eines gebuchten Laufs.
+func _pay_run(run: GameRun, given_up: bool, level: int) -> Dictionary:
+	var total := worth_of(run, given_up)
+	var first := runs == 0 and not given_up and total < FIRST_PAYOUT
+	if first:
+		total = FIRST_PAYOUT
 	var nothing := given_up and not reached_first_goal(run)
 	var marks: Array[int] = []
 	if not nothing:
@@ -235,11 +264,20 @@ func book_run(run: GameRun, given_up: bool) -> Dictionary:
 	choice_level = level
 	choice_points = total
 	points = minf(points + total, MAX_POINTS)
-	runs += 1
-	changed.emit()
-	return {"level": level, "step": run.cost_step, "deals": run.prestige_deals, "base": level_worth(level),
-		"step_bonus": step_bonus(run.cost_step), "deal_bonus": deal_bonus(run.prestige_deals), "total": total,
-		"best": record, "given_up": given_up, "first": first, "choices": rolled}
+	return {"deals": run.prestige_deals, "base": level_worth(level), "step_bonus": step_bonus(run.cost_step),
+		"deal_bonus": deal_bonus(run.prestige_deals), "total": total, "first": first, "choices": rolled}
+
+## Zählt je Richtung den Lauf einmal; liefert die gekauften ohne Doppelte.
+func _count_ways(run: GameRun) -> Array[String]:
+	var bought: Array[String] = []
+	for way in run.ways_bought:
+		if CharmWay.CATALOG.has(way) and not bought.has(way):
+			bought.append(way)
+	for way: String in CharmWay.CATALOG:
+		if run.ways_seen.has(way) or bought.has(way):
+			var stat: Array = way_stats.get(way, [0, 0])
+			way_stats[way] = [int(stat[0]) + int(run.ways_seen.has(way)), int(stat[1]) + int(bought.has(way))]
+	return bought
 
 # --- Datei --------------------------------------------------------------------------
 
@@ -321,6 +359,7 @@ func _config() -> ConfigFile:
 	config.set_value(SECTION, "step", step)
 	config.set_value(SECTION, "best", best)
 	config.set_value(SECTION, "cleared", cleared.keys())
+	config.set_value(SECTION, "way_stats", way_stats)
 	config.set_value(SECTION, "runs", runs)
 	return config
 
@@ -344,6 +383,11 @@ func _read(config: ConfigFile) -> void:
 			if _is_step(key):
 				cleared[int(key)] = true
 	step = mini(int(_number(config.get_value(SECTION, "step", 0), MAX_STEP)), open_steps())
+	var stats := _dictionary(config, "way_stats")
+	for way: String in CharmWay.CATALOG:
+		var pair := _array(stats.get(way))
+		if pair.size() == 2 and _number(pair[0], MAX_COUNT) + _number(pair[1], MAX_COUNT) > 0.0:
+			way_stats[way] = [int(_number(pair[0], MAX_COUNT)), int(_number(pair[1], MAX_COUNT))]
 
 ## Was die Aufwertungen einer Datei von Version 1 gekostet haben.
 static func _old_worth(old: Dictionary) -> float:
@@ -363,7 +407,7 @@ func _read_upgrades(config: ConfigFile) -> void:
 		levels[id] = level
 		paid[id] = _number(amounts.get(id), MAX_POINTS)
 	var chosen: Variant = config.get_value(SECTION, "start_set", StartSet.NORMAL)
-	if chosen is String and StartSet.CATALOG.has(chosen) and level_of(Upgrade.START_SET) > 0:
+	if chosen is String and StartSet.CATALOG.has(chosen) and start_sets_open():
 		start_set = chosen
 
 func _read_choices(config: ConfigFile) -> void:

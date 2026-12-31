@@ -25,6 +25,11 @@ const MINI_CAP := 0.42
 const MINI_SHARE := 0.85
 const MINI_OFFSET := 0.5
 const VALUE_H := 0.46
+## Unter dem Wert je Ladung ein Punkt, verbrauchte dunkel; am Riegel sieht man sie von oben nicht.
+const PIP_R := 0.085
+const PIP_PITCH := 0.26
+const PIP_DROP := -0.35
+const PIP_OFF := Color(0.11, 0.12, 0.16)
 const AWAY_DIM := 0.35
 const RARITY_H := 0.03
 ## Die Ampulle einer Essenz im Fenster; im Lager strömt sie gedämpft.
@@ -41,6 +46,9 @@ const SCREEN_COLOR := Color(0.012, 0.016, 0.026)
 const MAW_COLOR := Color(0.004, 0.005, 0.007)
 const POCKET_WALL := Color(0.2, 0.22, 0.27)
 const ROW_COLOR := Color(0.32, 0.36, 0.44)
+## Eine leere Reihe tritt zurück: mattes Metall, kaum Licht.
+const QUIET_STEEL := Color(0.075, 0.082, 0.1)
+const QUIET_ROW := Color(0.06, 0.07, 0.09)
 
 var _built_key := ""
 var _to_world := Callable()
@@ -49,6 +57,9 @@ var _cell := 72.0
 var _rows := StampStoreView.ROWS
 var _cols := StampStoreView.COLS
 var _windows: Array[Node3D] = []
+## Je Reihe ihr Metall [Fensterrand, Maulrand, Licht] und ob sie leuchtet.
+var _rails: Array = []
+var _lit_rows: Array[bool] = []
 var _slot_keys: Array = []
 var _out: Array[float] = []
 var _want: Array[float] = []
@@ -71,6 +82,8 @@ func setup(store: Rect2, cell: float, to_world: Callable, rows := StampStoreView
 	for child in get_children():
 		child.free()
 	_windows.clear()
+	_rails.clear()
+	_lit_rows.clear()
 	_slot_keys.clear()
 	_out.clear()
 	_want.clear()
@@ -85,18 +98,17 @@ func setup(store: Rect2, cell: float, to_world: Callable, rows := StampStoreView
 	StationParts.swarm(self, "Pultkante", StationParts.frame_boxes(c, w.size, w.size - Vector2.ONE * 0.1,
 		TOP + EDGE_H * 0.5, EDGE_H), StationParts.steel())
 	var screens: Array[Transform3D] = []
-	var rims: Array[Transform3D] = []
 	var maws: Array[Transform3D] = []
-	var maw_rims: Array[Transform3D] = []
 	var walls: Array[Transform3D] = []
-	var lines: Array[Transform3D] = []
 	for row in _rows:
+		var rims: Array[Transform3D] = []
+		var maw_rims: Array[Transform3D] = []
 		var a := _world_rect(StampStoreView.slot_rect_in(store, cell, row, 0))
 		var b := _world_rect(StampStoreView.slot_rect_in(store, cell, row, _cols - 1))
 		var span := a.merge(b)
 		# Die Reihen-Lichtlinie an der Vorderkante der Reihe (Welt −X).
-		lines.append(StationParts.cube(Vector3(ROW_LINE, 0.01, span.size.y - 0.4),
-			Vector3(span.position.x + 0.05, TOP + 0.005, span.get_center().y)))
+		var line := StationParts.cube(Vector3(ROW_LINE, 0.01, span.size.y - 0.4),
+			Vector3(span.position.x + 0.05, TOP + 0.005, span.get_center().y))
 		for col in _cols:
 			var win := _world_rect(StampStoreView.window_rect_in(store, cell, row, col))
 			var wc := win.get_center()
@@ -116,12 +128,13 @@ func setup(store: Rect2, cell: float, to_world: Callable, rows := StampStoreView
 			_slot_keys.append(null)
 			_out.append(OUT_REST)
 			_want.append(OUT_REST)
+		_rails.append([StationParts.swarm(self, "Fensterrand%d" % row, rims, StationParts.steel()),
+			StationParts.swarm(self, "Maulrand%d" % row, maw_rims, StationParts.steel()),
+			StationParts.swarm(self, "Reihenlicht%d" % row, [line] as Array[Transform3D], StationParts.lit(ROW_COLOR))])
+		_lit_rows.append(true)
 	StationParts.swarm(self, "Schirme", screens, StationParts.lit(SCREEN_COLOR))
-	StationParts.swarm(self, "Fensterrand", rims, StationParts.steel())
 	StationParts.swarm(self, "Maeuler", maws, StationParts.lit(MAW_COLOR))
 	StationParts.swarm(self, "Taschenwand", walls, StationParts.steel(POCKET_WALL))
-	StationParts.swarm(self, "Maulrand", maw_rims, StationParts.steel())
-	StationParts.swarm(self, "Reihenlicht", lines, StationParts.lit(ROW_COLOR))
 	set_process(false)
 
 ## Die Decke des Pults: volle Streifen zwischen den Reihen, in der Maul-Zeile nur die Stege.
@@ -191,18 +204,19 @@ func slot_out(row: int, col: int) -> float:
 	var i := row * _cols + col
 	return _out[i] if i >= 0 and i < _out.size() else OUT_REST
 
-## state: {slots: [ROWS × COLS StampStoreView.slot_state]}. Der EINE Schreiber: Fenster nur bei
+## state: {slots: [ROWS × COLS StampStoreView.slot_state], awake: leuchtet auch leer}. Der EINE Schreiber: Fenster nur bei
 ## Wechsel, der überfahrene Platz fährt heraus (Ziel sofort, die Fahrt folgt; hard = sofort).
 func seat(state: Dictionary, hard := false) -> void:
 	if not built():
 		return
 	var slots: Array = state.get("slots", [])
 	var moving := false
+	_light_rows(slots, bool(state.get("awake", false)), hard)
 	for i in _windows.size():
 		var want: Dictionary = slots[i] if i < slots.size() else {}
 		var key := var_to_str([want.get("uid", 0), want.get("cells", []), want.get("level", 1), want.get("word", ""),
 			want.get("tint", Color.BLACK), want.get("rarity", Color.BLACK), want.get("away", false), want.get("essence", ""),
-			String(want.get("essence", "")) != "" and bool(want.get("hover", false))])
+			String(want.get("essence", "")) != "" and bool(want.get("hover", false)), want.get("charges", 0), want.get("charges_max", 0)])
 		if key != _slot_keys[i] or hard:
 			_slot_keys[i] = key
 			_writes += 1
@@ -213,6 +227,25 @@ func seat(state: Dictionary, hard := false) -> void:
 			_out[i] = _want[i]
 		moving = moving or not is_equal_approx(_out[i], _want[i])
 	set_process(moving)
+
+## Nur Reihen mit einem Stempel tragen helles Metall.
+func _light_rows(slots: Array, awake: bool, hard: bool) -> void:
+	for row in _rails.size():
+		var lit := awake
+		for col in _cols:
+			var i := row * _cols + col
+			lit = lit or (i < slots.size() and int((slots[i] as Dictionary).get("uid", 0)) != 0)
+		if lit == _lit_rows[row] and not hard:
+			continue
+		_lit_rows[row] = lit
+		for k in 2:
+			(_rails[row][k] as GeometryInstance3D).material_override = StationParts.steel() if lit \
+				else StationParts.steel(QUIET_STEEL)
+		((_rails[row][2] as GeometryInstance3D).material_override as StandardMaterial3D).albedo_color = \
+			ROW_COLOR if lit else QUIET_ROW
+
+func row_lit(row: int) -> bool:
+	return _lit_rows[row]
 
 func _process(delta: float) -> void:
 	var step := 1.0 - exp(-OUT_RATE * delta)
@@ -279,7 +312,12 @@ func _write_window(i: int, want: Dictionary) -> void:
 		return
 	var cells: Array = want.get("cells", [])
 	write_mini(host, cells, Vector3(0.0, 0.0, -MINI_OFFSET), tint * gain, int(want.get("level", 1)))
-	var label := StationParts.label(host, "Wert", String(want.get("word", "")), Vector3(0.0, 0.004, MINI_OFFSET),
+	var pips := int(want.get("charges_max", 0))
+	for k in pips:
+		StationParts.cyl(host, "Ladung%d" % k, PIP_R, 0.01, Vector3(PIP_DROP, 0.006,
+			MINI_OFFSET + (float(k) - float(pips - 1) * 0.5) * PIP_PITCH),
+			StationParts.lit(Color(tint.lerp(Color.WHITE, 0.5) * gain if k < int(want.get("charges", 0)) else PIP_OFF, 1.0)), 12)
+	var label := StationParts.label(host, "Wert", String(want.get("word", "")), Vector3(0.1 if pips > 0 else 0.0, 0.004, MINI_OFFSET),
 		VALUE_H, tint.lerp(Color.WHITE, 0.35) * gain)
 	label.font = DieFaceDisplay.NUMBER_FONT
 

@@ -22,6 +22,8 @@ const TABS: Array[String] = [Upgrade.TAB_GENERAL, Upgrade.TAB_STAMPS, Upgrade.TA
 const TAB_NAMES := {Upgrade.TAB_GENERAL: "ALLGEMEIN", Upgrade.TAB_STAMPS: "STEMPEL", Upgrade.TAB_COMBOS: "KOMBINATIONEN"}
 const MAX_WORD := "MAX"
 const UNSAVED_TEXT := "Das Prestige ließ sich nicht speichern."
+## Dasselbe ohne Prestige.ENABLED.
+const UNSAVED_PLAIN := "Der Fortschritt ließ sich nicht speichern."
 const REFUND_HINT := "Gibt jede Aufwertung zurück und erstattet, was du gezahlt hast."
 const ARROW := "→"
 
@@ -247,7 +249,7 @@ func _build_steps(plan: Dictionary) -> void:
 ## Der Stand aus Prestige: das ganze Fenster ist eine reine Funktion davon.
 static func state_of(prestige: Prestige, unsaved := false) -> Dictionary:
 	var out := {"unsaved": unsaved, "points": prestige.points, "rows": {}, "combos": {}, "affordable": {}, "steps": [], "step": prestige.step,
-		"start_set": prestige.start_set if prestige.level_of(Upgrade.START_SET) > 0 else "", "can_refund": false}
+		"start_set": prestige.start_set if prestige.start_sets_open() else "", "can_refund": false}
 	for each in TABS:
 		out["rows"][each] = []
 		out["affordable"][each] = 0
@@ -426,6 +428,9 @@ func _write_steps() -> void:
 	write(next_cost_label, "%s · %s" % [BigNumber.short(float(next["cost"])), bonus_text(float(next["bonus"]))])
 	write(next_note_label, "Stufe %d: %s" % [_step() + 2, best_text(int(next["best"])) if bool(next["open"]) \
 		else "erreiche Ziel 1 auf Stufe %d" % (_step() + 1)])
+
+static func unsaved_text() -> String:
+	return UNSAVED_TEXT if Prestige.ENABLED else UNSAVED_PLAIN
 
 static func bonus_text(bonus: float) -> String:
 	return BigNumber.factor(bonus, 2 if bonus < 10.0 else 1)

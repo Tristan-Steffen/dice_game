@@ -1017,8 +1017,7 @@ func _place_workshop_strip() -> Rect2:
 		push_warning("Werkstatt-Station reicht über die Anzeige: %.1f px" % station.end.x)
 	var corner := station.grow(seam * 0.5)
 	camera_rig.configure_workshop_target(table_screen.pixel_to_world(corner.get_center()),
-		_world_half(corner), DiceTrayView.FLOAT_HEIGHT
-		+ DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT)
+		_world_half(corner))
 	workshop_close_rect = _bank_px["bench"]
 	var close_frame := workshop_close_rect.grow(seam)
 	camera_rig.configure_workshop_close_target(
@@ -1260,6 +1259,8 @@ func _owned_lexikon_ids() -> Dictionary:
 	var ids := {}
 	for charm in run.owned_charms:
 		ids["charm:%s" % charm.id] = true
+		if charm.way != "":
+			ids[charm.way] = true
 	for essence_id in run.pool_essence_ids():
 		ids["essence:%s" % essence_id] = true
 	for row: Array in run.combo_parts.values():
@@ -1483,6 +1484,7 @@ func _setup_settings_ui() -> void:
 		table_screen.hub.debug_money_requested.connect(_on_debug_money_pressed)
 		table_screen.hub.debug_energy_requested.connect(_on_debug_energy_pressed)
 		table_screen.hub.debug_energy_cap_requested.connect(_on_debug_energy_cap_pressed)
+		table_screen.hub.debug_way_requested.connect(_on_debug_way_pressed)
 		table_screen.hub.debug_random_faces_requested.connect(func() -> void:
 			if run != null:
 				run.debug_randomize_faces())
@@ -1744,6 +1746,11 @@ func _on_charms_changed() -> void:
 	_sfx_charm_count = run.owned_charms.size()
 	charm_row.set_charms(run.owned_charms, _incoming_charm_disks)
 	_incoming_charm_disks.clear()
+	var effects := {}
+	var ids := run.charm_ids()
+	for j in ids.size():
+		effects[_charm_slot(j)] = ids[j]
+	charm_row.set_effects(effects)
 	_update_charm_badges()
 
 ## Zeigt die laufenden Werte der Zähler-Charms auf dem FRONT-DISPLAY ihres Laufwerks
@@ -1753,7 +1760,7 @@ func _update_charm_badges() -> void:
 		return
 	var texts := {}
 	var ids := run.charm_ids()
-	var pendulum := CharmEffects.pendulum_mult(_score_ctx())
+	var ctx := _score_ctx()
 	for j in ids.size():
 		var slot := _charm_slot(j)
 		if slot < 0:
@@ -1765,9 +1772,12 @@ func _update_charm_badges() -> void:
 			Charm.MOMENTUM:
 				if momentum_streak > 0:
 					texts[slot] = "+%d" % (momentum_streak * ItemPath.amount(run.paths, ItemPath.charm(Charm.MOMENTUM)))
-			Charm.PENDULUM:
-				if pendulum > 0:
-					texts[slot] = "+%d" % pendulum
+			Charm.PENDULUM, CharmWay.PENDULUM_FAST, CharmWay.PENDULUM_FREE:
+				if CharmEffects.pendulum_mult(ctx, ids[j]) > 0:
+					texts[slot] = "+%d" % CharmEffects.pendulum_mult(ctx, ids[j])
+			CharmWay.GALLOWS_GROW:
+				if run.farkle_count > 0:
+					texts[slot] = "×%d" % CharmEffects.gallows_growth(run.farkle_count)
 			Charm.RAG_COLLECTOR:
 				if run.lumpensammler_value > 0:
 					texts[slot] = "%d" % run.lumpensammler_value
@@ -1795,16 +1805,17 @@ func _update_charm_badges() -> void:
 				if run.stage != null and run.stage.level() > 0:
 					texts[slot] = "+%d" % (run.stage.level() * CharmEffects.ALTIMETER_MULT)
 	charm_row.set_badges(texts)
-	_show_pendulum_swing(ids, pendulum)
+	_show_pendulum_swing(ids, ctx)
 
 ## Pendel: jede Bewegung des Mults schwingt sichtbar - der Charm blitzt und die
 ## Differenz steigt als "+N"/"-N" an seinem Pad auf (Gold beim Gewinn, Rot beim
 ## Verlust). _pendulum_shown ist der zuletzt angezeigte Stand.
-func _show_pendulum_swing(ids: Array[String], value: int) -> void:
-	var resolved := ids.find(Charm.PENDULUM)
+func _show_pendulum_swing(ids: Array[String], ctx: Dictionary) -> void:
+	var resolved := ids.find_custom(func(id: String) -> bool: return CharmWay.base_of(id) == Charm.PENDULUM)
 	if resolved < 0:
 		_pendulum_shown = 0  # ohne Pendel gibt es nichts zu vergleichen
 		return
+	var value := CharmEffects.pendulum_mult(ctx, ids[resolved])
 	var delta := value - _pendulum_shown
 	_pendulum_shown = value
 	if delta == 0:
@@ -2417,8 +2428,9 @@ func _sync_data_cells() -> void:
 	_place_store_body(workshop)
 
 ## Rechtsklick an der Bank (nur an der Werkstatt-Station): über einem Leser fährt sein Riegel
-## heraus und heim, ein gelagerter Stempel geht in den Verschmelzer, dessen Schlitz gibt ihn zurück; über
-## dem Brett dreht der geführte Stempel. false = der Klick führt hinaus.
+## heraus und heim, ein gelagerter Stempel geht in den Verschmelzer, dessen Schlitz gibt ihn zurück; sonst
+## dreht der geführte Stempel, egal wo. false = der Klick führt hinaus: nie mit einem Stempel in
+## der Hand und nie über Lesern, Lager und Verschmelzer (daneben getroffen).
 func _bench_right_click(screen_pos: Vector2) -> bool:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or not bench.visible or bench.ceremony_running():
@@ -2427,18 +2439,21 @@ func _bench_right_click(screen_pos: Vector2) -> bool:
 		return false
 	var pixel := _screen_pixel(screen_pos)
 	if bench.reader_at(pixel) >= 0:
-		return bench.right_click(pixel)  # der Riegel unter dem Zeiger fährt heraus und heim
+		bench.right_click(pixel)  # der Riegel unter dem Zeiger fährt heraus und heim
+		return true
 	var stored := table_screen.workshop_window.store_hover_uid_at(pixel)
 	if stored != 0:
 		_sfx(&"pack_pick" if bench.merger().add(stored) else &"card_drop")
 		return true
 	if bench.merger().eject(bench.merger().slot_at(pixel)):
 		return true
-	if not bench.can_rotate() or not bench.rotate_rect().has_point(pixel):
-		return false
-	bench.right_click(pixel)
-	_sfx(&"pack_pick", 0.0, 1.2)
-	return true
+	if bench.can_rotate():
+		bench.right_click(pixel)
+		_sfx(&"pack_pick", 0.0, 1.2)
+		return true
+	if bench.aiming():
+		return not camera_rig.workshop_close  # eine Zelle dreht nicht; aus der Nahsicht geht es zurück
+	return bench.merger().covers(pixel) or table_screen.workshop_window.store_rect_global().has_point(pixel)
 
 ## Die halbe Welt-Ausdehnung eines Display-Rechtecks (x quer, y längs).
 func _pit_half(rect: Rect2) -> Vector2:
@@ -2720,10 +2735,16 @@ func _write_shop_packs(grade := ShopController.GRADE_STAND) -> void:
 		else:
 			_restock_shop_seat(seat, true)
 		step += 1
+	var charm_stock := charm_shop.charm_stock()
 	for i in SecretShopView.charm_seats():
 		var body: ShopPlaceBody = shop_charm_bodies.get(i)
+		# Verfallener Ausbau: das Tor deckt ihn, bevor er unter der Theke verschwindet (Gekauftes ist schon abgeflogen).
+		var fell: bool = not restock and _shop_charm_shown.get(i) is Charm and i < charm_stock.size() and charm_stock[i] == null
 		if body != null and restock and not charm_shop.is_held("charm", i):
 			body.restock(SHOP_PACK_STAGGER * float(step), _restock_shop_charm.bind(i))
+		elif body != null and fell:
+			body.restock(0.0, _restock_shop_charm.bind(i), true, false)
+			body.show_sign(charm_shop.charm_sign(i))
 		else:
 			_restock_shop_charm(i)
 		step += 1
@@ -3887,6 +3908,9 @@ func _sync_pool_feeder(hard := false) -> void:
 	pool_feeder_sled.seat(state["seats"], hard)
 	if run != null:
 		pool_feeder_sled.set_uses(_shown_stage()["uses_left"])
+		var printer := table_screen.press_bench
+		if printer != null and is_instance_valid(printer):
+			pool_feeder_sled.set_prints(range(rows).map(printer.print_lamp))
 	pool_feeder_sled.set_muted(_deck_glass and not _deck_glass_closing)
 	# An der Werkstatt steht das Schild rechts der Würfel, zur Bank hin.
 	pool_feeder_sled.set_label_side(camera_rig.mode == CameraRig.Mode.WORKSHOP, hard)
@@ -3928,7 +3952,8 @@ func _sync_pool_feeder(hard := false) -> void:
 			lamps[row] = PoolFeederSled.NAECHSTER
 	pool_feeder_sled.set_row_states(lamps, 0)
 	pool_feeder_frame.seat({"count": state["count"], "live": live,
-		"next_col": state["next_col"], "col_shift": pool_feeder_sled.seat_shift()}, hard)
+		"next_col": state["next_col"], "col_shift": pool_feeder_sled.seat_shift(),
+		"bench_side": pool_feeder_sled.label_on_right()}, hard)
 
 ## Je Zustand die Farbe, die das Spiel dafür schon führt.
 func _pool_feeder_palette() -> Dictionary:
@@ -4304,6 +4329,17 @@ func _sync_secret_info(market: SecretShopView, hovered: int) -> void:
 	var face := secret_info.face_at(info_px) if info_px.x >= 0.0 and src.is_empty() else -1
 	secret_info.show_info(data, face)
 
+## Spricht das INFO-DISPLAY über einen Ausbau, meldet sich im Dock der Projektor des Charms, dem er gilt.
+func _sync_way_call() -> void:
+	if charm_row != null:
+		charm_row.set_call(_way_call_slot(), ShopController.WAY_WORD)
+
+func _way_call_slot() -> int:
+	if run == null or charm_shop == null or not is_instance_valid(charm_shop) or not charm_shop.selling \
+			or String(_secret_info_src.get("kind", "")) != "charm":
+		return -1
+	return charm_shop.way_target(int(_secret_info_src["index"]))
+
 ## Was der Spieler schon hat: spricht das INFO-DISPLAY über einen Charm oder Projektor, zeigt der Hub daneben
 ## die eigenen Charms, bei Patch und Patch-Feld die eigenen Expansions. In der Etappe ist die Theke zu, der Hub bleibt frei.
 func _sync_hub_loadout() -> void:
@@ -4315,7 +4351,7 @@ func _sync_hub_loadout() -> void:
 	match String(_secret_info_src.get("kind", "")) if run.shop_open() else "":
 		"charm":
 			if not charm_shop.charm_info(index).is_empty():
-				data = LoadoutView.charms(run)
+				data = LoadoutView.charms(run, charm_shop.way_target(index))
 		"patch":
 			var patch := charm_shop.patch_at(index)
 			data = LoadoutView.expansions(run, patch.expansion if patch != null else "")
@@ -5717,7 +5753,7 @@ func _sync_bench_body() -> void:
 			state = {"uid": -1, "deny": state.get("deny", 0.0), "discharge": state.get("discharge", false)}
 		readers.append(state)
 	press_bench_body.seat({"bays": bays, "readers": readers, "ghost": bench.ghost_area(), "pins": bench.pin_areas(), "keys": bench.key_state(),
-		"merge_key": bench.merger().key_state(), "discharge_key": {"shown": bench.discharge_available(), "on": bench.discharge}})
+		"merge_key": bench.merger().key_state(), "tag": bench.tag_state(), "discharge_key": {"shown": bench.discharge_available(), "on": bench.discharge}})
 
 ## Baut Sockel, Band und Leser der Bank aus den gemeldeten Rechtecken (nur ein neuer Grundriß
 ## baut); über dem Sockel mißt der Zeiger auf seiner Höhe.
@@ -5974,7 +6010,8 @@ func _sync_merger() -> void:
 		else:
 			stick.global_transform = merger_body.slot_pose(0, k, merger_body.slot_out(0, k))
 	var pixel := _screen_pixel(get_viewport().get_mouse_position()) if _table_operable() else Vector2(-1, -1)
-	merger_body.seat({"slots": merger.slot_states(pixel, gliding)})
+	merger.sync_awake()
+	merger_body.seat({"slots": merger.slot_states(pixel, gliding), "awake": merger.awake()})
 
 ## Der Lager-Riegel fliegt in Schlitz k und steckt dort wie im Lager.
 func _plug_merger_stamp(uid: int, k: int) -> StampStick:
@@ -6512,13 +6549,15 @@ func _place_charm_readers() -> void:
 		bodies.append(to_rect.call(charm_row.port_body_footprint(port)))
 	table_screen.place_charm_readers(rects, bodies)
 
-## Hover über einem Projektor: das Display nennt den Preis. Antwortet überall, wo die Reihe steht.
+## Hover über einem Projektor: das Display nennt den Preis, die Diskette beide Richtungen ihres Ausbaus. Antwortet überall, wo die Reihe steht.
 func _update_charm_hover() -> void:
 	if table_screen == null or charm_row == null or run == null:
 		return
 	if not _table_operable() or charm_is_dragging or charm_row.dragging():
+		charm_row.explain(-1)
 		return
 	var index := charm_row.charm_index_at_screen_pos(camera_rig, _part_pointer())
+	charm_row.explain(index)
 	if index < 0 or index >= run.owned_charms.size():
 		charm_row.set_sale(-1, "")
 		return
@@ -6627,6 +6666,8 @@ func _on_shop_charm_purchasing(index: int) -> void:
 	if index < 0 or index >= charm_shop.charm_options.size():
 		return
 	var charm := charm_shop.charm_options[index]
+	if charm.way != "":
+		_sfx(&"shop_buy")  # die Zahl der Charms bleibt, _on_charms_changed hört ihn also nicht
 	var disk: CharmDiskView = _shop_charm_disks.get(charm)
 	if disk == null or not is_instance_valid(disk):
 		return
@@ -7235,20 +7276,12 @@ func _try_zoom_click(screen_pos: Vector2) -> void:
 	if camera_rig.mode == CameraRig.Mode.WORKSHOP and workshop_close_rect.has_point(_screen_pixel(screen_pos)):
 		return
 	var target := _zone_mode_at(screen_pos)
-	# An der WERKSTATT führt der Tisch-Klick zum VORRAT:
-	# der Streifen liegt unter dem Pool, das ist sein Weg zurück. Die EIGENE Zone
-	# zählt mit - ein Zoom auf die Station, an der man schon steht, ist kein Ziel.
-	if (target == -1 or target == CameraRig.Mode.WORKSHOP) and _workshop_exits_to_pool():
-		target = CameraRig.Mode.POOL
+	# An der WERKSTATT führt ein Klick daneben nirgendwohin (der Vorrat gehört zu ihrem Bild), mit
+	# einem Stempel in der Hand auch keiner auf eine andere Station.
+	if camera_rig.mode == CameraRig.Mode.WORKSHOP and not _deck_glass \
+			and (target == CameraRig.Mode.POOL or table_screen.press_bench.aiming()):
+		return
 	_zoom_to_mode(target)
-
-## Fährt ein Klick auf den blanken Tisch gerade von der Werkstatt zum Vorrat? Nicht
-## aus den modalen Bildern (Glas-Ansicht, Inspektion) und nicht aus der Nahsicht -
-## dort geht es eine Stufe zurück, nicht an eine andere Station.
-func _workshop_exits_to_pool() -> bool:
-	return camera_rig != null and camera_rig.mode == CameraRig.Mode.WORKSHOP \
-		and not camera_rig.workshop_close \
-		and not _deck_glass
 
 ## Zoom-Ziel unter einem Bildschirmpunkt (Klickzonen-Layer 8); -1 = keines.
 ## EINE Quelle für Klick und Mausrad - sonst driften die beiden Wege auseinander.
@@ -7394,6 +7427,7 @@ func _process(delta: float) -> void:
 	_update_charm_hover()
 	_sync_shop_charm_disks()
 	_sync_secret_body()
+	_sync_way_call()
 	_sync_hub_loadout()
 	_update_pit_hover(delta)
 	_update_workshop_hover()
@@ -7494,6 +7528,8 @@ func _update_workshop_hover() -> void:
 		bench.clear_link()
 	var hover_uid := workshop.store_hover_uid_at(pixel)
 	_sync_pack_hover(hover_uid)
+	if bench != null and is_instance_valid(bench):
+		bench.point_at_store(hover_uid != 0 and camera_rig.mode == CameraRig.Mode.WORKSHOP)
 	workshop.sync_hover_at(pixel, hover_uid)
 	_write_press_bench_hint(pixel, mouse, hover_uid)
 
@@ -8359,7 +8395,7 @@ func _on_throw_button_pressed() -> void:
 			pre_reroll_poses.append(body.global_transform)
 		thrown_indices = reroll_slots.duplicate()
 		# Effektkatalog-Zähler: Pendel, Roter Knopf.
-		pendulum_acc = CharmEffects.swing(pendulum_acc, thrown_indices.size(), run.paths)
+		pendulum_acc = CharmEffects.swing(pendulum_acc, thrown_indices.size(), run.paths, run.charm_ids())
 		if CharmEffects.is_full_reroll(thrown_indices.size(), active_kinds.size(), run.paths):
 			full_reroll_stacks += 1
 		_update_charm_badges()
@@ -8890,7 +8926,7 @@ func _score_take(bar: int, plans: Dictionary) -> Dictionary:
 		_selected_defs(slots), _selected_faces(slots), sel_materials, scored, ids,
 		int(shape["echo_slot"]), DiceScoring.counted_essences(ctx, order, ids), order,
 		run.at_goal(bar), run.block_mark(GameRun.MARK_HANDS), participating,
-		run.scoring_chip(key), breakdown.get("rig", {}), 0, run.paths))
+		run.scoring_chip(key), breakdown.get("rig", {}), 0, run.paths, key))
 	RoundEngine.remap_breakdown_to_slots(breakdown, slots)
 	var usage := UsageMeter.new()
 	run.measure_hand(key, sel_values, sel_materials, ctx, float(breakdown["total"]), usage)
@@ -8978,7 +9014,7 @@ func _take_hand(bar: int) -> void:
 			EssenceEffects.borrows_whole_hand(ids)), take_order,
 		at_goal, _visible_pit_slots(),
 		run.block_mark(GameRun.MARK_HANDS), run.block_mark(GameRun.MARK_BARE), discarded_dice, combination,
-		0, take_parts, breakdown.get("rig", {}), run.paths)
+		0, take_parts, breakdown.get("rig", {}), run.paths, taken_key)
 	# Trinkgeldglas: nur die Bilanz - die Zeremonie hat jedes Paket längst an
 	# seinem Krit losgeschickt, gebucht wird bei Ankunft.
 	report.tip_money = ScoreBreakdown.tip_money_total(breakdown)
@@ -10254,7 +10290,7 @@ func _combination_in(slots: Array[int]) -> Dictionary:
 		result.append(slots[p])
 	return {"key": hand["key"], "participating": result}
 
-## NEUES SPIEL im Hub: wie im Titel erst die Rückfrage, sonst gleich die Prestige-Karte.
+## NEUES SPIEL im Hub: wie im Titel erst die Rückfrage, sonst gleich die Karte vor dem Lauf.
 func _on_reset_button_pressed() -> void:
 	if title_view == null:
 		_book_run_end(true)
@@ -10309,6 +10345,8 @@ func _show_prestige_state() -> void:
 	if title_view != null and title_view.prestige_view != null:
 		title_view.prestige_view.set_state(PrestigeView.state_of(prestige, _prestige_unsaved))
 		title_view.set_choices_open(prestige.choices_open())
+	if table_screen != null and table_screen.hub != null:
+		table_screen.hub.set_records(prestige.best)
 	if Lexikon.set_paths(prestige.paths) and lexikon_pit != null and is_instance_valid(lexikon_pit):
 		lexikon_pit.refresh()
 
@@ -10746,7 +10784,7 @@ func _play_stage_end_charms(ids: Array[String], penny_basis: int) -> void:
 			run.old_penny_payouts, run.owned_packs.size(), run.stage_fumbles == 0, run.paths):
 		amounts[int(entry["charm_index"])] = int(entry["amount"])
 	for j in ids.size():
-		match ids[j]:
+		match CharmWay.base_of(ids[j]):
 			Charm.INTEREST_PENNY, Charm.GOLD_RUSH, Charm.OLD_PENNY, Charm.EMERGENCY_FUND, \
 					Charm.DEPOSIT_SHELF:
 				if amounts.has(j):
@@ -11005,6 +11043,11 @@ func _on_debug_energy_pressed() -> void:
 	if run != null:
 		run.add_energy(10)
 
+## Debug: ein Ausbau für den ersten Charm im Dock ins offene Regal, beim nächsten Druck die andere Richtung.
+func _on_debug_way_pressed() -> void:
+	if charm_shop == null or not _shop_selling() or not charm_shop.debug_lay_way():
+		_sfx(&"ui_denied")
+
 ## Debug: eine Fünfergruppe mehr Speicher, bis zum Limit.
 func _on_debug_energy_cap_pressed() -> void:
 	if run != null:
@@ -11110,7 +11153,7 @@ func _show_game_over(state: Dictionary, best_hand: float) -> void:
 		return
 	title_view.show_game_over(state, best_hand, _run_receipt)
 	if _prestige_unsaved:
-		title_view.game_over_round.text += "\n" + PrestigeView.UNSAVED_TEXT
+		title_view.game_over_round.text += "\n" + PrestigeView.unsaved_text()
 	table_screen.hub.fade_page_in(title_view)
 	camera_rig.show_title()
 

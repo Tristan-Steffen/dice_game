@@ -6,6 +6,12 @@ const HANDS := GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK
 
 var run: GameRun
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func before_each() -> void:
 	var prestige := Prestige.new()
 	prestige.levels = {Upgrade.ENCORE: 1}

@@ -5,6 +5,12 @@ const PAGE := Vector2(1068, 1252)  # das Maß des echten Hubs
 
 var view: PrestigeView
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func before_each() -> void:
 	view = PrestigeView.new()
 	view.size = PAGE

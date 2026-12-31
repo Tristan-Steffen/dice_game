@@ -5,6 +5,12 @@ const Drive := preload("res://test/stage_drive.gd")
 
 var run: GameRun
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func _begin(level: int) -> void:
 	var prestige := Prestige.new()
 	prestige.levels = {Upgrade.FREE_THROW: level} if level > 0 else {}

@@ -402,6 +402,8 @@ const RARITY_COLORS := {
 @export var spent_charges: int = 0
 ## Ausgeschaltet (nur Schutzgeld am Meisterschritt): das Exemplar kostet und tut nichts.
 @export var switched_off := false
+## Der AUSBAU dieses Exemplars (CharmWay-id), "" = keiner. Im Regal macht er die Diskette zum Angebot für den eigenen Charm.
+@export var way := ""
 
 static func _make(charm_id: String, name: String, desc: String) -> Charm:
 	var charm := Charm.new()
@@ -415,6 +417,26 @@ static func _make(charm_id: String, name: String, desc: String) -> Charm:
 	if ResourceLoader.exists(candidate):
 		charm.model_path = candidate
 	return charm
+
+## Das Angebot einer Richtung: der Charm mit ihrem Satz, bezahlt nach IHRER Seltenheit. rarity bleibt die des Charms.
+static func with_way(way_id: String) -> Charm:
+	var base := CharmWay.base_of(way_id)
+	for charm in all():
+		if charm.id == base:
+			charm.way = way_id
+			charm.description = CharmWay.text(way_id)
+			charm.price = int(RARITY_PRICES[CharmWay.rarity_of(way_id)])
+			charm.sell_value = maxi(1, charm.price / 2)
+			return charm
+	return null
+
+## Was die Wertung sieht: die Richtung, sonst der Charm selbst.
+func effect_id() -> String:
+	return way if way != "" else id
+
+## Die Seltenheit, die Preis und Schild nennen.
+func ware_rarity() -> String:
+	return CharmWay.rarity_of(way) if way != "" else rarity
 
 ## Ladenpreis je Seltenheit. [U]
 const RARITY_PRICES := {

@@ -9,7 +9,7 @@ extends Control
 ## Die Titelkamera zeigt das ganze Hub-Fenster; der Inhalt sitzt mittig darin
 ## und lässt oben und unten Luft - der Rahmen soll als Rahmen lesbar bleiben.
 
-## STARTEN auf der Prestige-Karte.
+## STARTEN auf der Karte vor dem Lauf: PrestigeView, ohne Prestige.ENABLED NewRunView (NEUER LAUF).
 signal new_game_requested
 signal resume_requested
 ## AUFGEBEN ist bestätigt (auch über „Neues Spiel“ mitten im Lauf).
@@ -37,6 +37,7 @@ const BEST_WORD := "NEUER BESTWERT"
 const NO_GOAL_LINE := "Kein Ziel erreicht: kein Prestige"
 
 const WIPE_TEXT := "Prestige, Aufwertungen, Ausbauten und Bestwerte\nsind weg, der laufende Lauf endet ohne Auszahlung.\nDas läßt sich nicht zurücknehmen."
+const WIPE_PLAIN := "Deine Bestwerte und die höheren Startkosten\nsind weg, der laufende Lauf endet ohne Wertung.\nDas läßt sich nicht zurücknehmen."
 const WIPE_KEEPS := "Die Einstellungen bleiben."
 
 ## Der Beleg der Ende-Karte in u.
@@ -45,6 +46,14 @@ const RECEIPT_ROW := 5.6
 const RECEIPT_TOTAL := 12.0
 const RECEIPT_PAD := 2.4
 const MAX_RECEIPT_LINES := 4
+
+## Ohne Prestige.ENABLED steht dort das ERGEBNIS: Ziele, Bestwert, die Ausbauten des Laufs.
+const GOALS_WORD := "Erreichte Ziele"
+const WAYS_WORD := "AUSBAUTEN"
+const MAX_WAY_LINES := 7
+const WAY_ROW := 5.0
+const RESULT_WIDE := 86.0
+const RESULT_GAP := 2.0
 
 var settings: GameSettings = GameSettings.new()
 
@@ -84,6 +93,8 @@ var _receipt: Control
 var _receipt_lines: Array[Dictionary] = []  # {name, value}
 var _receipt_rule: ColorRect
 var _receipt_mark: PrestigeView.Mark
+var _way_head: Label
+var _way_lines: Array[Dictionary] = []  # {name, value}
 ## Ein Lauf lebt und ließe sich aufgeben; amount = was er jetzt zahlte.
 var _run_alive := false
 var _give_up_worth := 0.0
@@ -158,7 +169,7 @@ func set_give_up(on: bool, amount: float) -> void:
 		return
 	give_up_button.visible = on
 	give_up_amount.text = give_up_text(amount)
-	give_up_amount.modulate = PrestigeView.PRESTIGE_COLOR if amount > 0.0 else TEXT_COLOR
+	give_up_amount.modulate = PrestigeView.PRESTIGE_COLOR if amount > 0.0 and Prestige.ENABLED else TEXT_COLOR
 	if not on and _card == Card.GIVE_UP:
 		show_home()
 
@@ -180,11 +191,13 @@ func _into_run(way: Signal) -> void:
 		way.emit()
 
 static func give_up_text(amount: float) -> String:
+	if not Prestige.ENABLED:
+		return "Der Lauf ist dann zu Ende.\nSein Level zählt für deinen Bestwert."
 	if amount <= 0.0:
 		return "Noch kein Ziel erreicht:\nder Lauf zahlt kein Prestige."
 	return "Aufgeben: +%s Prestige" % BigNumber.short(amount)
 
-## „Neues Spiel“: mitten im Lauf erst die Rückfrage, sonst zur Prestige-Karte.
+## „Neues Spiel“: mitten im Lauf erst die Rückfrage, sonst zur Karte vor dem Lauf.
 func _on_new_game() -> void:
 	if _choices_open > 0:
 		choices_requested.emit()
@@ -357,11 +370,11 @@ func _build_game_over(u: float) -> Control:
 	game_over_round.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(game_over_round)
 
-	_receipt = _build_receipt(u)
+	_receipt = _build_receipt(u) if Prestige.ENABLED else _build_result(u)
 	column.add_child(_receipt)
 
 	column.add_child(_make_gap(u * 1.5))
-	game_over_button = _make_button(column, "Prestige und neues Spiel", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u, show_prestige)
+	game_over_button = _make_button(column, "Prestige und neues Spiel" if Prestige.ENABLED else "Neues Spiel", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u, show_prestige)
 	game_over_button.custom_minimum_size.x = u * 58.0
 	_make_button(column, "Menü", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, u,
 		func() -> void: show_card(Card.MENU))
@@ -410,9 +423,91 @@ static func receipt_lines(payout: Dictionary) -> Array[Dictionary]:
 		out.append({"name": "Allererster Lauf", "value": "mindestens " + BigNumber.short(float(payout["total"]))})
 	return out
 
+func _build_result(u: float) -> Control:
+	var host := Control.new()
+	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var ground := PrestigeView.put_panel(host, Rect2(), u * 0.1, Color(ACCENT, 0.55))
+	ground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_receipt_rule = ColorRect.new()
+	_receipt_rule.color = Color(ACCENT, 0.3)
+	_receipt_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.add_child(_receipt_rule)
+	for i in 2:
+		_receipt_lines.append(_put_line(host, u, 0.62, u * 3.8))
+	_way_head = PrestigeView.put_label(host, Rect2(0.0, 0.0, RESULT_WIDE * u, u * WAY_ROW), WAYS_WORD, u * 3.0, PrestigeView.MUTED)
+	for i in MAX_WAY_LINES:
+		_way_lines.append(_put_line(host, u, 0.34, u * 3.5))
+	return host
+
+## Eine Zeile des Ergebnisses: links der Name auf dem Anteil share, rechts der Wert.
+func _put_line(host: Control, u: float, share: float, px: float) -> Dictionary:
+	var inner := (RESULT_WIDE - RECEIPT_PAD * 2.0) * u
+	return {"name": PrestigeView.put_label(host, Rect2(RECEIPT_PAD * u, 0.0, inner * share - RESULT_GAP * u, WAY_ROW * u), "", px, TEXT_COLOR),
+		"value": PrestigeView.put_label(host, Rect2(RECEIPT_PAD * u + inner * share, 0.0, inner * (1.0 - share), WAY_ROW * u), "", px,
+			TEXT_COLOR, HORIZONTAL_ALIGNMENT_RIGHT)}
+
+## Das Ergebnis eines Laufs: [{name, value}], das zweite ist der Bestwert seiner Stufe.
+static func result_lines(receipt: Dictionary) -> Array[Dictionary]:
+	return [{"name": GOALS_WORD, "value": str(int(receipt.get("goals", 0)))},
+		{"name": "Bestes Level auf Stufe %d" % (int(receipt.get("step", 0)) + 1), "value": str(int(receipt.get("step_best", 0)))}]
+
+## Die Ausbauten des Laufs in Kauffolge: [{name („Hausjoker“), value („Krit ×2“), tint (Seltenheit der Richtung)}]; was nicht
+## mehr paßt, zählt die letzte Zeile.
+static func way_lines(ways: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for way: String in ways:
+		var charm := Charm.all().filter(func(each: Charm) -> bool: return each.id == CharmWay.base_of(way))
+		if charm.is_empty() or not CharmWay.CATALOG.has(way):
+			continue
+		out.append({"name": (charm[0] as Charm).display_name, "value": CharmWay.short(way),
+			"tint": PrestigeView._ldr(Pack.rarity_color(Pack.RARITY_KEYS.find(CharmWay.rarity_of(way))))})
+	if out.size() > MAX_WAY_LINES:
+		var more := out.size() - MAX_WAY_LINES + 1
+		out.resize(MAX_WAY_LINES - 1)
+		out.append({"name": "und %d weitere" % more, "value": "", "tint": TEXT_COLOR})
+	return out
+
+func _write_result(receipt: Dictionary) -> void:
+	var u := size.x / 100.0
+	var y := RECEIPT_PAD * 0.8 * u
+	var lines := result_lines(receipt)
+	for i in lines.size():
+		_write_line(_receipt_lines[i], lines[i], y)
+		y += WAY_ROW * u
+	_receipt_lines[1]["value"].modulate = CasinoStyle.GOLD if bool(receipt.get("best", false)) else TEXT_COLOR
+	var ways := way_lines(receipt.get("ways", []))
+	_receipt_rule.visible = not ways.is_empty()
+	_way_head.visible = not ways.is_empty()
+	if not ways.is_empty():
+		var inner := (RESULT_WIDE - RECEIPT_PAD * 2.0) * u
+		y += RECEIPT_PAD * 0.5 * u
+		_receipt_rule.position = Vector2(RECEIPT_PAD * u, y)
+		_receipt_rule.size = Vector2(inner, maxf(1.0, u * 0.25))
+		y += RECEIPT_PAD * 0.4 * u
+		_way_head.position = Vector2(RECEIPT_PAD * u, y)
+		_way_head.size = Vector2(inner, WAY_ROW * u)
+		y += WAY_ROW * u
+	for i in _way_lines.size():
+		for label: Label in _way_lines[i].values():
+			label.visible = i < ways.size()
+		if i < ways.size():
+			_write_line(_way_lines[i], ways[i], y)
+			_way_lines[i]["value"].modulate = ways[i]["tint"]
+			y += WAY_ROW * u
+	_receipt.custom_minimum_size = Vector2(RESULT_WIDE * u, y + RECEIPT_PAD * 0.8 * u)
+
+func _write_line(row: Dictionary, data: Dictionary, y: float) -> void:
+	for part: String in ["name", "value"]:
+		row[part].position.y = y
+		PrestigeView.write(row[part], String(data[part]))
+
 func _write_receipt(payout: Dictionary) -> void:
 	_receipt.visible = not payout.is_empty()
 	if payout.is_empty():
+		return
+	if not Prestige.ENABLED:
+		_write_result(payout)
 		return
 	var u := size.x / 100.0
 	var lines := receipt_lines(payout)
@@ -433,7 +528,7 @@ func _write_receipt(payout: Dictionary) -> void:
 	_receipt.custom_minimum_size = Vector2(RECEIPT_WIDE * u, y + (RECEIPT_TOTAL + RECEIPT_PAD * 0.6) * u)
 
 func _build_prestige() -> Control:
-	prestige_view = PrestigeView.new()
+	prestige_view = PrestigeView.new() if Prestige.ENABLED else NewRunView.new()
 	add_child(prestige_view)
 	prestige_view.size = size
 	prestige_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -460,10 +555,10 @@ func _build_wipe(u: float) -> Control:
 	var column := _make_card(u)
 	column.add_child(_make_heading("Fortschritt löschen?", u))
 	column.add_child(_make_gap(u * 1.0))
-	column.add_child(CasinoStyle.label(WIPE_TEXT, u * 3.8, TEXT_COLOR, HORIZONTAL_ALIGNMENT_CENTER))
+	column.add_child(CasinoStyle.label(WIPE_TEXT if Prestige.ENABLED else WIPE_PLAIN, u * 3.8, TEXT_COLOR, HORIZONTAL_ALIGNMENT_CENTER))
 	column.add_child(CasinoStyle.label(WIPE_KEEPS, u * 3.6, ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
 	column.add_child(_make_gap(u * 2.5))
-	wipe_confirm = _make_button(column, "Alles löschen", CasinoStyle.RED, CasinoStyle.RED_DARK, u,
+	wipe_confirm = _make_button(column, "Alles löschen" if Prestige.ENABLED else "Löschen", CasinoStyle.RED, CasinoStyle.RED_DARK, u,
 		func() -> void: wipe_requested.emit())
 	_make_button(column, "Zurück", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, u,
 		func() -> void: show_card(Card.SETTINGS))

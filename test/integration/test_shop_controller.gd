@@ -78,7 +78,7 @@ func test_owned_charms_never_appear_again() -> void:
 		shop.open()
 		assert_gt(shop.charm_options.size(), 0, "das Angebot bleibt gefüllt")
 		for option in shop.charm_options:
-			assert_ne(option.id, Charm.RABBITS_FOOT, "besessener Charm liegt wieder aus")
+			assert_true(option.id != Charm.RABBITS_FOOT or option.way != "", "besessener Charm liegt wieder aus")
 
 func test_an_all_owned_pool_falls_back_instead_of_leaving_slots_empty() -> void:
 	for charm in Charm.all():
@@ -277,6 +277,177 @@ func test_the_purchase_is_announced_before_it_is_booked() -> void:
 	shop.buy_charm(0)
 	assert_eq(owned_then, [before], "die Diskette wird übergeben, BEVOR GameRun bucht")
 
+# --- Ausbau eigener Charms ----------------------------------------------------
+
+## Der Hausjoker steckt, seine Richtung way liegt auf Platz 0.
+func _lay(way: String, dock: Array = [Charm.house_joker()]) -> Charm:
+	run.owned_charms.assign(dock)
+	_force_charm_options([Charm.cash_discount(), Charm.bargain_hunter()])
+	ShopStock.lay_way(run, shop.spread, 0, way)
+	shop._show()
+	return shop.charm_options[0]
+
+func test_an_upgrade_is_bought_with_one_click_at_a_full_dock() -> void:
+	var dock: Array = [Charm.cash_discount(), Charm.house_joker()]
+	while dock.size() < run.charm_capacity():
+		dock.append(Charm.ladybug())
+	var offer := _lay(CharmWay.JOKER_CRIT, dock)
+	var price := ShopStock.charm_price(run, offer)
+	var asked: Array = []
+	var flying: Array = []
+	shop.charm_swap_requested.connect(func(i: int) -> void: asked.append(i))
+	shop.charm_purchasing.connect(func(i: int) -> void: flying.append([i, run.owned_charms[1].way]))
+	shop.charm_buttons[0].pressed.emit()
+	assert_eq(asked, [], "keine Frage, welcher Charm weicht")
+	assert_eq(flying, [[0, ""]], "gemeldet, bevor gebucht ist")
+	assert_eq(run.money, 1000 - price)
+	assert_eq(run.owned_charms.size(), dock.size())
+	assert_same(run.owned_charms[1], offer, "am selben Platz")
+	assert_eq(run.ways_bought, [CharmWay.JOKER_CRIT] as Array[String])
+	assert_null(shop.charm_stock()[0])
+	assert_eq(shop.charm_tag_text(0), "gekauft")
+	assert_false(shop.charm_sign(0).has("state"), "verkauft, nicht verfallen")
+
+func test_a_dear_upgrade_books_nothing() -> void:
+	var offer := _lay(CharmWay.JOKER_CRIT)
+	run.money = ShopStock.charm_price(run, offer) - 1
+	var denied: Array = []
+	shop.purchase_denied.connect(func() -> void: denied.append(true))
+	assert_false(shop.charm_affordable(0))
+	assert_false(bool(shop.charm_sign(0)["affordable"]))
+	var before := run.money
+	shop.charm_buttons[0].pressed.emit()
+	assert_eq(denied.size(), 1)
+	assert_eq([run.money, run.owned_charms[0].way, shop.charm_bought[0]], [before, "", false])
+	run.money += 1
+	assert_true(shop.charm_affordable(0), "bezahlen genügt")
+
+func test_the_upgrade_sign_wears_the_rarity_of_its_way() -> void:
+	var offer := _lay(CharmWay.JOKER_CRIT)
+	var sign := shop.charm_sign(0)
+	assert_eq(sign["word"], ShopController.WAY_WORD)
+	assert_eq(sign["gem"], Charm.RARITY_COLORS[Charm.RARITY_EPIC])
+	assert_ne(sign["gem"], offer.rarity_color(), "nicht die des Charms")
+	assert_eq(sign["price"], ShopController.price_text(ShopStock.charm_price(run, offer)))
+
+func test_the_upgrade_info_says_now_then_and_never_again() -> void:
+	_lay(CharmWay.JOKER_CRIT)
+	var info := shop.charm_info(0)
+	assert_eq(info["title"], "Hausjoker · AUSBAU · EPISCH")
+	var lines := String(info["body"]).split("\n")
+	assert_eq(lines[0], "Krit ×2.")
+	assert_eq(lines[1], "Bisher: +4 Mult.")
+	assert_string_starts_with(lines[2], "Danach nicht mehr: +20 Mult (selten).")
+	assert_string_contains(lines[2], ShopController.HOLD_HINT)
+	while not run.charms_full():
+		run.owned_charms.append(Charm.ladybug())
+	assert_false(String(shop.charm_info(0)["body"]).contains(ShopController.SWAP_HINT), "kein Tausch")
+	assert_false(shop.can_swap(0, 0))
+	assert_eq(shop.way_target(0), 0)
+	assert_eq(shop.way_target(1), -1, "ein gewöhnlicher Charm meint keinen Projektor")
+
+func test_a_plain_charm_names_both_ways() -> void:
+	_force_charm_options([Charm.house_joker(), Charm.ladybug()])
+	assert_string_contains(String(shop.charm_info(0)["body"]), PathText.ways_text(Charm.house_joker()))
+	assert_string_contains(String(shop.charm_info(0)["body"]), ShopController.HOLD_HINT)
+	assert_false(String(shop.charm_info(1)["body"]).contains("Ausbau"), "ohne Ausbau kein Wort davon")
+
+## Alle 24 Angebote und jeder Charm, auch am vollen Dock, bleiben auf dem INFO-DISPLAY lesbar; nur der Hinweis auf die Sperre weicht.
+func test_every_upgrade_text_fits_the_info_display() -> void:
+	for way: String in CharmWay.CATALOG:
+		var base: Charm = Charm.all().filter(func(c: Charm) -> bool: return c.id == CharmWay.base_of(way))[0]
+		_lay(way, [base])
+		var body := String(shop.charm_info(0)["body"])
+		assert_true(SecretShopInfoView.fits(body), body)
+		while not run.charms_full():
+			run.owned_charms.append(Charm.ladybug())
+		run.owned_charms[0] = Charm.ladybug()
+		_force_charm_options([base])
+		var plain := String(shop.charm_info(0)["body"])
+		assert_true(SecretShopInfoView.fits(plain), plain)
+		assert_string_contains(plain, ShopController.SWAP_HINT)
+
+func test_a_sale_takes_the_upgrade_off_the_shelf_at_once() -> void:
+	_lay(CharmWay.JOKER_CRIT)
+	assert_true(shop.toggle_hold("charm", 0), "sperren geht wie bei jeder Ware")
+	assert_true(bool(shop.charm_sign(0)["locked"]))
+	var changed: Array = []
+	shop.vitrine_changed.connect(func() -> void: changed.append(shop.charm_stock()[0]))
+	run.sell_charm(0)
+	assert_eq(changed, [null], "das Regal stellt sofort nach")
+	assert_false(shop.is_held("charm", 0))
+	assert_false(shop.can_hold("charm", 0))
+	assert_eq(shop.charm_info(0), {})
+	assert_true(bool(shop.charm_sign(0)["sold"]))
+	assert_eq(shop.charm_sign(0)["state"], ShopController.LAPSED_TEXT)
+	assert_true(shop.charm_buttons[0].disabled)
+	var money := run.money
+	shop.buy_charm(0)
+	assert_eq(run.money, money)
+	run.purchase_charm(Charm.house_joker(), 0)
+	assert_null(shop.charm_stock()[0], "leer bis zum Nachschub, auch wenn der Charm zurückkommt")
+	shop.restock()
+	assert_not_null(shop.charm_stock()[0])
+
+func test_buying_one_way_takes_the_other_off_the_shelf() -> void:
+	_lay(CharmWay.JOKER_CRIT)
+	ShopStock.lay_way(run, shop.spread, 1, CharmWay.JOKER_MULT)
+	shop._show()
+	shop.toggle_hold("charm", 0)
+	var stands: Array = []
+	shop.vitrine_changed.connect(func() -> void: stands.append(shop.charm_stock()))
+	shop.buy_charm(1)
+	assert_eq(run.owned_charms[0].way, CharmWay.JOKER_MULT)
+	assert_eq(stands, [[null, null]], "EIN Abgleich, nach der Buchung")
+	assert_eq([shop.charm_tag_text(0), shop.charm_tag_text(1)], ["leer", "gekauft"])
+
+func test_swapping_the_charm_away_takes_its_upgrade_along() -> void:
+	var dock: Array = [Charm.house_joker()]
+	while dock.size() < run.charm_capacity():
+		dock.append(Charm.ladybug())
+	_lay(CharmWay.JOKER_CRIT, dock)
+	var stands: Array = []
+	shop.vitrine_changed.connect(func() -> void: stands.append(shop.charm_stock()))
+	assert_true(shop.swap_charm(1, 0))
+	assert_eq(stands, [[null, null]], "die fliegende Diskette wird nicht noch einmal aufgestellt")
+	assert_eq(shop.charm_tag_text(0), "leer")
+
+func test_a_restock_in_the_same_visit_never_repeats_an_upgrade() -> void:
+	_lay(CharmWay.JOKER_CRIT)
+	for i in 40:
+		run.money = 1000
+		shop.restock()
+		for charm in shop.charm_options:
+			assert_ne(charm.way, CharmWay.JOKER_CRIT)
+	assert_has(shop.spread.shown_ways, CharmWay.JOKER_CRIT)
+	shop.open()
+	assert_lte(shop.spread.shown_ways.size(), 1, "ein neuer Besuch beginnt frisch")
+
+func test_the_debug_key_lays_one_way_then_the_other() -> void:
+	_lay(CharmWay.JOKER_CRIT, [Charm.ladybug(), Charm.with_way(CharmWay.DRINK_BIG), Charm.rabbits_foot()])
+	assert_true(shop.debug_lay_way())
+	assert_eq(shop.charm_options[0].way, CharmWay.FOOT_TWICE, "der erste ausbaubare Charm")
+	assert_true(shop.debug_lay_way())
+	assert_eq(shop.charm_options[0].way, CharmWay.FOOT_CHAIN)
+	assert_true(shop.debug_lay_way())
+	assert_eq(shop.charm_options[0].way, CharmWay.FOOT_TWICE)
+	assert_has(run.ways_seen, CharmWay.FOOT_CHAIN)
+
+func test_the_debug_key_brings_the_joker_when_nothing_can_be_upgraded() -> void:
+	run.owned_charms.clear()
+	assert_true(shop.debug_lay_way())
+	assert_eq(run.owned_charms[0].id, Charm.HOUSE_JOKER)
+	assert_eq(run.money, 1000, "geschenkt")
+	assert_eq(shop.charm_options[0].way, CharmWay.JOKER_MULT)
+	run.owned_charms.clear()
+	while not run.charms_full():
+		run.owned_charms.append(Charm.ladybug())
+	assert_false(shop.debug_lay_way(), "kein Projektor frei")
+	run.owned_charms.clear()
+	shop.set_selling(false)
+	assert_false(shop.debug_lay_way(), "zu bei laufender Etappe")
+	assert_true(run.owned_charms.is_empty())
+
 # --- NACHSCHUB ----------------------------------------------------------------
 
 func test_restock_replaces_the_shelf_with_a_rising_fee() -> void:
@@ -376,10 +547,11 @@ func test_buying_frees_the_lock() -> void:
 
 func test_a_held_charm_owned_meanwhile_leaves_the_shelf() -> void:
 	_force_charm_options([Charm.rabbits_foot(), Charm.cash_discount(), Charm.bargain_hunter()])
+	var held := shop.charm_options[0]
 	shop.toggle_hold("charm", 0)
 	run.owned_charms.append(Charm.rabbits_foot())
 	shop.restock()
-	assert_ne(shop.charm_options[0].id, Charm.RABBITS_FOOT)
+	assert_ne(shop.charm_options[0], held)
 	assert_false(shop.is_held("charm", 0))
 
 func test_unlocking_resumes_the_reroll() -> void:
@@ -516,4 +688,3 @@ func test_sign_words_name_each_kind() -> void:
 	assert_eq(words["word"], ShopController._sort_word(CardPack.sort_name(CardPack.SORT_SOUL)))
 	assert_eq(words["line"], "Stempel-Paket")
 	assert_eq(words["grade"], "EPISCH")
-

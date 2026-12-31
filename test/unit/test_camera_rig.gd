@@ -157,13 +157,11 @@ func test_the_close_step_moves_in_and_keeps_the_workshop_mode() -> void:
 	assert_lt(rig.anchor_origin.distance_to(CLOSE_CENTER), wide_distance,
 		"die zweite Stufe steht näher als die erste")
 
-func test_the_close_step_looks_down_more_steeply_than_the_other_zooms() -> void:
+func test_both_workshop_steps_look_straight_down() -> void:
 	_aim_at_workshop()
-	var wide_pitch := (-rig.anchor_basis.z).angle_to(Vector3.DOWN)
+	assert_almost_eq((-rig.anchor_basis.z).angle_to(Vector3.DOWN), 0.0, 0.001, "die weite Sicht")
 	rig.zoom_workshop_close()
-	var close_pitch := (-rig.anchor_basis.z).angle_to(Vector3.DOWN)
-	assert_lt(close_pitch, wide_pitch, "die Nahsicht blickt steiler von oben")
-	assert_almost_eq(rad_to_deg(close_pitch), CameraRig.WORKSHOP_CLOSE_TILT_DEGREES, 0.01)
+	assert_almost_eq((-rig.anchor_basis.z).angle_to(Vector3.DOWN), 0.0, 0.001, "und die nahe")
 	assert_almost_eq(rig.anchor_basis.x, Vector3(0, 0, 1), Vector3.ONE * 0.001,
 		"Bild-Rechts bleibt Welt +Z wie bei allen anderen Blickwinkeln")
 
@@ -250,16 +248,14 @@ func test_stepping_back_returns_to_the_wide_workshop_not_the_overview() -> void:
 	assert_almost_eq(rig.anchor_origin, rig.workshop_wide_origin(),
 		Vector3.ONE * 0.001, "wieder die weite Werkbank-Lage")
 
-## Die weite Sicht rahmt die GANZE Ecke, und die untere Kante ist die harte: sie
-## liegt näher an der geneigten Kamera und bildet sich darum größer ab.
-func test_the_wide_step_frames_the_whole_corner_including_the_near_edge() -> void:
+## Die weite Sicht rahmt die GANZE Ecke; senkrecht von oben stehen beide Kanten gleich weit.
+func test_the_wide_step_frames_the_whole_corner() -> void:
 	_aim_at_workshop()
 	assert_gt(rig.workshop_target.distance_to(rig.workshop_wide_origin()), CameraRig.WORKSHOP_MIN_DISTANCE,
 		"die gerechnete Rahmung schlägt die bloße Untergrenze")
 	assert_lte(absf(_frame_height(WIDE_BOTTOM)), 1.0001, "die Buchten stehen im Bild")
 	assert_lte(absf(_frame_height(WIDE_TOP)), 1.0001, "und die Trays ebenso")
-	assert_gt(absf(_frame_height(WIDE_BOTTOM)), absf(_frame_height(WIDE_TOP)),
-		"die nähere Kante füllt mehr Bild - genau darum reicht eine Höhenrechnung nicht")
+	assert_almost_eq(absf(_frame_height(WIDE_BOTTOM)), absf(_frame_height(WIDE_TOP)), 0.001, "die Luft verteilt sich gleich")
 
 # --- Hub-Sicht ---------------------------------------------------------------
 # Das höchste Fenster des Tisches, geneigt betrachtet: seine Unterkante steht

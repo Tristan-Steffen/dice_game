@@ -1,7 +1,7 @@
 class_name PathText
 extends RefCounted
-## Texte von Charm, Modul und Essenz unter den WEGEN des Laufs: der Satz nennt die wirkliche Zahl, darunter stehen die Marken.
-## Marken trägt jedes Ding mit einem Weg, auch ein unausgebautes; ohne Marken läßt es sich nicht ausbauen.
+## Texte von Charm, Modul und Essenz: der Satz nennt die wirkliche Zahl. Ein Charm mit AUSBAU (CharmWay) trägt darunter zwei Rauten,
+## jede für eine Richtung; ohne Rauten läßt er sich nicht ausbauen. Die Marken der alten WEGE gibt es nur mit Prestige.ENABLED.
 
 ## Die vier Marken und ✦ kennt keine unserer Schriften; ohne diese käme je System ein anderes Bild.
 const MARK_FONT := preload("res://assets/fonts/FumbleMarks.ttf")
@@ -31,10 +31,15 @@ static func step_of(key: String) -> int:
 # --- Charm ---
 
 static func charm_text(charm: Charm) -> String:
-	return with_marks(plain_charm(charm), ItemPath.charm(charm.id))
+	return under(plain_charm(charm), charm_marks(charm))
+
+static func charm_marks(charm: Charm) -> String:
+	return own_marks(ItemPath.charm(charm.id)) if Prestige.ENABLED else way_marks(charm.id, charm.way)
 
 ## Nur der Satz, ohne Marken.
 static func plain_charm(charm: Charm) -> String:
+	if charm.way != "":
+		return CharmWay.text(charm.way)
 	var key := ItemPath.charm(charm.id)
 	if charm.id != Charm.PATCHWORK_RUG or step_of(key) <= 0:
 		return _sentence(key, charm.description)
@@ -45,9 +50,40 @@ static func plain_charm(charm: Charm) -> String:
 		return Charm.patchwork_description(left, full)
 	return under(_sentence(key, charm.description), Charm.charges_line(left, full))
 
-## Für Auskünfte unter dem Zeiger.
+## Für Auskünfte unter dem Zeiger: der Satz, dazu was der Charm noch werden kann oder nicht mehr wird.
 static func charm_hover(charm: Charm) -> String:
-	return with_hover(plain_charm(charm), ItemPath.charm(charm.id))
+	if Prestige.ENABLED:
+		return with_hover(plain_charm(charm), ItemPath.charm(charm.id))
+	return under(plain_charm(charm), ways_text(charm))
+
+# --- Ausbau eines Charms (CharmWay) ---
+
+## Die eine Auskunft über beide Richtungen, für Dock, Theke und Lexikon: offen „Ausbau: ◇ +20 Mult (selten) oder ◇ Krit ×2 (episch)“,
+## gewählt „◆◇ Ausbau. Nicht mehr möglich: Krit ×2 (episch)“. "" ohne Ausbau.
+static func ways_text(charm: Charm) -> String:
+	if not CharmWay.has(charm.id):
+		return ""
+	if charm.way != "":
+		return "%s Ausbau. Nicht mehr möglich: %s" % [way_marks(charm.id, charm.way), way_words(CharmWay.other(charm.way))]
+	var parts: Array[String] = []
+	for way in CharmWay.of(charm.id):
+		parts.append("%s %s" % [MASTER_OPEN, way_words(way)])
+	return "Ausbau: " + " oder ".join(parts)
+
+## Am Angebot im Regal: was der Kauf ausschließt.
+static func way_offer_text(way: String) -> String:
+	return "Danach nicht mehr: %s" % way_words(CharmWay.other(way))
+
+## „Krit ×2 (episch)“
+static func way_words(way: String) -> String:
+	return "%s (%s)" % [CharmWay.short(way), Pack.rarity_name(Pack.RARITY_KEYS.find(CharmWay.rarity_of(way))).to_lower()]
+
+## „◇◇“ offen, „◆◇“ oder „◇◆“ gewählt, "" ohne Ausbau.
+static func way_marks(charm_id: String, way: String) -> String:
+	var out := ""
+	for direction in CharmWay.of(charm_id):
+		out += MASTER if direction == way else MASTER_OPEN
+	return out
 
 # --- Essenz ---
 
@@ -85,20 +121,16 @@ static func part_hover(part: ComboPart) -> String:
 static func _sentence(key: String, plain: String) -> String:
 	return ItemPath.text(key, step_of(key)) if step_of(key) > 0 else plain
 
-## text, darunter die Marken, wenn das Ding einen Weg hat.
-static func with_marks(text: String, key: String) -> String:
-	return under(text, own_marks(key))
-
 ## Dasselbe mit „Ausbau 2 von 4, vorher +4 Mult“ hinter den Marken.
 static func with_hover(text: String, key: String) -> String:
-	return under(text, "%s  %s" % [own_marks(key), hover_line(key, step_of(key))]) if ItemPath.has(key) else text
+	return under(text, "%s  %s" % [own_marks(key), hover_line(key, step_of(key))]) if Prestige.ENABLED and ItemPath.has(key) else text
 
 static func under(text: String, line: String) -> String:
 	return text if line == "" else text + "\n" + line
 
-## Die Marken des laufenden Laufs, "" ohne Weg.
+## Die Marken des laufenden Laufs, "" ohne Weg oder ohne Prestige.
 static func own_marks(key: String) -> String:
-	return marks(key, step_of(key))
+	return marks(key, step_of(key)) if Prestige.ENABLED else ""
 
 ## „▮▮▯◇“: gegangene Schritte voll, zuletzt der Meisterschritt als Raute.
 static func marks(key: String, step: int) -> String:

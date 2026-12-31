@@ -302,3 +302,232 @@ func test_a_projector_lights_its_halo_only_with_a_charm():
 	row.set_charms(charms, {}, true)
 	assert_ne(row.readers[0].halo_color(), Color.BLACK, "belegt fällt der Lichthof auf den Filz")
 	assert_eq(row.readers[1].halo_color(), Color.BLACK, "leer bleibt er aus")
+
+# --- AUSBAU (CharmWay): Kegel, Totems, Einbau --------------------------------------
+
+func _disk_in_the_shop(charm: Charm) -> CharmDiskView:
+	var disk := CharmDiskView.new(charm)
+	add_child(disk)
+	disk.global_position = Vector3(-20.0, 1.0, 5.0)
+	return disk
+
+## Reihe [Hasenpfote, Hausjoker, Papagei]; der Hausjoker bekommt den Krit. Liefert {plain, offer, disk, old}.
+func _start_upgrade() -> Dictionary:
+	var plain: Array[Charm] = [Charm.rabbits_foot(), Charm.house_joker(), Charm.parrot_totem()]
+	row.set_charms(plain, {}, true)
+	var offer := Charm.with_way(CharmWay.JOKER_CRIT)
+	var disk := _disk_in_the_shop(offer)
+	var old: CharmDiskView = row.disks[1]
+	row.set_charms(_with(plain, 1, offer), {offer: disk})
+	return {"plain": plain, "offer": offer, "disk": disk, "old": old}
+
+func _with(charms: Array[Charm], at: int, charm: Charm) -> Array[Charm]:
+	var out := charms.duplicate()
+	out[at] = charm
+	return out
+
+## Skriptlose Node3D der Reihe: ihre Hologramme und die festen Anker, die schon die leere hat.
+func _plain_nodes(of: CharmRowView) -> int:
+	if not of.is_inside_tree():
+		add_child_autofree(of)
+	return of.get_children().filter(func(c: Node) -> bool: return c.get_class() == "Node3D" and c.get_script() == null).size()
+
+## Was die Reihe wirklich in der Szene hält: je Charm eine Diskette, ein Hologramm, ein Strahler.
+func _assert_no_leftovers(count: int) -> void:
+	await wait_process_frames(2)
+	var kinds := {"Diskette": 0, "Hologramm": -_plain_nodes(CharmRowView.new()), "Strahler": 0}
+	for child in row.get_children():
+		if child is CharmDiskView:
+			kinds["Diskette"] += 1
+		elif child is SpotLight3D:
+			kinds["Strahler"] += 1
+	kinds["Hologramm"] += _plain_nodes(row)
+	assert_eq(kinds, {"Diskette": count, "Hologramm": count, "Strahler": count})
+
+## Nie liegen zwei Disketten im selben Schlitz: die alte ist fort, sobald die neue hineingleitet.
+func test_the_old_disk_is_pulled_in_before_the_new_one_slides():
+	var go := _start_upgrade()
+	var old: CharmDiskView = go["old"]
+	var disk: CharmDiskView = go["disk"]
+	var home := row.readers[1].disk_global_transform().origin
+	var frames := 0
+	while row.arriving() and frames < 200:
+		await wait_process_frames(1)
+		frames += 1
+		if row.arriving() and disk.global_position.distance_to(home) < CharmDiskView.INSERT_DEPTH - 0.01:
+			assert_false(old.visible, "Bild %d" % frames)
+			assert_true(row.charm_nodes[1].visible, "das Hologramm steht bis zur Landung")
+	assert_between(frames, 10, 199)
+	await _assert_no_leftovers(3)
+
+## Aus jedem Augenblick des Flugs derselbe Endzustand.
+func test_settle_hard_ends_alike_from_any_moment():
+	for wait: float in [0.05, 0.2, 0.3, CharmRowView.CARRY_TIME + 0.05, CharmRowView.CARRY_TIME + 0.15]:
+		var go := _start_upgrade()
+		await wait_seconds(wait)
+		row.settle_hard()
+		assert_false(row.arriving())
+		assert_eq(row.effect_at(1), CharmWay.JOKER_CRIT)
+		assert_true((go["disk"] as Node3D).visible)
+		assert_almost_eq((go["disk"] as Node3D).global_position.distance_to(row.readers[1].disk_global_transform().origin), 0.0, 0.001)
+		await _assert_no_leftovers(3)
+		row.set_charms([] as Array[Charm], {}, true)
+
+func test_the_hologram_stays_until_the_upgraded_disk_lands():
+	var go := _start_upgrade()
+	var old: CharmDiskView = go["old"]
+	assert_true(row.arriving())
+	assert_eq(row.disks[1], go["disk"], "gebucht ist die neue")
+	assert_true(old.visible and not old.is_queued_for_deletion(), "die alte steckt noch")
+	assert_almost_eq(old.global_position.distance_to(row.readers[1].disk_global_transform().origin), 0.0, 0.001)
+	assert_true(row.charm_nodes[1].visible, "ihr Hologramm steht weiter")
+	assert_eq(row.readers[1].name_text(), "HAUSJOKER")
+	var before := row.cone_color(1)
+	await wait_seconds(CharmRowView.CARRY_TIME + CharmRowView.SLIDE_TIME + 0.12)
+	assert_false(row.arriving())
+	assert_ne(row.cone_color(1), before, "jetzt trägt der Kegel die Farbe des Krits")
+	assert_gt(float((row.charm_materials[1][0] as ShaderMaterial).get_shader_parameter("flash")), 0.0, "und blitzt einmal")
+	assert_almost_eq(row.disks[1].global_position.distance_to(row.readers[1].disk_global_transform().origin), 0.0, 0.001)
+	await _assert_no_leftovers(3)
+
+func test_without_an_incoming_disk_the_swap_is_immediate():
+	var plain: Array[Charm] = [Charm.house_joker()]
+	row.set_charms(plain, {}, true)
+	var offer := Charm.with_way(CharmWay.JOKER_MULT)
+	row.set_charms([offer] as Array[Charm])
+	assert_false(row.arriving())
+	assert_true(row.disks[0].upgraded())
+	assert_eq(row.effect_at(0), CharmWay.JOKER_MULT)
+	await _assert_no_leftovers(1)
+
+func test_a_hard_swap_seats_even_an_incoming_disk():
+	var plain: Array[Charm] = [Charm.house_joker()]
+	row.set_charms(plain, {}, true)
+	var offer := Charm.with_way(CharmWay.JOKER_MULT)
+	row.set_charms([offer] as Array[Charm], {offer: _disk_in_the_shop(offer)}, true)
+	assert_false(row.arriving())
+	assert_almost_eq(row.disks[0].global_position.distance_to(row.readers[0].disk_global_transform().origin), 0.0, 0.001)
+	await _assert_no_leftovers(1)
+
+func test_settle_hard_ends_the_swap():
+	var go := _start_upgrade()
+	row.settle_hard()
+	assert_false(row.arriving())
+	assert_eq(row.effect_at(1), CharmWay.JOKER_CRIT)
+	assert_almost_eq((go["disk"] as Node3D).global_position.distance_to(row.readers[1].disk_global_transform().origin), 0.0, 0.001)
+	await wait_seconds(0.8)  # kein alter Tween schreibt nach
+	assert_almost_eq((go["disk"] as Node3D).global_position.distance_to(row.readers[1].disk_global_transform().origin), 0.0, 0.001)
+	await _assert_no_leftovers(3)
+
+func test_another_change_mid_flight_keeps_the_swap_going():
+	var go := _start_upgrade()
+	row.set_charms(_with(go["plain"], 1, go["offer"]))
+	assert_true(row.arriving())
+	assert_true(row.charm_nodes[1].visible)
+	await wait_seconds(CharmRowView.CARRY_TIME + CharmRowView.SLIDE_TIME + 0.2)
+	assert_false(row.arriving())
+	await _assert_no_leftovers(3)
+
+func test_moved_mid_flight_it_goes_to_its_new_place():
+	var go := _start_upgrade()
+	var moved: Array[Charm] = [go["offer"], go["plain"][0], go["plain"][2]]
+	row.set_charms(moved)
+	assert_false(row.arriving())
+	await wait_seconds(CharmRowView.CARRY_TIME + 0.4)
+	assert_almost_eq((go["disk"] as Node3D).global_position.distance_to(row.readers[0].disk_global_transform().origin), 0.0, 0.001)
+	assert_eq(row.effect_at(0), CharmWay.JOKER_CRIT)
+	await _assert_no_leftovers(3)
+
+func test_sold_mid_flight_nothing_is_left_behind():
+	var go := _start_upgrade()
+	var disk := row.release_disk(1)
+	assert_eq(disk, go["disk"])
+	row.set_charms([go["plain"][0], go["plain"][2]] as Array[Charm])
+	disk.free()
+	await wait_seconds(0.8)
+	assert_false(row.arriving())
+	await _assert_no_leftovers(2)
+
+func test_dragged_mid_flight_the_new_disk_is_simply_there():
+	var go := _start_upgrade()
+	row.begin_drag(1)
+	assert_false(row.arriving())
+	assert_eq(row.effect_at(1), CharmWay.JOKER_CRIT)
+	row.drag_to(Vector3(10.0, 0.0, 0.0))
+	row.end_drag()
+	await wait_seconds(CharmRowView.CARRY_TIME + 0.1)
+	assert_almost_eq((go["disk"] as Node3D).global_position.distance_to(row.readers[1].disk_global_transform().origin), 0.0, 0.001)
+	await _assert_no_leftovers(3)
+
+func test_a_new_run_mid_flight_clears_everything():
+	_start_upgrade()
+	row.settle_hard()
+	row.set_charms([] as Array[Charm], {}, true)
+	assert_eq(row.readers[1].glow_color(), CharmReaderView.DARK)
+	await wait_seconds(0.8)
+	await _assert_no_leftovers(0)
+
+func test_an_upgrade_onto_a_disk_still_in_flight():
+	var plain: Array[Charm] = [Charm.house_joker()]
+	row.set_charms(plain, {plain[0]: _disk_in_the_shop(plain[0])})
+	var offer := Charm.with_way(CharmWay.JOKER_CRIT)
+	row.set_charms([offer] as Array[Charm], {offer: _disk_in_the_shop(offer)})
+	assert_true(row.charm_nodes[0].visible)
+	await wait_seconds(CharmRowView.CARRY_TIME + CharmRowView.SLIDE_TIME + 0.2)
+	assert_false(row.arriving())
+	assert_eq(row.effect_at(0), CharmWay.JOKER_CRIT)
+	await _assert_no_leftovers(1)
+
+func test_the_cone_shows_what_the_way_makes_strong():
+	var lights := {CharmWay.DRINK_BIG: TableScreen.TRAIL_BASE_COLOR, CharmWay.JOKER_MULT: TableScreen.TRAIL_MULT_COLOR,
+		CharmWay.JOKER_CRIT: TableScreen.CRIT_COLOR, CharmWay.RUSH_ALWAYS: CasinoStyle.MONEY}
+	for way: String in lights:
+		row.set_charms([Charm.with_way(way)] as Array[Charm], {}, true)
+		var cone := row.cone_color(0)
+		var want: Color = lights[way]
+		assert_almost_eq(cone.h, want.h, 0.01, way)
+		assert_almost_eq(cone.a, CharmRowView.WAY_CONE_ALPHA, 0.001)
+		assert_almost_eq(row.readers[0].lens_color().h, want.h, 0.01, way)
+	row.set_charms([Charm.house_joker()] as Array[Charm], {}, true)
+	assert_almost_eq(row.cone_color(0).a, CharmRowView.CONE_ALPHA, 0.001)
+	assert_eq(row.readers[0].lens_color(), CharmDiskView.energized(CharmReaderView.LENS_COLOR, 1.4))
+
+func test_a_totem_wears_the_cone_of_the_upgraded_neighbour_it_copies():
+	var run := GameRun.new_run()
+	run.owned_charms.assign([Charm.with_way(CharmWay.JOKER_CRIT), Charm.parrot_totem(), Charm.rabbits_foot()])
+	var effects := {}
+	var ids := run.charm_ids()
+	for j in ids.size():
+		effects[run.charm_slots()[j]] = ids[j]
+	row.set_charms(run.owned_charms, {}, true)
+	row.set_effects(effects)
+	assert_eq(row.cone_color(1), row.cone_color(0))
+	assert_eq(row.readers[1].lens_color(), row.readers[0].lens_color())
+	assert_eq(row.effect_at(2), "", "der unausgebaute bleibt bei seiner Seltenheit")
+
+func test_a_totem_waits_for_the_landing_of_its_neighbour():
+	_start_upgrade()
+	row.set_effects({0: Charm.RABBITS_FOOT, 1: CharmWay.JOKER_CRIT, 2: CharmWay.JOKER_CRIT})
+	assert_eq(row.effect_at(2), "")
+	row.settle_hard()
+	assert_eq(row.effect_at(2), CharmWay.JOKER_CRIT)
+	assert_eq(row.cone_color(2), row.cone_color(1))
+
+func test_the_shop_calls_one_reader_at_a_time():
+	row.set_charms([Charm.house_joker(), Charm.rabbits_foot()] as Array[Charm], {}, true)
+	var rest := row.readers[0].glow_color()
+	row.set_call(0, "AUSBAU")
+	assert_eq(row.readers[0].display_text(), "AUSBAU")
+	assert_eq(row.readers[1].display_text(), "")
+	row.set_call(1, "AUSBAU")
+	assert_eq(row.readers[0].glow_color(), rest)
+	row.set_call(-1, "")
+	assert_eq(row.readers[1].display_text(), "")
+
+func test_only_the_disk_under_the_pointer_explains_itself():
+	row.set_charms([Charm.house_joker(), Charm.free_drink()] as Array[Charm], {}, true)
+	row.explain(0)
+	assert_eq(row.disks[0].desc_label.text, PathText.charm_hover(row.current_charms[0]))
+	assert_eq(row.disks[1].desc_label.text, PathText.charm_text(row.current_charms[1]))
+	row.explain(-1)
+	assert_eq(row.disks[0].desc_label.text, PathText.charm_text(row.current_charms[0]))

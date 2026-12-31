@@ -1,6 +1,12 @@
 extends GutTest
 ## Der Katalog der Aufwertungen: Reiter, Preise, Grenzen, Kombinationen und ihr Krit.
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func _sum(tab: String) -> float:
 	var out := 0.0
 	for id in Upgrade.ids(tab):

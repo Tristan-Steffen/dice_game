@@ -8,6 +8,12 @@ const RELAY := "part:relay"
 const HALOGEN := "essence:halogen"
 const MUSICIAN := "charm:street_musician"
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func before_each() -> void:
 	_clean()
 

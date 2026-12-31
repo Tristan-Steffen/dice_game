@@ -18,6 +18,8 @@ const KEY_LIFT := 0.05
 const KEY_SPEED := 14.0
 ## Oberkante einer belegten Taste: dort mißt der Zeiger.
 const KEY_TOP := PLINTH + BED_H + KEY_H
+## Der goldene Rahmen um eine Zelle, die Seiten verliert.
+const GOES_RIM := 0.09
 const TEXT_SHARE := 0.62
 const COUNT_SHARE := 0.6
 
@@ -27,9 +29,8 @@ const CELL := Color(0.3, 0.75, 0.9)
 const CELL_EMPTY := Color(0.07, 0.085, 0.11)
 const SEAT_EMPTY := Color(0.035, 0.04, 0.05)
 const HOVER := Color(0.95, 0.97, 1.0)
-const PICK := Color(1.0, 0.72, 0.15)
-const CANDIDATE := Color(0.35, 0.95, 0.5)
-const WORSE := Color(1.0, 0.42, 0.38)
+const GOES := Color(1.0, 0.72, 0.15)
+const COMES := Color(0.35, 0.95, 0.5)
 const INK := Color(0.75, 0.78, 0.86)
 const MUTED := Color(0.4, 0.42, 0.5)
 const COUNT_INK := Color(0.03, 0.04, 0.06)
@@ -99,7 +100,11 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 			Vector3(c.x, base, c.y), material)
 		var count := StationParts.label(self, "Zahl%d" % i, "", Vector3(c.x, base, c.y),
 			minf(r.size.x, r.size.y) * COUNT_SHARE, COUNT_INK)
-		_keys.append({"node": node, "material": material, "count": count, "h": KEY_FLAT, "target": KEY_FLAT,
+		var goes := StationParts.swarm(self, "Geht%d" % i, StationParts.frame_boxes(c,
+			r.size * (1.0 - KEY_INSET * 2.0), r.size * (1.0 - KEY_INSET * 2.0) - Vector2.ONE * GOES_RIM * 2.0,
+			base + KEY_H + 0.008, 0.01), StationParts.lit(GOES))
+		goes.visible = false
+		_keys.append({"node": node, "material": material, "count": count, "goes": goes, "h": KEY_FLAT, "target": KEY_FLAT,
 			"base": base})
 		_key_states.append(null)
 		_place_key(i)
@@ -196,20 +201,15 @@ func _write_key(i: int, want: Dictionary) -> void:
 	if kind != "empty":
 		color = CELL_EMPTY
 		if count > 0:
-			var tone := CELL
-			if kind == "pick":
-				tone = PICK
-			elif kind == "candidate":
-				tone = CANDIDATE
+			var tone := COMES if kind == "comes" else CELL
 			color = CELL_EMPTY.lerp(tone, COUNT_GLOW[mini(count, COUNT_GLOW.size()) - 1])
 			target = KEY_H
-		if int(want.get("ghost", 0)) > 0:
-			color = color.lerp(PICK, 0.35)
 	if lit:
 		color = color.lerp(HOVER, 0.55)
 		target += KEY_LIFT
 	(key["material"] as StandardMaterial3D).albedo_color = color
 	key["target"] = target
+	(key["goes"] as Node3D).visible = kind == "goes"
 	var label: Label3D = key["count"]
 	label.text = str(count) if count > 1 and kind != "empty" else ""
 
@@ -227,12 +227,10 @@ static func tone_color(tone: String) -> Color:
 	match tone:
 		"hover":
 			return HOVER
-		"pick":
-			return PICK
-		"candidate":
-			return CANDIDATE
-		"worse":
-			return WORSE
+		"goes":
+			return GOES
+		"comes":
+			return COMES
 		"muted":
 			return MUTED
 	return INK
@@ -254,12 +252,12 @@ func _process(delta: float) -> void:
 func key_count() -> int:
 	return _keys.size()
 
-## Was Taste i zeigen soll: {color, height (Ziel), count}.
+## Was Taste i zeigen soll: {goes, color, height (Ziel), count}.
 func key_state(i: int) -> Dictionary:
 	if i < 0 or i >= _keys.size():
 		return {}
 	var key := _keys[i]
-	return {"color": (key["material"] as StandardMaterial3D).albedo_color, "height": float(key["target"]),
+	return {"goes": (key["goes"] as Node3D).visible, "color": (key["material"] as StandardMaterial3D).albedo_color, "height": float(key["target"]),
 		"count": (key["count"] as Label3D).text}
 
 func label_text(d: int) -> String:

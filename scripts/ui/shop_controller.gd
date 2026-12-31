@@ -47,9 +47,12 @@ const SOUL_LIFT := 0.6
 const IDLE_SELLING := "Zeiger auf eine Ware"
 const CHARM_WORD := "CHARM"
 const PATCH_WORD := "PATCH"
+const WAY_WORD := "AUSBAU"
+## Der Platz eines Ausbaus, dessen Charm fort ist oder schon einen trägt.
+const LAPSED_TEXT := "LEER"
 const HOLD_HINT := "Rechtsklick sperrt sie für später."
 const HELD_HINT := "Gesperrt: bleibt bis zum Kauf liegen. Rechtsklick gibt sie frei."
-const SWAP_HINT := "Alle Projektoren belegt: du wählst, welcher Charm weicht, sein Verkaufswert geht vom Preis ab."
+const SWAP_HINT := "Projektoren voll: ein Charm weicht für seinen Verkaufswert."
 ## Was eine Ladenstufe freischaltet (erster Besuch danach).
 const TIER_NEWS := {
 	GameRun.SHOP_SPECIAL_TIER: "Sonder-Stempel auch einzeln im Regal",
@@ -117,6 +120,7 @@ var pack_buttons: Array[Button] = []
 var patch_buttons: Array[Button] = []
 var key_buttons := {}
 var _vitrine_grade := GRADE_STAND
+var _booking := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -169,7 +173,7 @@ func restock() -> bool:
 		return false
 	run.add_money(-next_restock_fee())
 	restocks += 1
-	spread = ShopStock.roll(run, spread)
+	spread = ShopStock.roll(run, spread, true)
 	_vitrine_grade = GRADE_RISE
 	_show()
 	return true
@@ -210,7 +214,7 @@ func is_held(kind: String, index: int) -> bool:
 func can_hold(kind: String, index: int) -> bool:
 	match kind:
 		"charm":
-			return index >= 0 and index < charm_options.size() and not charm_bought[index]
+			return _charm_lies(index)
 		"pack":
 			return _shown_pack(index) != null
 		"patch":
@@ -444,8 +448,23 @@ func _shown_pack(seat: int) -> Resource:
 func charm_stock() -> Array:
 	var out: Array = []
 	for i in charm_options.size():
-		out.append(null if i < charm_bought.size() and charm_bought[i] else charm_options[i])
+		out.append(charm_options[i] if _charm_lies(i) else null)
 	return out
+
+## Liegt auf dem Platz ein käuflicher Charm oder Ausbau?
+func _charm_lies(index: int) -> bool:
+	if index < 0 or index >= charm_options.size() or charm_bought[index]:
+		return false
+	return run == null or not ShopStock.way_lapsed(run, charm_options[index])
+
+## Fiel das Angebot dieses Platzes weg, ohne gekauft zu sein?
+func _way_fell(index: int) -> bool:
+	return spread != null and (spread.lapsed.has(index)
+		or (index >= 0 and index < charm_options.size() and not charm_bought[index] and not _charm_lies(index)))
+
+## Der Platz im Dock, dem der Ausbau auf Platz index gilt (-1 = dort liegt keiner).
+func way_target(index: int) -> int:
+	return run.way_target(charm_options[index]) if run != null and _charm_lies(index) else -1
 
 ## Das SCHILD eines Paket-Platzes: Bahn links, Preis bzw. Zustand rechts.
 func place_sign(seat: int) -> Dictionary:
@@ -487,7 +506,8 @@ const STORE_FULL_TEXT := "Lager voll"
 func _store_blocked(pack: Resource) -> bool:
 	return run != null and GameRun.takes_store_place(pack) and run.store_full()
 
-## Das SCHILD eines Charm-Platzes: Seltenheit und Preis; den Namen trägt die Diskette.
+## Das SCHILD eines Charm-Platzes: Seltenheit und Preis; den Namen trägt die Diskette. Ein Ausbau sagt statt der Seltenheit
+## sein Wort, in der Farbe der Seltenheit SEINER Richtung.
 func charm_sign(index: int) -> Dictionary:
 	var out := {"word": CHARM_WORD, "closed": not selling}
 	if index < 0 or index >= charm_options.size():
@@ -495,30 +515,37 @@ func charm_sign(index: int) -> Dictionary:
 		return out
 	var charm := charm_options[index]
 	var afford := charm_affordable(index)
-	var sold := index < charm_bought.size() and charm_bought[index]
-	out.merge({"tint": charm.rarity_color(), "price": charm_tag_text(index), "affordable": afford,
+	var sold := not _charm_lies(index)
+	var shade: Color = Charm.RARITY_COLORS[charm.ware_rarity()]
+	out.merge({"tint": shade, "price": charm_tag_text(index), "affordable": afford,
 		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55),
 		"locked": is_held("charm", index), "sold": sold}, true)
 	if not sold:
-		out.merge({"word": String(Lexikon.CHARM_RARITY_NAMES[charm.rarity]).to_upper(), "gem": charm.rarity_color(),
-			"word_tint": JewelParts.INK if JewelParts.is_plain(charm.rarity_color()) else charm.rarity_color().lerp(JewelParts.INK, 0.25),
+		out.merge({"word": WAY_WORD if charm.way != "" else String(Lexikon.CHARM_RARITY_NAMES[charm.rarity]).to_upper(), "gem": shade,
+			"word_tint": JewelParts.INK if JewelParts.is_plain(shade) else shade.lerp(JewelParts.INK, 0.25),
 			"word_share": 0.64}, true)
+	elif selling and _way_fell(index):
+		out.merge({"state": LAPSED_TEXT, "price_color": ShopPlaceBody.GREY}, true)
 	return out
 
-## Bezahlbar - am vollen Dock im Tausch gegen irgendeinen eigenen Charm.
+## Bezahlbar - ein Charm am vollen Dock im Tausch gegen irgendeinen eigenen, ein Ausbau braucht keinen Projektor.
 func charm_affordable(index: int) -> bool:
 	if run == null or index < 0 or index >= charm_options.size():
 		return false
 	var price := _charm_price(charm_options[index])
+	if charm_options[index].way != "":
+		return _charm_lies(index) and _affords(price)
 	if not run.charms_full():
 		return _affords(price)
 	return range(run.owned_charms.size()).any(func(i: int) -> bool: return run.can_swap_charm(i, price))
 
-## Das Preisschild eines Charm-Platzes ("gekauft" / "gratis" / "$n").
+## Das Preisschild eines Charm-Platzes ("gekauft" / "leer" / "gratis" / "$n").
 func charm_tag_text(index: int) -> String:
 	if index < 0 or index >= charm_options.size():
 		return ""
-	if index < charm_bought.size() and charm_bought[index]:
+	if _way_fell(index):
+		return LAPSED_TEXT.to_lower()
+	if charm_bought[index]:
 		return "gekauft"
 	return price_words(_charm_price(charm_options[index]))
 
@@ -573,11 +600,25 @@ func charm_info(index: int) -> Dictionary:
 	if index < 0 or index >= stock.size() or stock[index] == null:
 		return {}
 	var charm: Charm = stock[index]
+	var out := {"title": charm.display_name, "body": "", "price": charm_tag_text(index), "price_color": CasinoStyle.MONEY, "net": null}
+	if charm.way != "":
+		out["title"] = "%s · %s · %s" % [charm.display_name, WAY_WORD, String(Lexikon.CHARM_RARITY_NAMES[charm.ware_rarity()]).to_upper()]
+		var now := PathText.plain_charm(run.owned_charms[run.way_target(charm)])
+		out["body"] = _with_hold_hint("%s\nBisher: %s\n%s." % [PathText.plain_charm(charm), now, PathText.way_offer_text(charm.way)], index)
+		return out
 	var body := PathText.plain_charm(charm)
+	var ways := "" if Prestige.ENABLED else PathText.ways_text(charm)
+	if ways != "":
+		body += "\n" + ways + "."
 	if run != null and run.charms_full():
 		body += " " + SWAP_HINT
-	return {"title": charm.display_name, "body": PathText.with_hover(body + _hold_hint("charm", index), ItemPath.charm(charm.id)),
-		"price": charm_tag_text(index), "price_color": CasinoStyle.MONEY, "net": null}
+	out["body"] = PathText.with_hover(_with_hold_hint(body, index), ItemPath.charm(charm.id))
+	return out
+
+## Der Hinweis auf die Sperre weicht als erster, wenn der Text sonst unlesbar klein würde.
+func _with_hold_hint(body: String, index: int) -> String:
+	var whole := body + _hold_hint("charm", index)
+	return whole if SecretShopInfoView.fits(whole) else body
 
 # --- Das PATCH-FELD -------------------------------------------------------------------
 
@@ -854,6 +895,11 @@ func press_key(key: String) -> void:
 				close()
 
 func _on_run_changed(_value: Variant = null) -> void:
+	# Mitten in einer Buchung wartet der Abgleich: sonst stellte er die Diskette, die gerade fliegt, noch einmal auf.
+	if not _booking and spread != null and run != null and ShopStock.drop_lapsed(run, spread):
+		_vitrine_grade = GRADE_STAND
+		_show()
+		return
 	_mirror()
 	_refresh_buttons()
 
@@ -893,15 +939,16 @@ func buy_pack(seat: int) -> void:
 	_vitrine_grade = GRADE_STAND
 	_show()
 
-## Kauft den Charm eines Platzes (je einmal); am vollen Dock beginnt der Tausch.
+## Kauft den Charm eines Platzes (je einmal); am vollen Dock beginnt der Tausch, nur ein Ausbau braucht keinen.
 func buy_charm(index: int) -> void:
-	if run == null or not selling or index < 0 or index >= charm_options.size():
+	if run == null or not selling or not _charm_lies(index):
 		return
 	var charm := charm_options[index]
-	if charm_bought[index]:
-		return
 	if not charm_affordable(index):
 		purchase_denied.emit()
+		return
+	if charm.way != "":
+		_buy_way(index)
 		return
 	if run.charms_full():
 		charm_swap_requested.emit(index)
@@ -910,13 +957,25 @@ func buy_charm(index: int) -> void:
 	run.purchase_charm(charm, _charm_price(charm))
 	_mark_charm_sold(index)
 
+func _buy_way(index: int) -> void:
+	var offer := charm_options[index]
+	var price := _charm_price(offer)
+	if not run.can_install_way(offer, price):
+		purchase_denied.emit()
+		return
+	_booking = true
+	charm_purchasing.emit(index)
+	run.install_way(offer, price)
+	_booking = false
+	_mark_charm_sold(index)
+
 ## Was der Tausch gegen den eigenen Charm auf Platz owned kostet (negativ = es kommt Geld heraus).
 func swap_cost(index: int, owned: int) -> int:
 	return run.charm_swap_cost(owned, _charm_price(charm_options[index]))
 
 ## Darf der eigene Charm auf Platz owned für diesen weichen?
 func can_swap(index: int, owned: int) -> bool:
-	return run != null and selling and can_hold("charm", index) \
+	return run != null and selling and can_hold("charm", index) and charm_options[index].way == "" \
 		and run.can_swap_charm(owned, _charm_price(charm_options[index]))
 
 ## Bucht den TAUSCH: der eigene Charm auf Platz owned weicht, der des Regals kommt.
@@ -924,16 +983,45 @@ func swap_charm(index: int, owned: int) -> bool:
 	if not can_swap(index, owned):
 		purchase_denied.emit()
 		return false
+	_booking = true
 	charm_purchasing.emit(index)
 	run.swap_charm(owned, charm_options[index], _charm_price(charm_options[index]))
+	_booking = false
 	_mark_charm_sold(index)
 	return true
 
 func _mark_charm_sold(index: int) -> void:
 	charm_bought[index] = true
 	set_held("charm", index, false)
+	ShopStock.drop_lapsed(run, spread)
 	_vitrine_grade = GRADE_STAND
 	_show()
+
+# --- Testwerkzeug ----------------------------------------------------------------
+
+## Debug-Taste AUSBAU: legt dem ersten eigenen, unausgebauten Charm eine Richtung auf den ersten Platz, beim nächsten Druck die
+## andere. Hat keiner eine, kommt erst der Hausjoker ins Dock. false = Laden zu oder kein Platz.
+func debug_lay_way() -> bool:
+	if run == null or spread == null or not selling or charm_options.is_empty():
+		return false
+	var target := _first_open_charm()
+	if target == null and not run.purchase_charm(Charm.house_joker(), 0):
+		return false
+	target = _first_open_charm()
+	var lying := charm_options[0].way if _charm_lies(0) else ""
+	var next := CharmWay.of(target.id)[0]
+	if lying == next:
+		next = CharmWay.other(next)
+	ShopStock.lay_way(run, spread, 0, next)
+	_vitrine_grade = GRADE_STAND
+	_show()
+	return true
+
+func _first_open_charm() -> Charm:
+	for charm in run.owned_charms:
+		if charm.way == "" and CharmWay.has(charm.id):
+			return charm
+	return null
 
 ## Die Namensfarbe eines Pakets: Sorte bzw. Stufe.
 static func ware_tint(item: Object) -> Color:

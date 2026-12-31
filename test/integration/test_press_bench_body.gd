@@ -70,6 +70,18 @@ func test_empty_bay_goes_dark() -> void:
 	assert_eq(body.seam_color(0), PressBenchBody.SEAM_EMPTY)
 	assert_eq(body.vial_sign(0), "")
 
+## Der Leser, in den der gezeigte Stempel käme, leuchtet im ganzen Fenster.
+func test_the_next_reader_lights_its_window() -> void:
+	var state := _state()
+	body.seat(state)
+	state["readers"] = [{"uid": -1, "next": true}]
+	body.seat(state)
+	assert_ne(body.reader_glass(0), PressBenchBody.WINDOW_COLOR)
+	assert_eq(body.reader_lamp(0), PressBenchBody.SEAM_ON)
+	state["readers"] = [{"uid": -1}]
+	body.seat(state)
+	assert_eq(body.reader_glass(0), PressBenchBody.WINDOW_COLOR, "fort, sobald der Zeiger geht")
+
 func test_settle_hard_rewrites() -> void:
 	body.seat(_state())
 	var before := body.writes()

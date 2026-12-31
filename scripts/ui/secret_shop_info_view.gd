@@ -11,6 +11,8 @@ const PIXELS := Vector2i(1600, 304)
 const PAD := 10.0
 const TITLE_PX := 64
 const BODY_STEPS := [56, 50, 44, 38, 32, 26]
+## Darunter wäre die Schrift an der Theke keine zehn Bildschirm-px hoch.
+const READABLE_PX := 38
 const IDLE_PX := 84
 ## Mit Stand-Zeile rückt der Titel nach oben und wird kleiner.
 const IDLE_TIGHT_PX := 60
@@ -201,6 +203,10 @@ static func body_px(text: String, room: Vector2) -> int:
 		if ShopController.wrapped_height(font, text, room.x, px, 0) <= room.y:
 			return px
 	return BODY_STEPS[BODY_STEPS.size() - 1]
+
+## Bliebe dieser Text ohne Würfel und Karte lesbar? Wer einen Hinweis anhängt, fragt vorher.
+static func fits(text: String) -> bool:
+	return body_px(text, Vector2(PIXELS) - Vector2(PAD * 2.0, PAD + TITLE_PX * 1.3)) >= READABLE_PX
 
 ## Die Ruhe-Zeilen (Titel groß, darunter eine Zeile, unten der Stand); gezeigt, sobald nichts überfahren ist.
 func show_idle(title: String, sub: String, sub_color := HINT_COLOR, status := "") -> void:

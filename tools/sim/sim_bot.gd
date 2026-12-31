@@ -131,7 +131,9 @@ static func free_seats(run: GameRun) -> Array[int]:
 static func legal_shop_buys(run: GameRun, spread) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i in spread.charm_options.size():
-		if spread.charm_bought[i] or run.charms_full():
+		var charm: Charm = spread.charm_options[i]
+		var fits: bool = run.way_target(charm) >= 0 if charm.way != "" else not run.charms_full()
+		if spread.charm_bought[i] or not fits:
 			continue
 		if run.can_afford(ShopStock.charm_price(run, spread.charm_options[i])):
 			out.append({"type": "charm", "index": i})

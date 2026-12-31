@@ -15,6 +15,8 @@ const PATH_HEAD := 0.85
 const PATH_LINE := 1.05
 const PATH_GAP := 0.2
 const PATH_MARK := 0.75
+## Die Richtungen eines Charms: darüber eine Zeile, die sagt, daß nur eine geht.
+const WAYS_HEAD := "Ausbau, nur eine Richtung:"
 
 const KIND_HEADING := "heading"
 const KIND_GROUP := "group"
@@ -206,8 +208,33 @@ static func _measured(text: String, width: float) -> float:
 static func _font() -> Font:
 	return ThemeDB.fallback_font if ThemeDB.get_default_theme() == null else ThemeDB.get_default_theme().get_font("font", "Label")
 
+## Was unter dem Text vom Stärkerwerden steht: der alte Weg (nur mit Prestige), sonst die Richtungen des Charms.
 static func path_height(id: String, width: float) -> float:
-	return float(path_layout(id, width)["h"]) if ItemPath.has(id) else 0.0
+	if Prestige.ENABLED:
+		return float(path_layout(id, width)["h"]) if ItemPath.has(id) else 0.0
+	return float(ways_layout(id, width)["h"])
+
+static func ways_of(id: String) -> Array[String]:
+	return CharmWay.of(id.get_slice(":", 1)) if id.begins_with("charm:") else ([] as Array[String])
+
+## „Straße: +30 Mult (ungewöhnlich)“
+static func way_line(way: String) -> String:
+	return "%s (%s)" % [CharmWay.text(way).trim_suffix("."), Lexikon.CHARM_RARITY_NAMES[CharmWay.rarity_of(way)]]
+
+## Die Richtungen unter dem Text, Orte ab dessen Unterkante: {head: Rect2, lines: [{way, text, rect}], h}; ohne Ausbau h = 0.
+static func ways_layout(id: String, width: float) -> Dictionary:
+	var lines: Array[Dictionary] = []
+	var ways := ways_of(id)
+	if ways.is_empty():
+		return {"head": Rect2(), "lines": lines, "h": 0.0}
+	var head := Rect2(0.0, PATH_GAP, width, _measured(WAYS_HEAD, width))
+	var y := head.end.y + 0.1
+	for way in ways:
+		var text := way_line(way)
+		var high := _measured(text, width - PATH_MARK)
+		lines.append({"way": way, "text": text, "rect": Rect2(PATH_MARK, y, width - PATH_MARK, high)})
+		y += high + 0.1
+	return {"head": head, "lines": lines, "h": y}
 
 ## Der Weg unter dem Text, Orte ab dessen Unterkante: {steps: [{text, step (0 = der Anfang vor der Reihe, ohne Feld), rect}],
 ## master: {text, rect}, h}.

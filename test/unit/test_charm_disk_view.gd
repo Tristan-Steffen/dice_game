@@ -92,3 +92,62 @@ func test_lift_and_carry_end_in_their_end_state() -> void:
 	disk.settle_carry()
 	assert_false(disk.carrying())
 	assert_almost_eq(disk.global_position.distance_to(goal.origin), 0.0, 0.001, "hart am Ziel")
+
+# --- AUSBAU (CharmWay) --------------------------------------------------------
+
+func test_an_upgraded_disk_wears_a_second_frame_in_the_rarity_of_its_way() -> void:
+	for way: String in CharmWay.CATALOG:
+		var charm := Charm.with_way(way)
+		var disk := _disk(charm)
+		assert_eq(disk.frame_color(), CharmDiskView.energized(Charm.RARITY_COLORS[charm.rarity], CharmDiskView.FRAME_REST), way)
+		assert_eq(disk.way_frame_color(), CharmDiskView.energized(Charm.RARITY_COLORS[CharmWay.rarity_of(way)], CharmDiskView.FRAME_REST), way)
+		assert_eq(disk.way_label.text, "AUSBAU")
+		assert_eq(disk.led_lit_count(), CharmDiskView.rarity_tier(charm.rarity), "die Lampen bleiben die des Charms")
+		assert_string_contains(disk.desc_label.text, CharmWay.text(way))
+		assert_string_contains(disk.desc_label.text, PathText.MASTER)
+
+func test_a_plain_disk_has_neither_word_nor_second_frame() -> void:
+	var disk := _disk(Charm.house_joker())
+	assert_null(disk.way_label)
+	assert_eq(disk.way_frame_color(), Color.BLACK)
+	assert_eq(CharmDiskView.SIZE, disk.SIZE, "eine Größe überall")
+
+## Alles steht IM zweiten Rahmen, und nichts übereinander.
+func test_word_text_and_foot_share_the_inner_frame() -> void:
+	var inner := CharmDiskView.GLASS.grow(-CharmDiskView.WAY_INSET - CharmDiskView.WAY_THICK)
+	var field := CharmDiskView.desc_field(true)
+	assert_true(inner.encloses(field))
+	assert_gte(CharmDiskView.WAY_INSET, CharmDiskView.FRAME_INSET + CharmDiskView.FRAME_THICK, "die Rahmen berühren sich nicht")
+	var half := CharmDiskView.WAY_WORD_SIZE * 0.5
+	assert_lte(CharmDiskView.WAY_WORD_Y + half, inner.end.y)
+	assert_gte(CharmDiskView.WAY_WORD_Y - half, field.end.y)
+	assert_gte(CharmDiskView.WAY_FOOT_Y - 0.015, inner.position.y)
+	assert_lte(CharmDiskView.WAY_FOOT_Y + 0.015, field.position.y)
+
+func test_every_way_fits_its_smaller_field() -> void:
+	var field := CharmDiskView.desc_field(true).size * CharmDiskView.BLENDER_SCALE / CharmDiskView.PIXEL
+	for way: String in CharmWay.CATALOG:
+		var disk := _disk(Charm.with_way(way))
+		for explained: bool in [false, true]:
+			disk.set_explained(explained)
+			var block := CharmDiskView.disk_font().get_multiline_string_size(disk.desc_label.text, HORIZONTAL_ALIGNMENT_LEFT,
+				field.x, disk.desc_label.font_size)
+			assert_lte(block.y, field.y + 0.5, disk.desc_label.text)
+
+func test_under_the_pointer_the_glass_names_both_ways() -> void:
+	var disk := _disk(Charm.house_joker())
+	var calm := disk.desc_label.text
+	disk.set_explained(true)
+	for way in CharmWay.of(Charm.HOUSE_JOKER):
+		assert_string_contains(disk.desc_label.text, PathText.way_words(way))
+	disk.set_explained(false)
+	assert_eq(disk.desc_label.text, calm)
+
+func test_the_second_frame_flashes_along_and_comes_to_rest() -> void:
+	var disk := _disk(Charm.with_way(CharmWay.JOKER_CRIT))
+	var rest := disk.way_frame_color()
+	disk.flash()
+	await wait_seconds(0.1)
+	assert_gt(disk.way_frame_color().b, rest.b)
+	await wait_seconds(0.6)
+	assert_almost_eq(disk.way_frame_color().b, rest.b, 0.02)

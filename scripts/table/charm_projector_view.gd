@@ -178,7 +178,7 @@ func _refresh() -> void:
 	var tint := CharmDiskView.rarity_color(charm.rarity) if lit else CharmReaderView.DARK
 	_glow.albedo_color = CharmDiskView.energized(tint, GLOW_HOVER if _hovered else GLOW_REST) \
 		if lit else CharmReaderView.DARK
-	_lens.albedo_color = CharmDiskView.energized(CharmReaderView.LENS_COLOR, 1.4) \
+	_lens.albedo_color = CharmDiskView.energized(CharmRowView.light_of(charm.way) if lit and charm.way != "" else CharmReaderView.LENS_COLOR, 1.4) \
 		if lit else CharmReaderView.DARK
 
 func _process(delta: float) -> void:
@@ -222,8 +222,9 @@ func _build_holo() -> void:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var tint := CharmDiskView.rarity_color(charm.rarity)
-	tint.a = CONE_ALPHA
+	# Ein AUSBAU leuchtet schon hier wie später im Dock.
+	var tint := CharmRowView.light_of(charm.way) if charm.way != "" else CharmDiskView.rarity_color(charm.rarity)
+	tint.a = CharmRowView.WAY_CONE_ALPHA if charm.way != "" else CONE_ALPHA
 	material.albedo_color = tint
 	_cone = MeshInstance3D.new()
 	_cone.name = "Kegel"

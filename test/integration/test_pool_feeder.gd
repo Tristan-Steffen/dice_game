@@ -377,3 +377,13 @@ func test_the_dice_sit_close_in_their_cassette_and_the_footprint_stays() -> void
 	assert_lt(schild.position.z, steg_z, "das Schild links davon")
 	assert_eq(sled.label(0).text, "1", "die Nummer nennt den Block")
 	assert_eq(sled.label(7).text, "", "leere Kassetten tragen keine")
+
+func test_the_plate_says_whether_its_block_still_prints() -> void:
+	var sled := _sled()
+	sled.set_prints([1, 0, -1, -1, -1])
+	var free := sled.lamella(0).get_node("Schild/Praegelampe") as Node3D
+	assert_true(free.visible)
+	assert_eq(_albedo(free.get_node("Glas")), PoolFeederSled.PRINT_ON)
+	assert_eq(_albedo(sled.lamella(1).get_node("Schild/Praegelampe/Glas")), PoolFeederSled.PRINT_OFF)
+	assert_eq(sled.label(1).modulate, PoolFeederSled.LABEL_SPENT, "geprägt ist nicht leer")
+	assert_false((sled.lamella(2).get_node("Schild/Praegelampe") as Node3D).visible)

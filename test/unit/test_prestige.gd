@@ -3,6 +3,12 @@ extends GutTest
 
 const PATH := "user://test_prestige_unit.cfg"
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func before_each() -> void:
 	_clean()
 

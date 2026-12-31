@@ -115,8 +115,6 @@ var workshop_target := Vector3(-24, 0, 22)
 ## Halbe Ausmaße der GANZEN Ecke (Trays + Fenster + Schürze) - daraus rechnet die
 ## weite Sicht ihren Abstand.
 var workshop_wide_half := Vector2(12.0, 14.0)
-## Wie hoch über dem Tisch der Inhalt an der Oberkante der weiten Sicht reicht (Welt).
-var workshop_wide_rise := 0.0
 ## Nahsicht-Ziel + halbe Ausmaße der Werkbank-Ecke ohne Trays (x = entlang
 ## Welt-Z, y = entlang Welt-X) - wie beim Titel aus den echten Rechtecken.
 var workshop_close_target := Vector3(-24, 0, 22)
@@ -150,11 +148,10 @@ static func tilted_basis(degrees: float) -> Basis:
 	return Basis(Vector3(0, 0, 1), Vector3(cos(angle), sin(angle), 0),
 		Vector3(-sin(angle), cos(angle), 0))
 
-## Die Werkbank-Nahsicht blickt SENKRECHT von oben: aus der Nähe verzerrte schon
-## ein kleiner Winkel das Fenster sichtbar zum Trapez. Die Werkbank ist flache
-## Anzeige und soll wie ein Bildschirm liegen - wie das Titel-HUD.
-const WORKSHOP_CLOSE_TILT_DEGREES := 0.0
-static var WORKSHOP_CLOSE_BASIS: Basis = tilted_basis(WORKSHOP_CLOSE_TILT_DEGREES)
+## Die Werkstatt blickt in beiden Stufen SENKRECHT von oben: sie ist flache Anzeige und liegt
+## wie ein Bildschirm. Geneigt wären Brett und Felder kleiner und die Fenster Trapeze.
+const WORKSHOP_TILT_DEGREES := 0.0
+static var WORKSHOP_BASIS: Basis = tilted_basis(WORKSHOP_TILT_DEGREES)
 
 ## Das Titel-Fenster liegt GANZ im Bild (die weitere Achse schlägt an) und
 ## bekommt Zugabe: der Tisch daneben - vor allem die Würfel-Ablage rechts -
@@ -459,10 +456,8 @@ func configure_chips_target(target: Vector3, half := Vector2.ZERO) -> void:
 
 ## half_extent = halbe Ausmaße der Ecke; ZERO (die Klickzone meldet nur den Punkt)
 ## lässt das zuletzt gemessene Maß stehen.
-func configure_workshop_target(target: Vector3, half_extent := Vector2.ZERO,
-		rise := 0.0) -> void:
+func configure_workshop_target(target: Vector3, half_extent := Vector2.ZERO) -> void:
 	workshop_target = target
-	workshop_wide_rise = rise
 	if half_extent.x > 0.0 and half_extent.y > 0.0:
 		workshop_wide_half = half_extent
 
@@ -535,17 +530,16 @@ func workshop_close_distance() -> float:
 		_fit_distance(Vector2(0.0, workshop_close_half.y), WORKSHOP_CLOSE_MARGIN))
 
 ## Kamerastandort der WEITEN Werkbank-Sicht, exakt gelöst wie die Nahsicht: Ober- und
-## Unterkante liegen beide am Bildrand (Oberkante um workshop_wide_rise angehoben - dort
-## schweben die Würfel des Vorrats), die Breite ist Untergrenze, die Luft verteilt sich gleich.
+## Unterkante liegen beide am Bildrand, die Breite ist Untergrenze, die Luft verteilt sich gleich.
 func workshop_wide_origin() -> Vector3:
 	var half := workshop_wide_half
-	var up := ZOOM_BASIS.y
-	var forward := ZOOM_FORWARD
+	var up := WORKSHOP_BASIS.y
+	var forward := -WORKSHOP_BASIS.z
 	var t := tan(deg_to_rad(fov * 0.5))
 	if t <= 0.0:
 		return workshop_target - forward * WORKSHOP_MIN_DISTANCE
 	var h := 1.0 / WORKSHOP_WIDE_MARGIN
-	var top := Vector3(half.y, workshop_wide_rise, 0.0)
+	var top := Vector3(half.y, 0.0, 0.0)
 	var bottom := Vector3(-half.y, 0.0, 0.0)
 	var d := (top.dot(up) - bottom.dot(up)) / (2.0 * h * t) \
 		- (top.dot(forward) + bottom.dot(forward)) * 0.5
@@ -566,13 +560,13 @@ func workshop_wide_origin() -> Vector3:
 ## mit Bildhöhe = +1 aufgelöst. Zuletzt die Handverschiebung obendrauf.
 func _workshop_close_origin() -> Vector3:
 	var distance := workshop_close_distance()
-	var up := WORKSHOP_CLOSE_BASIS.y
-	var forward := -WORKSHOP_CLOSE_BASIS.z
+	var up := WORKSHOP_BASIS.y
+	var forward := -WORKSHOP_BASIS.z
 	var to_top := up * workshop_close_half.y
 	var shift := to_top.dot(up) \
 		- tan(deg_to_rad(fov * 0.5)) * (to_top.dot(forward) + distance)
 	return workshop_close_target + up * shift - forward * distance \
-		+ WORKSHOP_CLOSE_BASIS.x * WORKSHOP_CLOSE_AIM.x + up * WORKSHOP_CLOSE_AIM.y
+		+ WORKSHOP_BASIS.x * WORKSHOP_CLOSE_AIM.x + up * WORKSHOP_CLOSE_AIM.y
 
 ## Fährt in die Titelsicht; instant = ohne Fahrt (Spielstart).
 func show_title(instant := false) -> void:
@@ -667,6 +661,7 @@ func zoom_to(target_mode: Mode, duration := ZOOM_DURATION,
 	var target_basis := ZOOM_BASIS
 	if target_mode == Mode.WORKSHOP:
 		target_origin = workshop_wide_origin()
+		target_basis = WORKSHOP_BASIS
 	if target_mode == Mode.JUKEBOX and jukebox_eye != Transform3D():
 		target_origin = jukebox_eye.origin
 		target_basis = jukebox_eye.basis
@@ -694,7 +689,7 @@ func zoom_workshop_close() -> void:
 		return
 	workshop_close = true
 	var target_origin := _workshop_close_origin()
-	anchor_basis = WORKSHOP_CLOSE_BASIS
+	anchor_basis = WORKSHOP_BASIS
 	anchor_origin = target_origin
 	tilt_offset = Vector2.ZERO
 	_applied_offset = Vector2.ZERO
@@ -702,7 +697,7 @@ func zoom_workshop_close() -> void:
 	# Der Modus bleibt WORKSHOP, die SICHT ändert sich trotzdem: melden, damit
 	# scene_root nachzieht (Spiegelung aus) - sonst muss jeder Aufrufer daran denken.
 	mode_changed.emit(mode)
-	_animate_to(target_origin, WORKSHOP_CLOSE_BASIS)
+	_animate_to(target_origin, WORKSHOP_BASIS)
 
 ## Aus der Nahsicht zurück auf die ganze Werkbank-Ecke (eine Stufe, nicht raus).
 func zoom_workshop_wide() -> void:
@@ -710,11 +705,11 @@ func zoom_workshop_wide() -> void:
 		return
 	workshop_close = false
 	var target_origin := workshop_wide_origin()
-	anchor_basis = ZOOM_BASIS
+	anchor_basis = WORKSHOP_BASIS
 	anchor_origin = target_origin
 	tilt_offset = Vector2.ZERO
 	mode_changed.emit(mode)  # siehe zoom_workshop_close
-	_animate_to(target_origin, ZOOM_BASIS)
+	_animate_to(target_origin, WORKSHOP_BASIS)
 
 ## Ein TEMPORÄRER Rahmen: die Kamera fährt so nah heran, daß das Rechteck (Mitte
 ## in Welt-XZ, half = halbe Bildbreite entlang Welt-Z und halbe Bildhöhe entlang

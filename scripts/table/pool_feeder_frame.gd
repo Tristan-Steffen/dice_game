@@ -98,6 +98,9 @@ func seat(state: Dictionary, hard := false) -> void:
 		return
 	_writes += 1
 	_digits.text = str(int(_state.get("count", 0)))
+	# An der Werkstatt steht rechts das hohe Schild und verdeckte den Zähler halb.
+	for part: String in ["ZaehlerGlas", "ZaehlerRahmen", "Zaehler", "Unbenutzt"]:
+		(get_node(part) as Node3D).visible = not bool(_state.get("bench_side", false))
 	var live := bool(_state.get("live", false))
 	_bar.material_override = _mat["bar_live"] if live else _mat["bar_idle"]
 	_next_col = int(_state.get("next_col", -1)) if live else -1

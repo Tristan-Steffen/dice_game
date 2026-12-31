@@ -66,6 +66,9 @@ const BOARD_GAP_WORLD := 0.6
 const BAND_WORLD := 1.04
 const WINDOW_WORLD := Vector2(2.1, 0.96)
 const READER_PITCH_WORLD := 2.5
+## Das Täfelchen mit der Blocknummer links am Brett, in Brettzellen (Größe, Luft zum Brett).
+const TAG_CELLS := Vector2(0.44, 0.7)
+const TAG_GAP_CELLS := 0.12
 const LIP_WORLD := 1.1
 ## Vier Leser.
 const READERS := 4
@@ -117,7 +120,7 @@ const BLOCK_INFO_SECOND := "Ein Block darf in diesem Besuch zweimal geprägt wer
 const BLOCK_INFO_BODY := "Wähle, welcher Block auf die Bank kommt. Jeder Block nimmt eine Prägung je Besuch. Ein Wechsel schickt gesteckte Stempel heim."
 const DONE_TEXT := "FERTIG"
 const DONE_SUB := "zur Grube"
-const DONE_BODY := "Fährt an die Grube, die Etappe beginnt. Die Werkstatt öffnet wieder nach der Etappe."
+const DONE_BODY := "Fährt an die Grube. Die Werkstatt bleibt offen, bis du dort BEGINNEN drückst."
 const DIGITS_BODY := "Zeigt auf dem Brett von jeder Zahl nur die letzte Ziffer – die zählt für Kombinationen. Nur Anzeige."
 const STEP_CARD := "Stempel aus dem Lager wählen"
 const STEP_NO_STAMP := "Keine Stempel im Lager – Nachschub gibt es an der Theke"
@@ -131,13 +134,15 @@ const KEY_LOCKED := "Etappe läuft"
 const KEY_PICK := "Stempel wählen"
 const KEY_SPENT := "schon geprägt"
 const KEY_INVALID := "geht so nicht"
+const KEY_UNPLACED := "noch %d setzen"
 const KEY_SKIP := "Klick: ans Ende"
-const STEP_PLACE := "Klick aufs Brett heftet · Rechtsklick dreht"
+const STEP_PLACE := "Klick setzt · Rechtsklick dreht"
 const STEP_READY := "Bereit – ANWENDEN drücken"
 const ERROR_TEXTS := {
 	"row": "Kein Block auf der Bank",
 	"empty": "Erst einen Stempel in einen Leser stecken",
 	"readers": "Alle Leser belegt (4/4)",
+	"unplaced": "Erst jeden Stempel aufs Brett setzen oder mit Rechtsklick aus dem Leser ziehen",
 	"seat": "Falscher Platz",
 	"duplicate": "Stempel liegt doppelt",
 	"unknown_card": "Stempel nicht mehr im Lager",
@@ -321,7 +326,8 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 	if right_edge > 0.0 and column_w >= COLUMN_WORLD * w * 0.6:
 		info = Rect2(Vector2(keys_x, done.end.y + u * COLUMN_GAP_UNITS), Vector2(column_w, u * INFO_COLUMN_UNITS))
 		strip = Rect2(strip.position, Vector2(matrix.size.x, strip.size.y))
-	return {"bench": bench, "board": board, "boards": boards, "bays": bays, "nets": nets, "beds": bays,
+	var tag := Rect2(Vector2(left - cell * (TAG_CELLS.x + TAG_GAP_CELLS), top), TAG_CELLS * cell)
+	return {"bench": bench, "tag": tag, "board": board, "boards": boards, "bays": bays, "nets": nets, "beds": bays,
 		"sockets": sockets, "plates": plates, "names": plates, "cell": cell, "u": u,
 		"strip": strip, "matrix": matrix, "info": info, "band": band, "sockel": sockel,
 		"windows": windows, "lips": lips, "stubs": stubs, "keys": press.merge(digits).merge(unload).merge(done),
@@ -469,6 +475,18 @@ func block_state(k: int) -> Dictionary:
 	return {"number": k + 1, "selected": exists and row_of(0) == k, "enabled": block_enabled(k),
 		"pressed": exists and run.pressed_blocks.has(k), "second": exists and _second_open(k), "exists": exists}
 
+## Die Prägelampe von Block k: 1 = nimmt noch eine Prägung, 0 = verbraucht, -1 = keine (kein
+## Block, hergegeben oder Etappe läuft).
+func print_lamp(k: int) -> int:
+	if run == null or k >= run.block_count() or not run.shop_open() or run.retired_blocks.has(k):
+		return -1
+	return 1 if run.block_pressable(k) else 0
+
+## Das Täfelchen links am Brett: {text, free}; text "" = kein Block.
+func tag_state() -> Dictionary:
+	var row := row_of(0)
+	return {"text": str(row + 1) if row >= 0 else "", "free": print_lamp(row) == 1}
+
 ## Block k ist geprägt und nimmt noch den Zweiten Druck.
 func _second_open(k: int) -> bool:
 	return run != null and run.pressed_blocks.has(k) and run.block_pressable(k)
@@ -608,6 +626,8 @@ func next_step_text() -> String:
 			"next": STEP_NEXT_BLOCK, "spent": WorkshopInfoView.STEP_SPENT}[idle_block()])
 	if plan_ready():
 		return STEP_SECOND_READY if _second_open(row_of(0)) else STEP_READY
+	if not unplaced_uids().is_empty():
+		return String(ERROR_TEXTS["unplaced"])
 	var err := error_text()
 	return err if err != "" else STEP_PLACE
 
@@ -814,13 +834,12 @@ func reader_of(uid: int) -> int:
 	return readers().find(uid)
 
 ## Leser k: {uid, tint, cells, turns, word, charges, charges_max, active, pinned, discharge, deny};
-## leer: uid -1.
+## leer: uid -1, next = hier steckt der nächste.
 func reader_state(k: int) -> Dictionary:
 	var uid := readers()[k] if k >= 0 and k < READERS else -1
 	var pack := run.pack_by_uid(uid) if run != null and uid >= 0 else null
-	var deny_now := 0.0
 	if pack == null:
-		return {"uid": -1, "discharge": discharge, "deny": deny_now}
+		return {"uid": -1, "discharge": discharge, "next": _pointing and k == readers().find(-1)}
 	var turns := 0
 	var pinned := false
 	if active_uid() == uid:
@@ -835,7 +854,13 @@ func reader_state(k: int) -> Dictionary:
 	return {"uid": uid, "tint": StampStick.tint_of(pack), "cells": StampStick.cells_of(pack, turns),
 		"level": StampStick.level_of(pack), "turns": turns, "word": StampStoreView.window_word(pack), "essence": pack.essence_id, "charges": pack.charges,
 		"charges_max": pack.charges_max, "active": active_uid() == uid, "pinned": pinned,
-		"discharge": discharge, "deny": deny_now}
+		"discharge": discharge, "deny": 0.0 if pinned or deny_reason() != "unplaced" else _deny_left / DENY_TIME}
+
+## Der Zeiger liegt auf einem Stempel, den ein Tipp steckt: der nächste freie Leser glimmt.
+var _pointing := false
+
+func point_at_store(on: bool) -> void:
+	_pointing = on and _cer.is_empty() and not choice_locked
 
 ## Der Leser unter dem Pixel: Fenster, Lippe oder Stummel (-1 = keiner).
 func reader_at(pixel: Vector2) -> int:
@@ -1460,7 +1485,20 @@ func error_text() -> String:
 	return String(ERROR_TEXTS.get(plan_error(), ""))
 
 func plan_ready() -> bool:
-	return not plan().is_empty() and plan_error() == ""
+	return not plan().is_empty() and unplaced_uids().is_empty() and plan_error() == ""
+
+## Gesteckte Stempel ohne Platz (in der Hand oder nur im Leser): solange einer fehlt, prägt
+## nichts - sonst verfiele die eine Prägung des Blocks ohne ihn.
+func unplaced_uids() -> Array[int]:
+	var out: Array[int] = []
+	if discharge or not _cer.is_empty():
+		return out
+	if not _held.is_empty():
+		out.append(int(_held["uid"]))
+	for entry in _laid:
+		if String(entry["seat"]) == SEAT_READER:
+			out.append(int(entry["uid"]))
+	return out
 
 # --- ENDZIFFER und ANZEIGE -----------------------------------------------------------------
 
@@ -1499,13 +1537,6 @@ func can_rotate() -> bool:
 	var pack := held_pack()
 	return (pack != null and pack.stamp != null and pack.stamp.size() > 1 and not pack.targets_die()
 		and _cer.is_empty())
-
-## Das Feld, über dem der Rechtsklick dreht: beide Bretter samt Saum.
-func rotate_rect() -> Rect2:
-	var board := board_rect()
-	if board.size.x <= 0.0:
-		return Rect2()
-	return board.grow(cell_size() * 0.25)
 
 ## Die gezeigten Würfel, Bucht für Bucht (Brett × BLOCK + Spalte; null = leer).
 func shown_dice() -> Array:
@@ -1616,14 +1647,19 @@ func _sync_matrix() -> void:
 	var board := _rows.find(row)
 	if board >= 0:
 		var link := _link_board == board
-		_matrix.show_block(_shown[board] if board < _shown.size() else [], _link_digit if link else -1, -1,
-			null, _link_seat if link else -1, row * BLOCK + 1)
+		# In der Zeremonie ist schon gebucht: verglichen wird mit dem Stand davor.
+		var before: Array = []
+		if run != null:
+			var stand := _before if not _cer.is_empty() else _booked()
+			before = stand[board] if board < stand.size() else []
+		_matrix.show_block(_shown[board] if board < _shown.size() else [], _link_digit if link else -1,
+			_link_seat if link else -1, row * BLOCK + 1, before)
 		return
 	var dice: Array = []
 	for slot in BLOCK:
 		var index := row * BLOCK + slot
 		dice.append(run.owned_pool[index] if run != null and row >= 0 and index < run.owned_pool.size() else null)
-	_matrix.show_block(dice, -1, -1, null, -1, maxi(row, 0) * BLOCK + 1)
+	_matrix.show_block(dice, -1, -1, maxi(row, 0) * BLOCK + 1)
 
 # --- MELDUNG je Spalte ---------------------------------------------------------------------
 
@@ -1736,7 +1772,9 @@ static func _faces_in(cells: Array, slot: int) -> Array[int]:
 ## Merkt den Stand vor der Buchung und meldet PRÄGEN; gebucht wird in scene_root.
 func request_press() -> bool:
 	if not plan_ready() or not _cer.is_empty():
-		if _cer.is_empty() and not plan().is_empty():
+		if not unplaced_uids().is_empty():
+			deny("unplaced")
+		elif _cer.is_empty() and not plan().is_empty():
 			deny(plan_error())
 		return false
 	_before = _copies(_booked())
@@ -2036,6 +2074,8 @@ func _draw_keys(font: Font) -> void:
 	if plan().is_empty():
 		sub = String({"": KEY_PICK, "none": KEY_NO_STAMP, "locked": KEY_LOCKED,
 			"next": KEY_SPENT, "spent": KEY_SPENT}[keys["block"]])
+	if not unplaced_uids().is_empty():
+		sub = KEY_UNPLACED % unplaced_uids().size()
 	if not _cer.is_empty():
 		var at := ceremony_progress()
 		title = RUNNING_TEXT % [at.x, at.y]

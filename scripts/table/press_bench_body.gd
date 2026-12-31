@@ -41,6 +41,9 @@ const DISCHARGE_ON := Color(0.6, 0.38, 0.95)
 ## FERTIG ruft: Goldsaum am Ring; ANWENDEN ohne Plan trägt mattes Metall statt Messing.
 const DONE_CALL := Color(1.0, 0.72, 0.15)
 const KEY_DULL := Color(0.16, 0.17, 0.2)
+const TAG_SPENT := Color(0.34, 0.37, 0.45)
+## Der Verschmelzer ruht.
+const KEY_ASLEEP := Color(0.075, 0.082, 0.1)
 const DOCK_EDGE := Color(0.68, 0.45, 1.0)
 const DENY_COLOR := Color(1.0, 0.3, 0.3)
 const FIELD_INSET := 0.06
@@ -69,6 +72,7 @@ const BRASS := Color(0.78, 0.6, 0.3)
 const PIN_COLOR := Color(0.7, 0.56, 0.3)
 const SEAM_IDLE := Color(0.12, 0.3, 0.36)
 const SEAM_ON := Color(0.3, 0.75, 0.88)
+const NEXT_FILL := 0.7
 const SEAM_DISCHARGE := Color(0.62, 0.4, 1.0)
 const SEAM_EMPTY := Color(0.05, 0.06, 0.08)
 const SOCKET_DARK := Color(0.12, 0.12, 0.14)
@@ -109,6 +113,9 @@ var _press_dull: Material
 var _done_seam: Node3D
 var _merge_seam: MultiMeshInstance3D
 var _merge_want := {}
+var _merge_metal: Array[GeometryInstance3D] = []
+var _tag := {}
+var _tag_want := {}
 var _calls := {}
 var _state: Array = []
 var _writes := 0
@@ -149,6 +156,9 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	_done_seam = null
 	_merge_seam = null
 	_merge_want = {}
+	_merge_metal.clear()
+	_tag = {}
+	_tag_want = {}
 	_calls = {}
 	for child in get_children():
 		child.free()
@@ -181,6 +191,7 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	StationParts.swarm(self, "Sockelkante", StationParts.frame_boxes(s.get_center(),
 		s.size + Vector2.ONE * BEVEL * 2.0, s.size, SOCKEL + 0.01, 0.04), steel)
 	_build_walls(s)
+	_build_tag(parts.get("tag", Rect2()), to_world)
 	_sockel = Node3D.new()
 	_sockel.name = "Brett"
 	_sockel.position.y = SOCKEL
@@ -201,6 +212,30 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 		_readers.append(_build_reader(k, windows[k], lips[k] if k < lips.size() else Rect2(),
 			to_world, steel))
 		_reader_keys.append(null)
+
+## Das TÄFELCHEN links am Brett nennt den Block, der aufliegt: golden, solange er eine Prägung
+## nimmt, sonst grau.
+func _build_tag(px: Rect2, to_world: Callable) -> void:
+	if px.size.x <= 0.0:
+		return
+	var w := _world_rect(px, to_world)
+	var c := w.get_center()
+	StationParts.box(self, "Taefelchen", Vector3(w.size.x, SOCKEL, w.size.y), Vector3(c.x, SOCKEL * 0.5, c.y), DrumView.lacquer())
+	var rim := StationParts.lit(TAG_SPENT)
+	StationParts.swarm(self, "Taefelchenrand", StationParts.frame_boxes(c, w.size, w.size - Vector2.ONE * 0.12,
+		SOCKEL + 0.02, 0.04), rim)
+	_tag = {"rim": rim, "label": StationParts.label(self, "Blocknummer", "", Vector3(c.x, SOCKEL + 0.01, c.y),
+		w.size.x * 0.72, TAG_SPENT)}
+
+func _write_tag(want: Dictionary, hard: bool) -> void:
+	if _tag.is_empty() or (want == _tag_want and not hard):
+		return
+	_tag_want = want.duplicate()
+	_writes += 1
+	var tone := DONE_CALL if bool(want.get("free", false)) else TAG_SPENT
+	(_tag["rim"] as StandardMaterial3D).albedo_color = tone
+	(_tag["label"] as Label3D).text = String(want.get("text", ""))
+	(_tag["label"] as Label3D).modulate = tone
 
 ## Die vier Wände des Sockels: gebürstete Paneele mit Rippen und einer Lichtlinie am Fuß - der
 ## Lack allein liest als schwarzes Loch.
@@ -240,8 +275,8 @@ func _build_reader(k: int, window_px: Rect2, lip_px: Rect2, to_world: Callable, 
 	var w := _world_rect(window_px, to_world)
 	var wc := w.get_center()
 	var edge := READER_EMPTY
-	StationParts.box(node, "Fenster", Vector3(w.size.x, 0.01, w.size.y), Vector3(wc.x, SOCKEL + 0.005, wc.y),
-		StationParts.lit(WINDOW_COLOR))
+	var glass := StationParts.lit(WINDOW_COLOR)
+	StationParts.box(node, "Fenster", Vector3(w.size.x, 0.01, w.size.y), Vector3(wc.x, SOCKEL + 0.005, wc.y), glass)
 	var rim := StationParts.lit(edge * 0.55)
 	StationParts.swarm(node, "Fensterrand", StationParts.frame_boxes(wc, w.size + Vector2.ONE * 0.05, w.size,
 		SOCKEL + 0.012, 0.012), rim)
@@ -272,7 +307,7 @@ func _build_reader(k: int, window_px: Rect2, lip_px: Rect2, to_world: Callable, 
 			Vector3(_front_x - l.size.x * 0.5, lip_y + LIP_H * 0.5 + 0.03,
 				wc.y + side * (StampStick.WIDTH * 0.5 + RAIL_W * 0.5 + 0.02))))
 	StationParts.swarm(node, "Schienen", rails, steel)
-	return {"node": node, "window": shown, "lamp": lamp, "rim": rim, "center": wc,
+	return {"node": node, "window": shown, "glass": glass, "lamp": lamp, "rim": rim, "center": wc,
 		"edge": edge}
 
 ## Display-Rechteck -> Welt-Rechteck (x = Welt-X, y = Welt-Z).
@@ -358,7 +393,7 @@ func _build_key(part: String, w: Rect2, steel: Material, brass: Material) -> voi
 	node.name = "Taste_%s" % part
 	add_child(node)
 	var c := w.get_center()
-	StationParts.swarm(node, "Fassung", StationParts.frame_boxes(c,
+	var bezel := StationParts.swarm(node, "Fassung", StationParts.frame_boxes(c,
 		w.size + Vector2.ONE * KEY_BEZEL * 2.0, w.size, KEY_HEIGHT * 0.5, KEY_HEIGHT), steel)
 	var foot := StationParts.swarm(node, "Sockel", StationParts.frame_boxes(c,
 		w.size + Vector2.ONE * (KEY_BEZEL * 2.0 + 0.1), w.size + Vector2.ONE * KEY_BEZEL * 2.0,
@@ -378,6 +413,7 @@ func _build_key(part: String, w: Rect2, steel: Material, brass: Material) -> voi
 		_merge_seam = StationParts.swarm(node, "Saum", StationParts.frame_boxes(c, w.size,
 			w.size - Vector2.ONE * 0.16, 0.03, 0.06), StationParts.lit(Color.BLACK))
 		_merge_seam.visible = false
+		_merge_metal = [bezel, foot]
 	if part == "discharge":
 		# Ein Leuchtsaum innen am Ring; die Schrift malt die Anzeige darunter.
 		var field := StationParts.lit(DISCHARGE_IDLE)
@@ -423,6 +459,9 @@ func board_top() -> float:
 func reader_lamp(k: int) -> Color:
 	return (_readers[k]["lamp"] as StandardMaterial3D).albedo_color if k >= 0 and k < _readers.size() else Color.BLACK
 
+func reader_glass(k: int) -> Color:
+	return (_readers[k]["glass"] as StandardMaterial3D).albedo_color
+
 ## Was das Fenster von Leser k zeigt: {uid, word, parts}.
 func reader_window(k: int) -> Dictionary:
 	if k < 0 or k >= _readers.size():
@@ -442,6 +481,7 @@ func seat(state: Dictionary, hard := false) -> void:
 	_write_discharge_key(state.get("discharge_key", {}), hard)
 	_write_calls(state.get("keys", {}), hard)
 	_write_merge_key(state.get("merge_key", {}), hard)
+	_write_tag(state.get("tag", {}), hard)
 	_write_pins(state.get("pins", []), hard)
 	_write_ghost(state.get("ghost", {}), hard)
 	var readers: Array = state.get("readers", [])
@@ -451,7 +491,7 @@ func seat(state: Dictionary, hard := false) -> void:
 			"word": want.get("word", ""), "essence": want.get("essence", ""),
 			"tint": want.get("tint", Color.BLACK), "active": want.get("active", false),
 			"pinned": want.get("pinned", false), "discharge": want.get("discharge", false),
-			"deny": snappedf(float(want.get("deny", 0.0)), 0.05)}
+			"next": want.get("next", false), "deny": snappedf(float(want.get("deny", 0.0)), 0.05)}
 		if not hard and key == _reader_keys[k]:
 			continue
 		_reader_keys[k] = key
@@ -580,7 +620,7 @@ func _write_calls(want: Dictionary, hard: bool) -> void:
 	for part in _press_metal:
 		part.material_override = _press_brass if bool(want.get("press", false)) else _press_dull
 
-## VERSCHMELZEN: bereit leuchtet der Saum in der Farbe der nächsten Seltenheit.
+## VERSCHMELZEN: ohne drei gleiche im Lager ruht das Metall dunkel; bereit leuchtet der Saum in der Farbe der nächsten Seltenheit.
 func _write_merge_key(want: Dictionary, hard: bool) -> void:
 	if _merge_seam == null or (want == _merge_want and not hard):
 		return
@@ -588,6 +628,9 @@ func _write_merge_key(want: Dictionary, hard: bool) -> void:
 	_writes += 1
 	_merge_seam.visible = bool(want.get("ready", false))
 	(_merge_seam.material_override as StandardMaterial3D).albedo_color = want.get("tint", Color.BLACK)
+	for k in _merge_metal.size():
+		_merge_metal[k].material_override = StationParts.steel(KEY_ASLEEP) if not bool(want.get("awake", true)) \
+			else (StationParts.steel() if k == 0 else StationParts.steel(BRASS, 0.25, 0.15))
 
 func merge_key_lit() -> bool:
 	return _merge_seam != null and _merge_seam.visible
@@ -617,7 +660,14 @@ func _write_reader(k: int, key: Dictionary) -> void:
 	var lamp: StandardMaterial3D = reader["lamp"]
 	var rim: StandardMaterial3D = reader["rim"]
 	var deny := float(key.get("deny", 0.0))
+	# Ein Saum allein fiele nicht auf: das ganze Fenster des nächsten Lesers leuchtet.
+	(reader["glass"] as StandardMaterial3D).albedo_color = Color(SEAM_ON * NEXT_FILL, 1.0) \
+		if uid < 0 and bool(key.get("next", false)) else WINDOW_COLOR
 	if uid < 0:
+		if bool(key.get("next", false)):
+			lamp.albedo_color = SEAM_ON
+			rim.albedo_color = SEAM_ON
+			return
 		lamp.albedo_color = Color(edge * 0.35, 1.0).lerp(DENY_COLOR, deny)
 		rim.albedo_color = Color(edge * 0.45, 1.0).lerp(DENY_COLOR, deny)
 		return

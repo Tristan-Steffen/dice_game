@@ -12,6 +12,10 @@ class Spread:
 	var charm_bought: Array[bool] = []
 	## GEHALTENE Ware übersteht Nachschub und Besuche, bis sie gekauft oder losgelassen wird.
 	var charm_held: Array[bool] = []
+	## AUSBAUTEN (CharmWay), die in diesem Besuch schon auslagen: in ihm kommen sie nicht wieder.
+	var shown_ways: Array[String] = []
+	## Plätze, deren Ausbau seinen Charm verlor; sie gelten als verkauft.
+	var lapsed: Array[int] = []
 	## Die vier PAKET-PLÄTZE in ihren Bahnen (GameRun.SHOP_PACK_LANES), index-treu:
 	## CardPack (auch das Essenz-Paket), ModulePack oder die einzelne Sonder-Karte (Pack). Verkauft = Lücke.
 	var packs: Array[Resource] = []
@@ -25,8 +29,8 @@ class Spread:
 	var patch_held := false
 
 ## Frisches Regal. Die Reihenfolge der Zufalls-Aufrufe ist Teil der Regel.
-## keep = das stehende Regal: was darin gehalten liegt, bleibt auf seinem Platz.
-static func roll(run: GameRun, keep: Spread = null) -> Spread:
+## keep = das stehende Regal: was darin gehalten liegt, bleibt auf seinem Platz. same_visit = NACHSCHUB, kein neuer Besuch.
+static func roll(run: GameRun, keep: Spread = null, same_visit := false) -> Spread:
 	var spread := Spread.new()
 	# Besitz SPERRT: was im Dock steht, liegt nicht noch einmal aus; Essenz-Charms
 	# nur, wenn ihre Essenz im Pool steckt.
@@ -42,11 +46,27 @@ static func roll(run: GameRun, keep: Spread = null) -> Spread:
 		lay_regulars(run, placed, offered)
 	var fresh := available.filter(func(charm: Charm) -> bool: return not _lies(placed, charm.id))
 	available.assign(fresh)
+	if same_visit and keep != null:
+		spread.shown_ways = keep.shown_ways.duplicate()
+	var way_open := true
+	for charm: Charm in placed.values():
+		way_open = way_open and charm.way == ""
+		_note_way(run, spread, charm)
 	while spread.charm_options.size() < charm_slots and not available.is_empty():
-		var pick := pick_charm(available, odds, run.paths)
+		var tier := pick_tier(available, odds)
+		var pick: Charm = null
+		# Unter Gehaltenem würfelt der Platz nur mit, damit die Folge der Züge gleich bleibt.
+		if way_open and not placed.has(spread.charm_options.size()):
+			pick = roll_way(run, tier, spread)
+		if pick != null:
+			way_open = false
+			_note_way(run, spread, pick)
+			available.assign(available.filter(func(charm: Charm) -> bool: return charm.id != pick.id))
+		else:
+			pick = pick_of_tier(available, tier, run.paths)
+			available.erase(pick)
 		tag_price(pick)
 		spread.charm_options.append(pick)
-		available.erase(pick)
 	spread.charm_bought.resize(spread.charm_options.size())
 	spread.charm_bought.fill(false)
 	spread.charm_held.resize(spread.charm_options.size())
@@ -94,16 +114,79 @@ static func roll(run: GameRun, keep: Spread = null) -> Spread:
 static func is_held(marks: Array[bool], index: int) -> bool:
 	return index >= 0 and index < marks.size() and marks[index]
 
-## Die gehaltenen, noch käuflichen Charms (Platz -> Charm); inzwischen besessene fallen weg.
+## Die gehaltenen, noch käuflichen Charms (Platz -> Charm); inzwischen besessene fallen weg, ein Ausbau ohne seinen Charm auch.
 static func held_charms(run: GameRun, keep: Spread) -> Dictionary:
 	var out := {}
 	if keep == null:
 		return out
 	var owned := run.owned_charm_ids()
 	for i in keep.charm_options.size():
-		if is_held(keep.charm_held, i) and not keep.charm_bought[i] and not owned.has(keep.charm_options[i].id):
-			out[i] = keep.charm_options[i]
+		var charm := keep.charm_options[i]
+		var stays := run.way_target(charm) >= 0 if charm.way != "" else not owned.has(charm.id)
+		if is_held(keep.charm_held, i) and not keep.charm_bought[i] and stays:
+			out[i] = charm
 	return out
+
+# --- Ausbau eigener Charms (CharmWay, docs/plan_charm_ausbau_laden.md, 1.2) ---
+
+## Paßt eine Richtung zur gewürfelten Seltenheit, liegt sie so oft anstelle eines gewöhnlichen Charms. [U]
+const WAY_CHANCE := 0.5
+## VERSUCH: so oft liegt ein noch nicht besessener Charm mit Ausbau im Lostopf; fällt weg, sobald alle Charms einen haben.
+const TRIAL_PULL := 3
+
+## Die Richtungen dieser Seltenheit, die ein eigener Charm noch nehmen kann.
+static func open_ways(run: GameRun, tier: int) -> Array[String]:
+	var out: Array[String] = []
+	for charm in run.owned_charms:
+		if charm.way != "":
+			continue
+		for way in CharmWay.of(charm.id):
+			if int(StageRewards.CHARM_TIERS[CharmWay.rarity_of(way)]) == tier and not out.has(way):
+				out.append(way)
+	return out
+
+## Der Ausbau für einen Platz, der tier gewürfelt hat (null = ein gewöhnlicher Charm). Der Zufall wird nur gefragt, wenn einer paßt.
+static func roll_way(run: GameRun, tier: int, spread: Spread) -> Charm:
+	var ways := open_ways(run, tier).filter(func(way: String) -> bool:
+		return not spread.shown_ways.has(way) \
+			and not spread.charm_options.any(func(charm: Charm) -> bool: return charm.id == CharmWay.base_of(way)))
+	if ways.is_empty() or randf() >= WAY_CHANCE:
+		return null
+	return Charm.with_way(ways.pick_random())
+
+## Legt eine Richtung auf den Platz seat, anstelle dessen, was dort liegt.
+static func lay_way(run: GameRun, spread: Spread, seat: int, way: String) -> void:
+	var offer := Charm.with_way(way)
+	tag_price(offer)
+	spread.charm_options[seat] = offer
+	spread.charm_bought[seat] = false
+	spread.charm_held[seat] = false
+	spread.lapsed.erase(seat)
+	_note_way(run, spread, offer)
+
+static func _note_way(run: GameRun, spread: Spread, charm: Charm) -> void:
+	if charm.way == "":
+		return
+	if not spread.shown_ways.has(charm.way):
+		spread.shown_ways.append(charm.way)
+	run.note_way_seen(charm.way)
+
+## Gilt dieses Angebot nicht mehr? Sein Charm ist fort oder trägt schon einen Ausbau (das gekaufte steckt selbst im Dock).
+static func way_lapsed(run: GameRun, charm: Charm) -> bool:
+	return charm.way != "" and run.way_target(charm) < 0 and not run.owned_charms.has(charm)
+
+## Räumt verfallene Angebote, auch gesperrte: ihr Platz bleibt leer bis zum Nachschub. true = etwas ging.
+static func drop_lapsed(run: GameRun, spread: Spread) -> bool:
+	var fell := false
+	for i in spread.charm_options.size():
+		if spread.charm_bought[i] or not way_lapsed(run, spread.charm_options[i]):
+			continue
+		spread.charm_bought[i] = true
+		if i < spread.charm_held.size():
+			spread.charm_held[i] = false
+		spread.lapsed.append(i)
+		fell = true
+	return fell
 
 # --- Zusage und Stammplatz (docs/plan_aufwertungskarten_prestige.md, 1.4 und 2.2) ---
 
@@ -229,12 +312,33 @@ static func roll_pack(run: GameRun, lane: int) -> Resource:
 	tag_price(pack)
 	return pack
 
-## Erst die Seltenheit nach odds (nur solche, die pool noch hat), dann jeder ihrer Charms gleich oft, Ausgebautes PULL-mal.
+## Erst die Seltenheit, dann ein Charm aus ihrem Lostopf.
 static func pick_charm(pool: Array[Charm], odds: Dictionary, paths := {}) -> Charm:
-	var by_tier := {}
+	return pick_of_tier(pool, pick_tier(pool, odds), paths)
+
+static func _tier_of(charm: Charm) -> int:
+	return int(StageRewards.CHARM_TIERS.get(charm.rarity, 0))
+
+## Die Seltenheit nach odds, nur eine, die pool noch hat; ein Ausbau allein öffnet keine.
+static func pick_tier(pool: Array[Charm], odds: Dictionary) -> int:
+	var tiers: Array[int] = []
 	for charm in pool:
-		(by_tier.get_or_add(int(StageRewards.CHARM_TIERS.get(charm.rarity, 0)), []) as Array).append(charm)
-	return CardPack.pulled(by_tier[Pack.pick_rarity(odds, by_tier.keys())], ItemPath.CHARM, paths).pick_random()
+		if not tiers.has(_tier_of(charm)):
+			tiers.append(_tier_of(charm))
+	return Pack.pick_rarity(odds, tiers)
+
+static func pick_of_tier(pool: Array[Charm], tier: int, paths := {}) -> Charm:
+	return charm_pot(pool, tier, paths).pick_random()
+
+## Der Lostopf einer Seltenheit: Ausgebautes liegt PULL-mal darin, sonst was einen Ausbau hat TRIAL_PULL-mal, nie beides.
+static func charm_pot(pool: Array[Charm], tier: int, paths := {}) -> Array:
+	var ours := pool.filter(func(charm: Charm) -> bool: return _tier_of(charm) == tier)
+	var pot := CardPack.pulled(ours, ItemPath.CHARM, paths)
+	for charm: Charm in ours:
+		if CharmWay.has(charm.id) and pot.count(charm) == 1:
+			for n in TRIAL_PULL - 1:
+				pot.append(charm)
+	return pot
 
 ## So weit schwankt jeder Preis um seinen Tabellenwert.
 const PRICE_SPREAD := 0.2

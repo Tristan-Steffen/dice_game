@@ -3,6 +3,9 @@ extends GutTest
 
 const Drive := preload("res://test/stage_drive.gd")
 
+func after_each() -> void:
+	Prestige.ENABLED = false
+
 func _hub() -> HubView:
 	var hub: HubView = add_child_autofree(HubView.new())
 	hub.size = Vector2(1068, 1252)  # das Maß des echten Hubs
@@ -19,8 +22,25 @@ func test_the_page_shows_the_stage_state() -> void:
 	hub.set_loot([PotPrize.money_piece(Pack.RARITY_RARE)], "−1 Stück Beute")
 	assert_eq(hub.home.stake()["pieces"].size(), 1)
 
+## Ohne Prestige steht im Fuß der Bestwert, die Plätze der Marken schweigen.
+func test_the_foot_shows_the_record() -> void:
+	var hub := _hub()
+	var run := GameRun.new_run()
+	Drive.begin(run, 600, false)
+	hub.set_stage_state(run.stage_state())
+	hub.set_records({0: 29})
+	await wait_frames(2)
+	var plan := StageHomeView.layout(hub.home.size)
+	var origin := hub.home.get_global_rect().position
+	hub.point_at(origin + (plan["worth"] as Rect2).get_center())
+	assert_eq(hub.home.lines(), StageText.peek_record(run.stage_state(), {0: 29}))
+	assert_eq(hub.home.spot, StageHomeView.SPOT_RECORD)
+	hub.point_at(origin + (plan["marks"] as Rect2).get_center())
+	assert_eq(hub.home.spot, "")
+
 ## Ziel, Prestige und Beute erklären sich erst unter dem Zeiger, die Matrix ebenso.
 func test_details_wait_for_the_pointer() -> void:
+	Prestige.ENABLED = true
 	var hub := _hub()
 	var run := GameRun.new_run()
 	Drive.begin(run, 600, false)

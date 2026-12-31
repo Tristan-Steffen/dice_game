@@ -68,6 +68,20 @@ const DESC_BIGGEST := 0.16
 const DESC_SMALLEST := 0.02
 const FOOT_Y := -0.415
 const GLASS := Rect2(-0.405, -0.455, 0.81, 0.605)
+const FRAME_INSET := 0.012
+const FRAME_THICK := 0.006
+## Der AUSBAU: ein zweiter Rahmen in der Seltenheit der RICHTUNG, breiter als der äußere, damit ihn die Übersicht zeigt;
+## Text und Fuß rücken nach innen, über dem Text steht das Wort.
+const WAY_INSET := 0.025
+const WAY_THICK := 0.014
+const WAY_WORD := "AUSBAU"
+const WAY_WORD_SIZE := 0.07
+const WAY_WORD_Y := 0.075
+const WAY_LEFT := -0.352
+const WAY_WIDTH := 0.704
+const WAY_TOP := 0.038
+const WAY_BOTTOM := -0.368
+const WAY_FOOT_Y := -0.391
 ## Das Preisschild liegt rechts neben dem Schieber, auf dem Gehäuse (nicht auf dem Glas).
 const TAG_CENTER := Vector2(0.31, 0.33)
 const TAG_WIDTH := 0.22
@@ -98,9 +112,12 @@ const RARITY_WORDS := {
 var charm: Charm
 ## Trägt das Glas die Marken seines Wegs? Vor dem Bau setzen.
 var marks_shown := true
+var _explained := false
 var desc_label: Label3D
 var leds: Array[MeshInstance3D] = []
+var way_label: Label3D
 var _frame_material: StandardMaterial3D
+var _way_material: StandardMaterial3D
 var _led_material: StandardMaterial3D
 var _body: Node3D
 var _tag: Label3D
@@ -148,10 +165,12 @@ static func fit_line(text: String, width: float, biggest: int, smallest := 8) ->
 
 static func disk_font() -> Font:
 	if _font == null:
-		_font = load(FONT_PATH) as Font
-		if _font == null:
-			_font = ThemeDB.fallback_font
-		PathText.give_marks(_font)
+		var letters := load(FONT_PATH) as Font
+		# Die Marken-Schrift zuerst: die eigene ◆ der Buchstaben-Schrift ist kleiner als ◇.
+		var font := FontVariation.new()
+		font.base_font = PathText.MARK_FONT
+		font.fallbacks = [letters if letters != null else ThemeDB.fallback_font] as Array[Font]
+		_font = font
 	return _font
 
 static func rarity_tier(rarity: String) -> int:
@@ -174,6 +193,13 @@ func led_lit_count() -> int:
 func frame_color() -> Color:
 	return _frame_material.albedo_color if _frame_material != null else Color.BLACK
 
+func upgraded() -> bool:
+	return charm != null and charm.way != ""
+
+## Farbe des zweiten Rahmens, schwarz ohne Ausbau.
+func way_frame_color() -> Color:
+	return _way_material.albedo_color if _way_material != null else Color.BLACK
+
 func _build() -> void:
 	_body = Node3D.new()
 	_body.name = "Koerper"
@@ -188,13 +214,13 @@ func _build() -> void:
 	for node in _body.find_children("Rar*", "MeshInstance3D", true, false):
 		(node as MeshInstance3D).material_override = _frame_material
 	# Rahmen in der Raritätsfarbe - auch aus der Ferne die Stufe.
-	var inset := 0.012
-	var t := 0.006
-	var g := GLASS
-	_quad(Rect2(g.position.x + inset, g.end.y - inset - t, g.size.x - inset * 2.0, t), _frame_material)
-	_quad(Rect2(g.position.x + inset, g.position.y + inset, g.size.x - inset * 2.0, t), _frame_material)
-	_quad(Rect2(g.position.x + inset, g.position.y + inset, t, g.size.y - inset * 2.0), _frame_material)
-	_quad(Rect2(g.end.x - inset - t, g.position.y + inset, t, g.size.y - inset * 2.0), _frame_material)
+	_frame(FRAME_INSET, FRAME_THICK, _frame_material)
+	if upgraded():
+		_way_material = _unshaded(energized(rarity_color(charm.ware_rarity()), FRAME_REST))
+		_frame(WAY_INSET, WAY_THICK, _way_material)
+		way_label = _label(WAY_WORD, WAY_LEFT, WAY_WORD_Y, int(WAY_WORD_SIZE * BLENDER_SCALE / PIXEL),
+			energized(rarity_color(charm.ware_rarity()), NAME_ENERGY), VERTICAL_ALIGNMENT_CENTER)
+		way_label.name = "Ausbau"
 	# Drinnen: die Holo-Scheibe im Fenster des Schiebers, darüber das Glas.
 	var picture := _quad(WINDOW, _disc_material(charm, tint), DISC_LIFT)
 	picture.name = "Bild"
@@ -203,9 +229,11 @@ func _build() -> void:
 	_quad(WINDOW, glass, WINDOW_GLASS_LIFT).name = "Fensterglas"
 	# Draußen: die Wirkung in Cyan, so groß wie das Feld erlaubt.
 	var text := _screen_text()
-	desc_label = _label(text, TEXT_LEFT, DESC_TOP, desc_size(text),
-		energized(SCREEN_COLOR, SCREEN_ENERGY), VERTICAL_ALIGNMENT_TOP, TEXT_WIDTH * BLENDER_SCALE / PIXEL)
-	_label(String(RARITY_WORDS.get(charm.rarity, "")), TEXT_LEFT, FOOT_Y,
+	var field := desc_field(upgraded())
+	var foot_y := WAY_FOOT_Y if upgraded() else FOOT_Y
+	desc_label = _label(text, field.position.x, field.end.y, desc_size(text, upgraded()),
+		energized(SCREEN_COLOR, SCREEN_ENERGY), VERTICAL_ALIGNMENT_TOP, field.size.x * BLENDER_SCALE / PIXEL)
+	_label(String(RARITY_WORDS.get(charm.rarity, "")), field.position.x, foot_y,
 		int(0.03 * BLENDER_SCALE / PIXEL), energized(SCREEN_COLOR, DIM_SHARE), VERTICAL_ALIGNMENT_CENTER)
 	# Eine LED je Stufe, so viele leuchten wie die Stufe.
 	var off := _unshaded(LED_OFF)
@@ -219,18 +247,32 @@ func _build() -> void:
 		lamp.name = "Led%d" % k
 		lamp.mesh = led_mesh
 		lamp.material_override = _led_material if k < led_lit_count() else off
-		lamp.position = face_point(g.end.x - 0.045 - float(RARITY_TIERS.size() - 1 - k) * 0.042, FOOT_Y, 0.0)
+		lamp.position = face_point(field.end.x - 0.005 - float(RARITY_TIERS.size() - 1 - k) * 0.042, foot_y, 0.0)
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_body.add_child(lamp)
 		leds.append(lamp)
 
+## Das Feld der Wirkung (Blender: x quer, y längs); im zweiten Rahmen und unter dem Wort AUSBAU ist es kleiner.
+static func desc_field(with_way: bool) -> Rect2:
+	return Rect2(WAY_LEFT, WAY_BOTTOM, WAY_WIDTH, WAY_TOP - WAY_BOTTOM) if with_way \
+		else Rect2(TEXT_LEFT, DESC_BOTTOM, TEXT_WIDTH, DESC_TOP - DESC_BOTTOM)
+
 ## Schriftgröße, in der dieser Text ins Feld der Wirkung paßt.
-static func desc_size(text: String) -> int:
-	return fit_size(text, TEXT_WIDTH * BLENDER_SCALE / PIXEL, (DESC_TOP - DESC_BOTTOM) * BLENDER_SCALE / PIXEL,
-		int(DESC_BIGGEST * BLENDER_SCALE / PIXEL), int(DESC_SMALLEST * BLENDER_SCALE / PIXEL))
+static func desc_size(text: String, with_way := false) -> int:
+	var field := desc_field(with_way).size * BLENDER_SCALE / PIXEL
+	return fit_size(text, field.x, field.y, int(DESC_BIGGEST * BLENDER_SCALE / PIXEL), int(DESC_SMALLEST * BLENDER_SCALE / PIXEL))
 
 func _screen_text() -> String:
-	return PathText.charm_text(charm) if marks_shown else PathText.plain_charm(charm)
+	if not marks_shown:
+		return PathText.plain_charm(charm)
+	return PathText.charm_hover(charm) if _explained else PathText.charm_text(charm)
+
+## Unter dem Zeiger nennt das Glas statt der Marken beide Richtungen des Charms.
+func set_explained(on: bool) -> void:
+	if on == _explained:
+		return
+	_explained = on
+	refresh_text()
 
 ## Die Wirkung im Glas folgt dem Exemplar (Glückszahl, Ladungen, Ansage).
 func refresh_text() -> void:
@@ -239,7 +281,7 @@ func refresh_text() -> void:
 	var text := _screen_text()
 	if desc_label.text != text:
 		desc_label.text = text
-		desc_label.font_size = desc_size(text)
+		desc_label.font_size = desc_size(text, upgraded())
 
 func _mount_shell() -> void:
 	if _model == null and ResourceLoader.exists(MODEL_PATH):
@@ -267,6 +309,14 @@ func _mount_shell() -> void:
 	box.position.y = FACE_Y * 0.5
 	box.material_override = _unshaded(Color(0.012, 0.014, 0.02))
 	_body.add_child(box)
+
+## Vier Leisten um das Glas, inset von seinem Rand.
+func _frame(inset: float, thick: float, material: Material) -> void:
+	var box := GLASS.grow(-inset)
+	_quad(Rect2(box.position.x, box.end.y - thick, box.size.x, thick), material)
+	_quad(Rect2(box.position.x, box.position.y, box.size.x, thick), material)
+	_quad(Rect2(box.position.x, box.position.y, thick, box.size.y), material)
+	_quad(Rect2(box.end.x - thick, box.position.y, thick, box.size.y), material)
 
 func _quad(rect: Rect2, material: Material, lift := FACE_LIFT) -> MeshInstance3D:
 	var quad := MeshInstance3D.new()
@@ -428,6 +478,8 @@ func flash() -> void:
 	var paint := func(energy: float) -> void:
 		_frame_material.albedo_color = energized(tint, energy)
 		_led_material.albedo_color = energized(tint, energy)
+		if _way_material != null:
+			_way_material.albedo_color = energized(rarity_color(charm.ware_rarity()), energy)
 	_flash_tween = create_tween()
 	_flash_tween.tween_method(paint, FRAME_REST, FRAME_FLASH, 0.08) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

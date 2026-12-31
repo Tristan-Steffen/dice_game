@@ -39,6 +39,10 @@ const HOLO_FLASH := 1.0
 ## Der Kegel steigt kurz und schwach aus der Linse.
 const CONE_HEIGHT := 2.2
 const CONE_ALPHA := 0.07
+## Ausgebaut zeigt der Kegel die Wertungsart seiner Richtung (CharmWay.light_of), kräftiger als die Seltenheit.
+const WAY_CONE_ALPHA := 0.2
+const WAY_LIGHTS := {CharmWay.LIGHT_BASE: TableScreen.TRAIL_BASE_COLOR, CharmWay.LIGHT_MULT: TableScreen.TRAIL_MULT_COLOR,
+	CharmWay.LIGHT_CRIT: TableScreen.CRIT_COLOR, CharmWay.LIGHT_MONEY: CasinoStyle.MONEY}
 const CONE_BOTTOM := 0.13 * CharmDiskView.BLENDER_SCALE
 const CONE_TOP := CONE_BOTTOM * 1.6
 const BOB_HEIGHT := 0.15
@@ -84,8 +88,13 @@ var _cone_mesh: CylinderMesh
 var _bodies := {}
 ## Charms, deren Diskette noch fliegt: ihr Laufwerk zeigt den Platz LEER.
 var _arriving := {}
+## Ausgebauter Charm im Anflug -> die ALTE Diskette, die bis zu seiner Landung im Schlitz steckt.
+var _replaced := {}
 var _drag: Charm = null
 var _badges := {}
+var _effects := {}
+var _call_index := -1
+var _call_text := ""
 
 func _ready() -> void:
 	_ensure_readers()
@@ -183,7 +192,8 @@ func projector_count() -> int:
 	return readers.size()
 
 ## Der EINE Schreiber. incoming: eine frisch gekaufte Diskette, die schon in der Welt
-## liegt (Charm -> CharmDiskView) - sie fliegt hinein statt hart zu stecken.
+## liegt (Charm -> CharmDiskView) - sie fliegt hinein statt hart zu stecken. Ersetzt sie die unausgebaute
+## desselben Charms, steht deren Hologramm weiter, die alte Diskette zieht der Projektor ein, ehe die neue in den Schlitz gleitet.
 func set_charms(charms: Array[Charm], incoming := {}, hard := false) -> void:
 	_ensure_readers()
 	_ensure_resources()
@@ -191,14 +201,19 @@ func set_charms(charms: Array[Charm], incoming := {}, hard := false) -> void:
 	for i in mini(charms.size(), readers.size()):
 		wanted.append(charms[i])
 	for charm: Charm in _bodies.keys():
-		if not wanted.has(charm):
+		if wanted.has(charm):
+			continue
+		var heir := _heir_of(charm, wanted) if not hard else null
+		if heir != null and incoming.has(heir):
+			_hand_over(charm, heir)
+		else:
 			_drop_body(charm)
 	var old := current_charms
 	current_charms = wanted
 	for i in wanted.size():
 		var charm := wanted[i]
-		if incoming.has(charm) and not _bodies.has(charm):
-			_adopt(charm, incoming[charm], i)
+		if incoming.has(charm) and (not _bodies.has(charm) or _bodies[charm]["disk"] == null):
+			_adopt(charm, incoming[charm], i, hard)
 		elif not _bodies.has(charm):
 			_build_body(charm, i)
 		elif old.find(charm) != i or _drag == charm:
@@ -219,16 +234,50 @@ func _process(delta: float) -> void:
 func _refresh_readers() -> void:
 	for i in readers.size():
 		var charm: Charm = current_charms[i] if i < current_charms.size() else null
-		var shown := charm != null and not _arriving.has(charm)
+		var shown := charm != null and (not _arriving.has(charm) or _replaced.has(charm))
 		if charm != null and _bodies.has(charm):
 			var disk: Node3D = _bodies[charm].get("disk")
 			if disk != null and is_instance_valid(disk):
 				disk.visible = true
 		readers[i].set_charm(charm if shown else null)
 		readers[i].set_badge(String(_badges.get(i, "")))
+		readers[i].set_call(_call_text if i == _call_index else "")
 		if charm != null and _bodies.has(charm):
 			_set_holo_visible(charm, shown)
 	_refresh_ports()
+	_write_lights()
+
+## Kegel und Linse je Platz: die Farbe der Richtung, sonst Seltenheit und Linsen-Cyan. Bis zur Landung leuchtet noch das Alte.
+func _write_lights() -> void:
+	for i in readers.size():
+		var effect := effect_at(i)
+		readers[i].set_light(light_of(effect) if effect != "" else CharmReaderView.LENS_COLOR)
+		if i < current_charms.size() and _bodies.has(current_charms[i]):
+			var tint := light_of(effect) if effect != "" else CharmDiskView.rarity_color(current_charms[i].rarity)
+			tint.a = WAY_CONE_ALPHA if effect != "" else CONE_ALPHA
+			((_bodies[current_charms[i]]["cone"] as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = tint
+
+## Die Richtung, die an Platz i leuchtet (am Totem die seines Nachbarn), "" = keine.
+func effect_at(i: int) -> String:
+	if i < 0 or i >= current_charms.size():
+		return ""
+	var charm := current_charms[i]
+	var effect := charm.way if charm.way != "" else String(_effects.get(i, ""))
+	if not CharmWay.CATALOG.has(effect):
+		return ""
+	for flying: Charm in _arriving:
+		if flying.way == effect:
+			return ""
+	return effect
+
+## Farbe einer Richtung in LDR: die Wertungsfarben stehen über der Bloom-Schwelle.
+static func light_of(way: String) -> Color:
+	var color: Color = WAY_LIGHTS[CharmWay.light_of(way)]
+	var peak := maxf(1.0, maxf(color.r, maxf(color.g, color.b)))
+	return Color(color.r / peak, color.g / peak, color.b / peak)
+
+func cone_color(i: int) -> Color:
+	return (cone_nodes[i].material_override as StandardMaterial3D).albedo_color
 
 func _index_bodies() -> void:
 	charm_nodes.clear()
@@ -254,8 +303,36 @@ func _build_body(charm: Charm, i: int) -> void:
 	_bodies[charm] = _holo_for(charm, i)
 	_bodies[charm]["disk"] = disk
 
+## Der ausgebaute Charm, der am selben Platz an die Stelle von charm getreten ist, oder null.
+func _heir_of(charm: Charm, wanted: Array[Charm]) -> Charm:
+	var i := current_charms.find(charm)
+	if i < 0 or i >= wanted.size() or charm.way != "" or _bodies.has(wanted[i]):
+		return null
+	return wanted[i] if wanted[i].id == charm.id and wanted[i].way != "" else null
+
+## Das Hologramm geht an den Erben, die alte Diskette steckt hart im Schlitz und wartet auf die neue.
+func _hand_over(charm: Charm, heir: Charm) -> void:
+	_end_flight(charm)
+	var body: Dictionary = _bodies[charm]
+	var disk: CharmDiskView = body["disk"]
+	disk.settle_carry()
+	disk.global_transform = readers[current_charms.find(charm)].disk_global_transform()
+	body["disk"] = null
+	_bodies.erase(charm)
+	_bodies[heir] = body
+	_replaced[heir] = disk
+
+## Der Flug von charm ist zu Ende, wie auch immer: die ersetzte Diskette geht. true = er flog noch.
+func _end_flight(charm: Charm) -> bool:
+	var old: CharmDiskView = _replaced.get(charm)
+	_replaced.erase(charm)
+	if old != null and is_instance_valid(old):
+		old.visible = false
+		old.queue_free()
+	return _arriving.erase(charm)
+
 ## Eine gekaufte Diskette: sie liegt schon in der Welt und fliegt in ihren Schlitz.
-func _adopt(charm: Charm, disk: CharmDiskView, i: int) -> void:
+func _adopt(charm: Charm, disk: CharmDiskView, i: int, hard := false) -> void:
 	var at := disk.global_transform
 	if disk.get_parent() != null:
 		disk.get_parent().remove_child(disk)
@@ -263,8 +340,13 @@ func _adopt(charm: Charm, disk: CharmDiskView, i: int) -> void:
 	disk.global_transform = at
 	disk.set_lifted(false)
 	disk.set_tag("")
-	_bodies[charm] = _holo_for(charm, i)
+	if not _bodies.has(charm):
+		_bodies[charm] = _holo_for(charm, i)
 	_bodies[charm]["disk"] = disk
+	if hard:
+		disk.remove_meta(&"pull_out")
+		disk.global_transform = readers[i].disk_global_transform()
+		return
 	_arriving[charm] = true
 	_fly_in(charm, i)
 
@@ -277,10 +359,14 @@ func _fly_in(charm: Charm, i: int) -> void:
 	var slide := func() -> void:
 		if not _bodies.has(charm) or _bodies[charm]["disk"] != disk:
 			return
+		_hide_replaced(charm)
 		var glide := disk.carry_to(home, SLIDE_TIME, 0.0)
 		var land := func() -> void:
-			if _arriving.erase(charm):
+			var swapped := _replaced.has(charm)
+			if _end_flight(charm):
 				_refresh_readers()
+				if swapped:
+					flash_charm(current_charms.find(charm))
 		if glide == null:
 			land.call()
 		else:
@@ -288,6 +374,7 @@ func _fly_in(charm: Charm, i: int) -> void:
 	var fly := func() -> void:
 		if not _bodies.has(charm) or _bodies[charm]["disk"] != disk:
 			return
+		_pull_in_replaced(charm, i)
 		var tween := disk.carry_to(mouth, CARRY_TIME, CARRY_PEAK)
 		if tween == null:
 			slide.call()
@@ -303,12 +390,27 @@ func _fly_in(charm: Charm, i: int) -> void:
 	else:
 		out.finished.connect(fly)
 
+## Die ersetzte Diskette fährt ganz ins Laufwerk, ehe die neue in den Schlitz gleitet: nie liegen zwei übereinander.
+func _pull_in_replaced(charm: Charm, i: int) -> void:
+	var old: CharmDiskView = _replaced.get(charm)
+	if old == null or not is_instance_valid(old):
+		return
+	var inside := readers[i].disk_global_transform()
+	inside.origin += readers[i].global_basis.x.normalized() * (CharmDiskView.SIZE.x - CharmDiskView.INSERT_DEPTH)
+	var pull := old.carry_to(inside, SLIDE_TIME, 0.0)
+	if pull != null:
+		pull.finished.connect(_hide_replaced.bind(charm))
+
+func _hide_replaced(charm: Charm) -> void:
+	var old: CharmDiskView = _replaced.get(charm)
+	if old != null and is_instance_valid(old):
+		old.visible = false
+
 ## Umsortiert: Diskette und Hologramm fahren zum neuen Laufwerk.
 func _move_body(charm: Charm, i: int, hard: bool) -> void:
 	var body: Dictionary = _bodies[charm]
 	var disk: CharmDiskView = body["disk"]
-	if _arriving.has(charm):
-		_arriving.erase(charm)
+	_end_flight(charm)
 	var home := readers[i].disk_global_transform()
 	var pivot: Node3D = body["pivot"]
 	var holo_at := _holo_position(i)
@@ -324,13 +426,13 @@ func _move_body(charm: Charm, i: int, hard: bool) -> void:
 	_place_light(body, i)
 
 func _drop_body(charm: Charm) -> void:
+	_end_flight(charm)
 	var body: Dictionary = _bodies[charm]
 	for key in ["disk", "pivot", "light", "cone"]:
 		var node: Node = body.get(key)
 		if node != null and is_instance_valid(node):
 			node.queue_free()
 	_bodies.erase(charm)
-	_arriving.erase(charm)
 
 ## Gibt die Diskette des Platzes frei (Verkauf): die Reihe vergißt sie, der Aufrufer
 ## führt den Körper weiter. Das Hologramm erlischt sofort.
@@ -352,7 +454,8 @@ func release_disk(index: int) -> CharmDiskView:
 ## Der harte Weg: jede Fahrt steht sofort, gezogen wird nichts mehr.
 func settle_hard() -> void:
 	_drag = null
-	_arriving.clear()
+	for charm in current_charms:
+		_end_flight(charm)
 	for i in current_charms.size():
 		var body: Dictionary = _bodies[current_charms[i]]
 		var disk: CharmDiskView = body["disk"]
@@ -374,6 +477,8 @@ func begin_drag(index: int) -> void:
 	_drag = current_charms[index]
 	var disk: CharmDiskView = _bodies[_drag]["disk"]
 	disk.settle_carry()
+	if _end_flight(_drag):
+		_refresh_readers()
 
 func dragging() -> bool:
 	return _drag != null
@@ -419,6 +524,26 @@ func set_badges(texts: Dictionary) -> void:
 			disk.refresh_text()
 	for i in readers.size():
 		readers[i].set_badge(String(_badges.get(i, "")))
+
+## Wirkende id je Platz (Platz -> run.charm_ids()): ein Totem leuchtet wie der ausgebaute Nachbar, den es kopiert.
+func set_effects(effects: Dictionary) -> void:
+	_effects = effects.duplicate()
+	_write_lights()
+
+## Der Platz, dem ein Angebot im Regal gilt, leuchtet und nennt text neben dem Namen; -1 = keiner. Wird je Bild gerufen.
+func set_call(index: int, text: String) -> void:
+	if index == _call_index and text == _call_text:
+		return
+	_call_index = index
+	_call_text = text
+	for i in readers.size():
+		readers[i].set_call(text if i == index else "")
+
+## Die Diskette des Platzes erklärt sich (CharmDiskView.set_explained), -1 = keine.
+func explain(index: int) -> void:
+	for i in disks.size():
+		if is_instance_valid(disks[i]):
+			disks[i].set_explained(i == index)
 
 ## Der Verkaufspreis auf dem Display des Platzes (-1 = keiner).
 func set_sale(index: int, text: String) -> void:

@@ -58,8 +58,16 @@ func set_rows(list: Array[Dictionary]) -> void:
 
 func set_owned(ids: Dictionary) -> void:
 	owned = ids
-	for node: Control in _shown.values():
-		node.queue_redraw()
+	for index: int in _shown.keys():
+		var node: Control = _shown[index]
+		if rows[index]["kind"] != LexikonBand.KIND_DRAWER:
+			node.queue_redraw()
+			continue
+		# Die Marken der Richtungen sind Knoten, sie wechseln nur mit einem Neubau.
+		if _hover != null and node.is_ancestor_of(_hover):
+			_hover = null
+		node.free()
+		_shown[index] = _build_row(index)
 
 ## Der EINE Schreiber des Standes: nur Zeilen im Fenster haben Knoten.
 func set_view(v: float) -> void:
@@ -191,8 +199,40 @@ func _entry(node: Control, id: String, left: float, width: float, top: float) ->
 	node.add_child(text)
 	_place(text, Rect2(left, top + LexikonBand.TITLE_HEIGHT - 0.1, width, LexikonBand.text_height(id, width)))
 	text.set_source(e["body"], id)
-	if ItemPath.has(id):
-		_path(node, id, Vector2(left, text.position.y / LexikonBand.PX + LexikonBand.text_height(id, width)), width)
+	var below := Vector2(left, text.position.y / LexikonBand.PX + LexikonBand.text_height(id, width))
+	if Prestige.ENABLED and ItemPath.has(id):
+		_path(node, id, below, width)
+	elif not Prestige.ENABLED:
+		_ways(node, id, below, width)
+
+## Die beiden Richtungen eines Charms: ◇ in ihrer Seltenheit; trägt die eigene Diskette eine, ist sie ◆ und grün, die andere blaß.
+func _ways(node: Control, id: String, at: Vector2, width: float) -> void:
+	var plan := LexikonBand.ways_layout(id, width)
+	var lines: Array = plan["lines"]
+	if lines.is_empty():
+		return
+	_words(node, LexikonBand.WAYS_HEAD, id, (plan["head"] as Rect2), at, CasinoStyle.CARD_MUTED)
+	var chosen := lines.any(func(line: Dictionary) -> bool: return owned.has(line["way"]))
+	for line: Dictionary in lines:
+		var way := String(line["way"])
+		var mine := owned.has(way)
+		var rect: Rect2 = line["rect"]
+		var tint := OWNED if mine else Pack.rarity_color(Pack.RARITY_KEYS.find(CharmWay.rarity_of(way))).lightened(0.2)
+		if chosen and not mine:
+			tint = Color(tint, 0.45)
+		var mark := CasinoStyle.label(PathText.MASTER if mine else PathText.MASTER_OPEN, LexikonBand.TEXT_PX, tint)
+		mark.name = "Marke_%s" % way.get_slice("+", 1)
+		_place(mark, Rect2(at + Vector2(0.0, rect.position.y), Vector2(LexikonBand.PATH_MARK, 0.9)))
+		node.add_child(mark)
+		_words(node, line["text"], id, rect, at, OWNED.lerp(Color.WHITE, 0.45) if mine else (CasinoStyle.CARD_MUTED if chosen else CasinoStyle.CARD_TEXT))
+
+func _words(node: Control, source: String, id: String, rect: Rect2, at: Vector2, tint: Color) -> void:
+	var line := LexikonText.new()
+	line.font_px = LexikonBand.TEXT_PX
+	line.color = tint
+	node.add_child(line)
+	_place(line, Rect2(at + rect.position, rect.size))
+	line.set_source(source, id)
 
 ## Der Weg eines Dings zum Lesen: jeder gegangene Schritt ist gefüllt, der letzte davon hell.
 func _path(node: Control, id: String, at: Vector2, width: float) -> void:
@@ -225,12 +265,7 @@ func _path(node: Control, id: String, at: Vector2, width: float) -> void:
 	var mark := CasinoStyle.label(PathText.MASTER if done else PathText.MASTER_OPEN, LexikonBand.TEXT_PX, lime)
 	_place(mark, Rect2(at + Vector2(0.0, (master["rect"] as Rect2).position.y), Vector2(LexikonBand.PATH_MARK, 0.9)))
 	node.add_child(mark)
-	var line := LexikonText.new()
-	line.font_px = LexikonBand.TEXT_PX
-	line.color = lime.lerp(Color.WHITE, 0.45) if done else CasinoStyle.CARD_MUTED
-	node.add_child(line)
-	_place(line, Rect2(at + (master["rect"] as Rect2).position, (master["rect"] as Rect2).size))
-	line.set_source(master["text"], id)
+	_words(node, master["text"], id, master["rect"], at, lime.lerp(Color.WHITE, 0.45) if done else CasinoStyle.CARD_MUTED)
 
 func _title(node: Control, rect: Rect2, text: String, px: int, tint: Color) -> Label:
 	var label := CasinoStyle.label(text, px, tint)

@@ -3,6 +3,9 @@ extends GutTest
 
 const Drive := preload("res://test/stage_drive.gd")
 
+func after_each() -> void:
+	Prestige.ENABLED = false
+
 func _run(goal := 600, number := 1) -> GameRun:
 	var run := GameRun.new_run()
 	Drive.skip_to(run, number)
@@ -82,6 +85,7 @@ func test_the_lead_warns_when_the_goal_is_due() -> void:
 
 ## Vor dem ersten Ziel zahlt Aufgeben nichts, und nur unter dem Zeiger steht das.
 func test_the_prestige_shows_worth_bonus_and_a_waiting_deal() -> void:
+	Prestige.ENABLED = true
 	var state := {"prestige": {"now": 0.0, "worth": 6.0, "step": 0, "deals": 0, "pending": false}, "goal": {"target": 20}}
 	assert_eq(StageText.prestige_card(state), {"value": "6", "bonus": "", "pending": ""})
 	assert_eq(StageText.peek_prestige(state)["line"], "Aufgeben zahlt erst ab dem ersten Ziel.")
@@ -94,6 +98,7 @@ func test_the_prestige_shows_worth_bonus_and_a_waiting_deal() -> void:
 	assert_eq(StageText.prestige_card({}), {})
 
 func test_the_marks_of_the_choices_fill_one_after_the_other() -> void:
+	Prestige.ENABLED = true
 	var run := GameRun.new_run()
 	Drive.begin(run, 600, false)
 	var shares := func(level: int) -> Array:

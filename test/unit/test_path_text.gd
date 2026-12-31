@@ -1,8 +1,13 @@
 extends GutTest
 ## Die Texte unter den Wegen eines Laufs: wirkliche Zahl, Marken, Zeile unter dem Zeiger; ohne Wege bleibt alles beim Alten.
 
+## Die Wege gibt es nur mit Prestige; die Richtungen darunter stellen es wieder ab.
+func before_each() -> void:
+	Prestige.ENABLED = true
+
 func after_each() -> void:
 	PathText.paths = {}
+	Prestige.ENABLED = false
 
 func test_what_could_be_upgraded_shows_its_open_steps() -> void:
 	var joker := Charm.house_joker()
@@ -111,9 +116,13 @@ func test_the_module_card_shows_marks_and_the_master_step() -> void:
 
 func test_every_font_draws_the_marks() -> void:
 	for font: Font in [ThemeDB.fallback_font, CharmDiskView.disk_font()]:
-		assert_true(font.fallbacks.has(PathText.MARK_FONT))
+		for mark in [PathText.DONE, PathText.OPEN, PathText.MASTER, PathText.MASTER_OPEN, "✦"]:
+			assert_true(font.has_char(mark.unicode_at(0)), mark)
+		assert_almost_eq(font.get_string_size(PathText.MASTER, HORIZONTAL_ALIGNMENT_LEFT, -1, 100).x,
+			font.get_string_size(PathText.MASTER_OPEN, HORIZONTAL_ALIGNMENT_LEFT, -1, 100).x, 0.5, "◆ und ◇ sind gleich groß")
 	for mark in [PathText.DONE, PathText.OPEN, PathText.MASTER, PathText.MASTER_OPEN, "✦"]:
 		assert_true(PathText.MARK_FONT.has_char(mark.unicode_at(0)), mark)
+	assert_false(PathText.MARK_FONT.has_char(" ".unicode_at(0)), "vorangestellt nähme sie sonst jedem Text seine Wortabstände")
 
 ## Der längste Text jedes Wegs paßt mit seinen Marken auf die Diskette, ohne an die kleinste Schrift zu stoßen.
 func test_every_disk_with_marks_stays_readable() -> void:
@@ -122,3 +131,33 @@ func test_every_disk_with_marks_stays_readable() -> void:
 		for step in range(0, ItemPath.last(key) + 1 if ItemPath.has(key) else 0):
 			PathText.paths = {key: step}
 			assert_gt(CharmDiskView.desc_size(PathText.charm_text(charm)), 42, "%s Schritt %d" % [charm.id, step])
+
+# --- AUSBAU (CharmWay), ohne Prestige ---
+
+func test_without_prestige_only_the_twelve_carry_marks() -> void:
+	Prestige.ENABLED = false
+	PathText.paths = {}
+	for charm in Charm.all():
+		var marks := "\n◇◇" if CharmWay.has(charm.id) else ""
+		assert_eq(PathText.charm_text(charm), charm.description + marks, charm.id)
+		if marks == "":
+			assert_eq(PathText.charm_hover(charm), charm.description, charm.id)
+	assert_eq(PathText.part_hover(ComboPart.relay()), ComboPart.relay().description)
+	assert_eq(PathText.essence_hover(Essence.HALOGEN), Essence.by_id(Essence.HALOGEN).description)
+	assert_eq(ModuleCardView.data_of(ComboPart.relay())["marks"], "")
+
+func test_the_hover_names_what_is_open_and_what_is_gone() -> void:
+	Prestige.ENABLED = false
+	assert_eq(PathText.charm_hover(Charm.house_joker()), "+4 Mult.\nAusbau: ◇ +20 Mult (selten) oder ◇ Krit ×2 (episch)")
+	assert_eq(PathText.charm_hover(Charm.with_way(CharmWay.JOKER_MULT)), "+20 Mult.\n◆◇ Ausbau. Nicht mehr möglich: Krit ×2 (episch)")
+
+func test_every_way_stays_readable_on_its_disk() -> void:
+	Prestige.ENABLED = false
+	for way: String in CharmWay.CATALOG:
+		var charm := Charm.with_way(way)
+		assert_gt(CharmDiskView.desc_size(PathText.charm_text(charm), true), 42, way)
+		assert_gt(CharmDiskView.desc_size(PathText.charm_hover(charm), true), 33, "unter dem Zeiger: " + way)
+	for charm in Charm.all():
+		assert_gt(CharmDiskView.desc_size(PathText.charm_text(charm)), 42, charm.id)
+		if CharmWay.has(charm.id):
+			assert_gt(CharmDiskView.desc_size(PathText.charm_hover(charm)), 33, "unter dem Zeiger: " + charm.id)

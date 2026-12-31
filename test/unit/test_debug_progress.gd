@@ -3,10 +3,14 @@ extends GutTest
 
 var run: GameRun
 
+func after_each() -> void:
+	Prestige.ENABLED = false
+
 func before_each() -> void:
 	run = GameRun.new_run()
 
 func test_stages_added_in_the_opening_shop_reach_the_goal() -> void:
+	Prestige.ENABLED = true
 	for n in 3:
 		run.debug_add_stage()
 		assert_eq([run.stages_won, run.stage.number, run.stage_number], [n + 1, n + 1, n + 1])

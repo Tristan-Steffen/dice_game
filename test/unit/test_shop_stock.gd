@@ -56,7 +56,8 @@ func test_owned_charms_never_lie_out() -> void:
 	run.owned_charms.append(Charm.rabbits_foot())
 	for i in 20:
 		for charm in ShopStock.roll(run).charm_options:
-			assert_ne(charm.id, Charm.RABBITS_FOOT)
+			if charm.way == "":
+				assert_ne(charm.id, Charm.RABBITS_FOOT, "nur sein Ausbau darf ausliegen")
 
 func test_prices_follow_the_old_formulas() -> void:
 	run.owned_charms.append(Charm.bargain_hunter())
@@ -153,3 +154,153 @@ func test_a_fourth_charm_stands_on_the_parked_patch_seat() -> void:
 	ExpansionRig.ENABLED = true
 	assert_eq(run.shop_charm_slots(), 3)
 	ExpansionRig.ENABLED = false
+
+# --- Ausbau eigener Charms (docs/plan_charm_ausbau_laden.md, 1.2) ---
+
+func _own(charms: Array) -> void:
+	run.owned_charms.assign(charms)
+
+static func _offers(spread: ShopStock.Spread) -> Array:
+	return spread.charm_options.filter(func(c: Charm) -> bool: return c.way != "")
+
+func test_an_upgrade_comes_only_for_an_owned_charm_and_at_most_once() -> void:
+	_with_bars(20)
+	_own([Charm.house_joker(), Charm.rainbow_trout(), Charm.cash_discount()])
+	var allowed := CharmWay.of(Charm.HOUSE_JOKER) + CharmWay.of(Charm.RAINBOW_TROUT)
+	var seen := {}
+	for i in 400:
+		var spread := ShopStock.roll(run)
+		assert_eq(spread.charm_options.size(), run.shop_charm_slots())
+		var offers := _offers(spread)
+		assert_lte(offers.size(), 1, "höchstens einer je Regal")
+		for offer: Charm in offers:
+			assert_has(allowed, offer.way)
+			var base := int(Charm.RARITY_PRICES[CharmWay.rarity_of(offer.way)])
+			assert_between(float(offer.price), base * 0.8, base * 1.2, "Preis nach der Seltenheit der Richtung")
+			assert_eq(offer.sell_value, maxi(1, offer.price / 2))
+			seen[offer.way] = true
+	assert_eq(seen.size(), allowed.size(), "jede Richtung kommt vor")
+	for way: String in allowed:
+		assert_has(run.ways_seen, way, "gemerkt")
+
+func test_an_upgrade_needs_exactly_the_rolled_rarity() -> void:
+	_own([Charm.house_joker()])
+	assert_eq(ShopStock.open_ways(run, Pack.RARITY_RARE), [CharmWay.JOKER_MULT] as Array[String])
+	assert_eq(ShopStock.open_ways(run, Pack.RARITY_EPIC), [CharmWay.JOKER_CRIT] as Array[String])
+	var spread := ShopStock.Spread.new()
+	var hits := 0
+	for i in 2000:
+		hits += int(ShopStock.roll_way(run, Pack.RARITY_RARE, spread) != null)
+	assert_almost_eq(hits / 2000.0, ShopStock.WAY_CHANCE, 0.04)
+	for tier in [Pack.RARITY_COMMON, Pack.RARITY_UNCOMMON, Pack.RARITY_LEGENDARY]:
+		seed(99)
+		var untouched := randi()
+		seed(99)
+		assert_null(ShopStock.roll_way(run, tier, spread), "nie nachgerückt")
+		assert_eq(randi(), untouched, "ohne passende Richtung fällt kein Würfel")
+
+func test_no_upgrade_lies_out_twice_in_one_visit() -> void:
+	_with_bars(20)
+	_own([Charm.house_joker(), Charm.rabbits_foot()])
+	var spread := ShopStock.roll(run)
+	var laid := {}
+	for i in 80:
+		for offer: Charm in _offers(spread):
+			assert_false(laid.has(offer.way), "%s kam im selben Besuch wieder" % offer.way)
+			laid[offer.way] = true
+		spread = ShopStock.roll(run, spread, true)
+	assert_eq(laid.size(), 4, "alle vier kamen einmal")
+	var again := 0
+	for i in 60:
+		spread = ShopStock.roll(run, spread)
+		again += _offers(spread).size()
+	assert_gt(again, 0, "der nächste Besuch beginnt frisch")
+
+func test_a_held_upgrade_stays_and_counts_as_the_one() -> void:
+	_with_bars(20)
+	_own([Charm.house_joker(), Charm.rabbits_foot()])
+	var spread := ShopStock.roll(run)
+	ShopStock.lay_way(run, spread, 1, CharmWay.JOKER_CRIT)
+	for i in spread.charm_options.size():
+		if i != 1 and spread.charm_options[i].way != "":
+			spread.charm_options[i] = Charm.cash_discount()
+	var held := spread.charm_options[1]
+	spread.charm_held[1] = true
+	for i in 60:
+		spread = ShopStock.roll(run, spread, i % 3 != 0)
+		assert_same(spread.charm_options[1], held)
+		assert_true(spread.charm_held[1])
+		assert_eq(_offers(spread).size(), 1, "ein gesperrter zählt mit")
+	spread.charm_held[1] = false
+	for i in 40:
+		spread = ShopStock.roll(run, spread, true)
+		assert_false(_offers(spread).any(func(c: Charm) -> bool: return c.way == CharmWay.JOKER_CRIT), "freigegeben ist er für den Besuch fort")
+
+func test_what_counts_as_shown_really_lay_there() -> void:
+	_with_bars(20)
+	_own([Charm.house_joker()])
+	for i in 200:
+		var spread := ShopStock.roll(run)
+		for seat in 3:
+			if spread.charm_options[seat].way == "":
+				spread.charm_held[seat] = true
+		var kept := _offers(spread).map(func(c: Charm) -> String: return c.way)
+		var next := ShopStock.roll(run, spread)
+		assert_eq(next.shown_ways, _offers(next).map(func(c: Charm) -> String: return c.way) as Array, "unter Gehaltenem liegt keiner verborgen (vorher %s)" % [kept])
+
+func test_an_upgrade_lapses_with_its_charm() -> void:
+	for how in ["sold", "sister", "other"]:
+		_own([Charm.cash_discount(), Charm.house_joker()])
+		var spread := ShopStock.roll(run)
+		ShopStock.lay_way(run, spread, 0, CharmWay.JOKER_CRIT)
+		spread.charm_held[0] = true
+		assert_false(ShopStock.drop_lapsed(run, spread), "solange er gilt, bleibt er")
+		assert_eq(ShopStock.held_charms(run, spread).keys(), [0])
+		match how:
+			"sold":
+				run.sell_charm(1)
+			"sister":
+				run.money = 500
+				assert_true(run.install_way(Charm.with_way(CharmWay.JOKER_MULT), 10))
+			"other":
+				run.sell_charm(0)
+		var gone: bool = how != "other"
+		assert_eq(ShopStock.held_charms(run, spread).is_empty(), gone, how)
+		assert_eq(ShopStock.drop_lapsed(run, spread), gone, how)
+		assert_eq([spread.charm_bought[0], spread.charm_held[0], spread.lapsed.has(0)], [gone, not gone, gone], how)
+
+func test_the_bought_upgrade_itself_does_not_lapse() -> void:
+	run.money = 500
+	_own([Charm.house_joker()])
+	var spread := ShopStock.roll(run)
+	ShopStock.lay_way(run, spread, 0, CharmWay.JOKER_CRIT)
+	assert_true(run.install_way(spread.charm_options[0], 10))
+	assert_false(ShopStock.way_lapsed(run, spread.charm_options[0]), "es steckt im Dock")
+
+## Ohne ausbaubaren Charm ist jeder Zug derselbe wie vor dem Ausbau: Seltenheit, Charm, Preis je Platz.
+func test_without_an_upgradeable_charm_the_same_seed_keeps_its_shelf() -> void:
+	_own([Charm.with_way(CharmWay.JOKER_CRIT), Charm.cash_discount()])
+	for n in 25:
+		seed(n)
+		var pool := ShopStock.without_owned(run.offerable_charms(), run.owned_charm_ids())
+		var plain: Array = []
+		for seat in run.shop_charm_slots():
+			var pick := ShopStock.pick_charm(pool, run.shop_odds())
+			ShopStock.tag_price(pick)
+			pool.erase(pick)
+			plain.append([pick.id, pick.price])
+		seed(n)
+		assert_eq(ShopStock.roll(run).charm_options.map(func(c: Charm) -> Array: return [c.id, c.price]), plain, "Seed %d" % n)
+
+func test_the_trial_pull_never_stacks_with_the_old_one() -> void:
+	var pool := run.offerable_charms()
+	var joker := ItemPath.charm(Charm.HOUSE_JOKER)
+	var paths := {joker: 1, ItemPath.charm(Charm.LADYBUG): 1}
+	for with_paths in [{}, paths]:
+		var pot := ShopStock.charm_pot(pool, Pack.RARITY_COMMON, with_paths)
+		for charm in pool:
+			if charm.rarity != Charm.RARITY_COMMON:
+				assert_eq(pot.count(charm), 0)
+				continue
+			var often: bool = CharmWay.has(charm.id) or with_paths.has(ItemPath.charm(charm.id))
+			assert_eq(pot.count(charm), 3 if often else 1, charm.id)

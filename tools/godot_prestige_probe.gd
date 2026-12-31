@@ -12,6 +12,7 @@ var title: TitleView
 var offer_view: OfferView
 
 func _initialize() -> void:
+	Prestige.ENABLED = true  # vor dem Bau: die Karten des Titels stehen danach fest
 	DirAccess.make_dir_recursive_absolute(OUT)
 	game = (load("res://scenes/scene_root.tscn") as PackedScene).instantiate()
 	root.add_child(game)

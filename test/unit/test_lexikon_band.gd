@@ -1,6 +1,9 @@
 extends GutTest
 ## LexikonBand: die reine Ordnung des Bands.
 
+func after_each() -> void:
+	Prestige.ENABLED = false
+
 func test_jeder_eintrag_liegt_genau_einmal() -> void:
 	var seen := {}
 	for row in LexikonBand.rows():
@@ -74,6 +77,7 @@ func test_der_weg_hat_ein_feld_je_ausbau() -> void:
 	assert_eq(texts.call("essence:krypton"), ["◇"])
 
 func test_jeder_weg_bleibt_in_seiner_spalte() -> void:
+	Prestige.ENABLED = true
 	for id in ItemPath.keys():
 		var width := LexikonBand.drawer_width() if ItemPath.kind_of(id) == ItemPath.CHARM else LexikonBand.text_width(id)
 		var plan := LexikonBand.path_layout(id, width)
@@ -91,3 +95,41 @@ func test_kein_text_ist_hoeher_als_sein_platz() -> void:
 		assert_lte(text.measure(width * LexikonBand.PX, LexikonBand.TEXT_PX),
 			LexikonBand.text_height(id, width) * LexikonBand.PX + 1.0, id)
 		text.free()
+
+## Ohne Prestige zeigt ein Fach die Richtungen seines Charms, und nur die.
+func test_richtungen_stehen_im_fach_statt_des_wegs() -> void:
+	var width := LexikonBand.drawer_width()
+	for id: String in Lexikon.entries():
+		var ways := LexikonBand.ways_of(id)
+		if ways.is_empty():
+			assert_eq(LexikonBand.path_height(id, width), 0.0, id)
+			continue
+		var plan := LexikonBand.ways_layout(id, width)
+		assert_eq((plan["lines"] as Array).size(), 2, id)
+		var floor_y: float = (plan["head"] as Rect2).end.y
+		for line: Dictionary in plan["lines"]:
+			var rect: Rect2 = line["rect"]
+			assert_gte(rect.position.y, floor_y, id)
+			assert_lte(rect.end.x, width + 0.001, id)
+			floor_y = rect.end.y
+			var text := LexikonText.new()
+			text.set_source(line["text"], id)
+			assert_lte(text.measure(rect.size.x * LexikonBand.PX, LexikonBand.TEXT_PX), rect.size.y * LexikonBand.PX + 1.0, line["text"])
+			text.free()
+		assert_lte(floor_y, LexikonBand.path_height(id, width) + 0.001, id)
+	assert_eq(LexikonBand.ways_of("charm:house_joker"), CharmWay.of(Charm.HOUSE_JOKER))
+	assert_eq(LexikonBand.way_line(CharmWay.TROUT_MULT), "Straße: +30 Mult (ungewöhnlich)")
+
+## Das Fach ist genau so hoch wie sein Inhalt, mit und ohne Prestige.
+func test_das_fach_waechst_mit_seinem_inhalt() -> void:
+	var width := LexikonBand.drawer_width()
+	for on: bool in [false, true]:
+		Prestige.ENABLED = on
+		for id: String in ["charm:house_joker", "charm:ladybug", "charm:pendulum", "charm:parrot_totem"]:
+			var bare := LexikonBand.TITLE_HEIGHT + 1.5 + LexikonBand.text_height(id, width)
+			var extra := float(LexikonBand.path_layout(id, width)["h"]) if on and ItemPath.has(id) \
+				else (0.0 if on else float(LexikonBand.ways_layout(id, width)["h"]))
+			assert_almost_eq(LexikonBand.drawer_height(id), bare + extra, 0.001, "%s %s" % [id, on])
+	Prestige.ENABLED = false
+	for id: String in ["part:relay", "essence:halogen"]:
+		assert_eq(LexikonBand.path_height(id, LexikonBand.text_width(id)), 0.0, "ohne Prestige kein Weg: " + id)

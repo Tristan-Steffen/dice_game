@@ -71,3 +71,19 @@ func test_a_row_hover_lifts_exactly_its_used_keys() -> void:
 	body.seat(view.body_state())
 	body.settle_hard()
 	assert_eq(float(body.key_state(1)["height"]), DigitMatrixBody.KEY_H, "der Hub kehrt zurück")
+
+func test_a_lost_cell_is_framed_and_a_new_one_green() -> void:
+	var before := _dice()
+	var after := before.duplicate()
+	var changed := (before[1] as DieDefinition).instantiate()
+	changed.faces[changed.faces.find(2)] = 9
+	after[1] = changed
+	view.show_block(after, -1, -1, 1, before)
+	body.seat(view.body_state(), true)
+	assert_true(bool(body.key_state(1 * 10 + 2)["goes"]))
+	assert_eq(float(body.key_state(1 * 10 + 2)["height"]), DigitMatrixBody.KEY_FLAT)
+	assert_false(bool(body.key_state(1 * 10 + 9)["goes"]))
+	assert_gt(Color(body.key_state(1 * 10 + 9)["color"]).g, Color(body.key_state(1 * 10 + 9)["color"]).b)
+	view.show_block(after)
+	body.seat(view.body_state())
+	assert_false(bool(body.key_state(1 * 10 + 2)["goes"]), "nach dem Prägen ruhig")

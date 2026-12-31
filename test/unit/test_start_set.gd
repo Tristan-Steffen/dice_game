@@ -1,6 +1,12 @@
 extends GutTest
 ## Startsatz und die Aufwertungen der Kombinationen: was der Lauf beim Beginn mitbekommt.
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func _run(id: String, levels := {}) -> GameRun:
 	var prestige := Prestige.new()
 	prestige.levels = {Upgrade.START_SET: 1}

@@ -60,7 +60,8 @@ func test_the_key_wakes_with_three_and_empties_after_the_merge() -> void:
 		merger.add(_grant(Pack.RARITY_COMMON))
 	assert_false(merger.click(merger.key_rect().get_center()), "zwei reichen nicht")
 	merger.add(_grant(Pack.RARITY_COMMON))
-	assert_eq(merger.key_state(), {"ready": true, "tint": Pack.rarity_color(Pack.RARITY_UNCOMMON)})
+	merger.sync_awake()
+	assert_eq(merger.key_state(), {"ready": true, "awake": true, "tint": Pack.rarity_color(Pack.RARITY_UNCOMMON)})
 	assert_true(merger.click(merger.key_rect().get_center()))
 	assert_signal_emit_count(merger, "merge_pressed", 1)
 	var result := run.merge_packs(merger.laid())
@@ -86,3 +87,13 @@ func test_the_body_is_a_store_row_of_three() -> void:
 	assert_eq(body.slot_count(), 3)
 	assert_eq(int(body.window_state(0)["uid"]), merger.uid_in(0))
 	assert_eq(int(body.window_state(1)["uid"]), 0)
+
+func test_it_sleeps_until_three_match() -> void:
+	_grant(Pack.RARITY_COMMON)
+	_grant(Pack.RARITY_COMMON)
+	_grant(Pack.RARITY_UNCOMMON)
+	merger.sync_awake()
+	assert_false(merger.awake())
+	_grant(Pack.RARITY_COMMON)
+	merger.sync_awake()
+	assert_true(merger.awake())

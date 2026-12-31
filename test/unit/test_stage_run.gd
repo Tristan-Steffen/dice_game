@@ -5,6 +5,9 @@ const Drive := preload("res://test/stage_drive.gd")
 
 var run: GameRun
 
+func after_each() -> void:
+	Prestige.ENABLED = false
+
 func before_each() -> void:
 	run = GameRun.new_run()
 	run.money = 0
@@ -483,6 +486,7 @@ func _prestige(levels := {}, step := 0) -> Prestige:
 	return prestige
 
 func test_the_perks_freeze_at_the_start_of_the_run() -> void:
+	Prestige.ENABLED = true
 	var prestige := _prestige({Upgrade.RESTOCK: 1, Upgrade.INSURANCE: 2}, 1)
 	prestige.paths = {"charm:joker": 1}
 	run = GameRun.new_run(prestige)
@@ -505,6 +509,7 @@ func test_the_starting_cost_scales_every_stage() -> void:
 	assert_eq(run.stage.bars[Stage.CENTER]["goal"], Stage.cost_of(Stage.CENTER, 1, scale))
 
 func test_the_projector_price_counts_only_the_gained_ones() -> void:
+	Prestige.ENABLED = true
 	assert_eq(run.projector_price(), GameRun.PROJECTOR_PRICE_STEP)
 	run._add_projector()
 	assert_eq(run.projector_price(), 2 * GameRun.PROJECTOR_PRICE_STEP)
@@ -516,6 +521,7 @@ func test_the_projector_price_counts_only_the_gained_ones() -> void:
 	assert_eq([run.projectors, run.projector_price()], [GameRun.MAX_PROJECTORS, -1])
 
 func test_the_state_names_what_the_run_would_pay() -> void:
+	Prestige.ENABLED = true
 	run = GameRun.new_run(_prestige({}, 1))
 	run.prestige_deals = 1
 	run.prestige_pending = true

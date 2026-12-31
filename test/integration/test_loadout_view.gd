@@ -21,7 +21,8 @@ func test_every_owned_charm_stands_with_its_effect() -> void:
 	assert_eq(view.card_rects().size(), GameRun.MAX_PROJECTORS)
 	for charm in run.owned_charms:
 		assert_string_contains(view.plain_text(), charm.display_name)
-		assert_string_contains(view.plain_text(), PathText.own_marks(ItemPath.charm(charm.id)))
+		if CharmWay.has(charm.id):
+			assert_string_contains(view.plain_text(), "%s %s" % [charm.display_name, PathText.MASTER_OPEN + PathText.MASTER_OPEN])
 	assert_lte(view.card_rects().back().end.y, STAGE.y + 0.5, "auch ein volles Dock paßt auf die Bühne")
 
 ## Der schlimmste Fall: zehn Meister mit den längsten Sätzen.
@@ -37,6 +38,22 @@ func test_ten_mastered_charms_with_long_texts_fit() -> void:
 	PathText.paths = {}
 	assert_lte(view.card_rects().back().end.y, STAGE.y + 0.5)
 	gut.p("Schrift %d" % view.font_px())
+	assert_gt(view.font_px(), 11)
+
+## Zehn Ausbauten mit den längsten Sätzen; der gemeinte Charm steht golden.
+func test_ten_upgraded_charms_fit_and_the_meant_one_is_lit() -> void:
+	var run := GameRun.new_run()
+	var ways := CharmWay.CATALOG.keys()
+	ways.sort_custom(func(a: String, b: String) -> bool: return CharmWay.text(a).length() > CharmWay.text(b).length())
+	run.owned_charms.clear()
+	for way: String in ways.slice(0, GameRun.MAX_PROJECTORS):
+		run.owned_charms.append(Charm.with_way(way))
+	var data := LoadoutView.charms(run, 3)
+	assert_eq(data["cards"].map(func(c: Dictionary) -> bool: return c["lit"]).find(true), 3)
+	assert_false(LoadoutView.charms(run)["cards"].any(func(c: Dictionary) -> bool: return c["lit"]), "sonst keiner")
+	var view := _seat(data)
+	assert_lte(view.card_rects().back().end.y, STAGE.y + 0.5)
+	assert_string_contains(view.plain_text(), PathText.MASTER)
 	assert_gt(view.font_px(), 11)
 
 func test_an_empty_dock_says_so_and_nothing_hovered_hides_it() -> void:

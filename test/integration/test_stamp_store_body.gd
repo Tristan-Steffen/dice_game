@@ -83,3 +83,20 @@ func test_the_landing_slot_is_framed() -> void:
 	assert_eq(body.get_node("Ziel"), frame, "idempotent")
 	body.mark_target(-1)
 	assert_false(body.target_marked())
+
+func test_only_rows_with_stamps_shine() -> void:
+	body.seat({"slots": _slots()}, true)
+	assert_true(body.row_lit(0))
+	assert_false(body.row_lit(1), "eine leere Reihe tritt zurück")
+	body.seat({"slots": _slots(), "awake": true})
+	assert_true(body.row_lit(1))
+
+func test_the_window_counts_the_charges() -> void:
+	var slots := _slots()
+	slots[0]["charges"] = 1
+	slots[0]["charges_max"] = 3
+	body.seat({"slots": slots}, true)
+	var lit := (body.get_node("Fenster0_0/Ladung0") as MeshInstance3D).material_override as StandardMaterial3D
+	var spent := (body.get_node("Fenster0_0/Ladung2") as MeshInstance3D).material_override as StandardMaterial3D
+	assert_gt(lit.albedo_color.get_luminance(), spent.albedo_color.get_luminance())
+	assert_false(body.has_node("Fenster0_1/Ladung0"))

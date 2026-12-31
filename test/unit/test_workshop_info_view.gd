@@ -115,7 +115,7 @@ func test_die_info_names_the_soul() -> void:
 	die.essence_id = essence.id
 	var info := WorkshopInfoView.die_info(die, "Klick: wählen")
 	assert_same(info["die"], die)
-	assert_eq(String(info["title"]), "%s %s" % [essence.display_name, PathText.own_marks(ItemPath.essence(essence.id))])
+	assert_eq(String(info["title"]), ("%s %s" % [essence.display_name, PathText.own_marks(ItemPath.essence(essence.id))]).strip_edges())
 	assert_eq(String(info["sub"]), "")
 	assert_eq(String(info["action"]), "Klick: wählen")
 

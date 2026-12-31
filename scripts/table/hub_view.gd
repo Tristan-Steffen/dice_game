@@ -22,6 +22,7 @@ signal debug_energy_cap_requested
 signal debug_parts_requested
 signal debug_random_faces_requested
 signal debug_charms_requested
+signal debug_way_requested
 signal test_materials_requested
 signal test_engravings_requested
 
@@ -291,6 +292,8 @@ func _build_debug_menu(u: float) -> void:
 			u, debug_parts_requested.emit)
 		_make_menu_button(box, "Charms", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
 			u, debug_charms_requested.emit)
+		_make_menu_button(box, "Ausbau ins Regal", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
+			u, debug_way_requested.emit, true)
 	_test_materials_button = _make_menu_button(box, "🧪 Testmaterialien: aus",
 		CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u, test_materials_requested.emit)
 	# Kein Schalter, eine Lieferung - und sie bleibt offen fürs Nachlegen.
@@ -626,7 +629,12 @@ func set_loot(loot: Array, fumble: String) -> void:
 	if _built:
 		home.set_loot(loot, fumble)
 
-## Der Zeiger in Display-Pixeln: über Ziel, Beute oder Prestige zeigt die Seite die Einzelheiten.
+## Das beste Level je Stufe der Startkosten (Prestige.best).
+func set_records(records: Dictionary) -> void:
+	if _built:
+		home.set_records(records)
+
+## Der Zeiger in Display-Pixeln: über Ziel, Beute und Bestwert (oder Prestige) zeigt die Seite die Einzelheiten.
 func point_at(pixel: Vector2) -> void:
 	if not _built:
 		return

@@ -142,3 +142,23 @@ func test_debug_grant_is_idempotent():
 		if id == Charm.LADYBUG:
 			count += 1
 	assert_eq(count, 1, "kein doppelter Eintrag")
+
+# --- AUSBAU (CharmWay) ---
+
+func test_a_way_can_be_granted_with_or_without_the_charm():
+	library.inspect(Charm.house_joker())
+	assert_eq(library.inspect_ways.get_child_count(), 2)
+	(library.inspect_ways.get_child(1) as Button).pressed.emit()
+	assert_eq(run.owned_charms[0].way, CharmWay.JOKER_CRIT, "fehlt der Charm, kommt er ausgebaut")
+	for button: Button in library.inspect_ways.get_children():
+		assert_true(button.disabled, "nur eine Richtung")
+	var plain := Charm.free_drink()
+	run.purchase_charm(plain, 0)
+	library.inspect(plain)
+	(library.inspect_ways.get_child(0) as Button).pressed.emit()
+	assert_eq(run.owned_charms[1].way, CharmWay.DRINK_BIG)
+	assert_eq(run.owned_charms.size(), 2)
+
+func test_a_charm_without_ways_offers_none():
+	library.inspect(Charm.ladybug())
+	assert_eq(library.inspect_ways.get_child_count(), 0)

@@ -708,7 +708,7 @@ static func hand_shape(key: String, raw: Array[int], charm_ids: Array[String], c
 ## Achse). Nur das Metronom fragt danach - ein zustandsloser die_charm_*-Hook
 ## kann die Auslösungen der Mitwürfel nicht kennen, also läuft die Vorabrunde,
 ## und auch nur dann.
-static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids: Array[String], ctx: Dictionary, echo_slot: int, tail_slot: int, participating: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}, materials: Array[String] = []) -> Array[int]:
+static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids: Array[String], ctx: Dictionary, echo_slot: int, tail_slot: int, participating: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}, materials: Array[String] = [], key: String = "") -> Array[int]:
 	var singles: Array[int] = []
 	var paths := paths_in(ctx)
 	var ends := ComboPartEffects.combo_ends(order, participating)
@@ -721,7 +721,7 @@ static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids:
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands, paths)
-				+ CharmEffects.grind_retriggers(equal_faces_for(ctx, i), charm_ids, paths), order.size(), tail_slot,
+				+ CharmEffects.extra_die_triggers(equal_faces_for(ctx, i), charm_ids, paths, key, participating.has(i)), order.size(), tail_slot,
 			participating.has(i), chip_parts, ends.x, ends.y, paths)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
 			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx, charm_ids), essence_ids, paths, CharmEffects.sixes_before(i, order, dice))
@@ -802,7 +802,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	# Metronom: die einmal zündenden Würfel stehen VOR der Zählung fest.
 	var singles: Array[int] = []
 	if charm_ids.has(Charm.METRONOME):
-		singles = single_trigger_slots(order, dice, charm_ids, ctx, echo_slot, tail_slot, participating, chip, rig, materials)
+		singles = single_trigger_slots(order, dice, charm_ids, ctx, echo_slot, tail_slot, participating, chip, rig, materials, key)
 	# Würfelphase in Reihen-Ordnung. ZWEI Achsen: der Würfel tritt die_triggers-mal
 	# an, je Antritt zündet die obere Seite face_triggers-mal; je Zündung Augen ->
 	# Material -> würfelgebundene Charms (additiv, dann Krits) - siehe CharmEffects-Kopf.
@@ -821,7 +821,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		if has_die_bonus:
 			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
 				EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands, paths)
-				+ CharmEffects.grind_retriggers(equal_faces_for(ctx, i), charm_ids, paths), order.size(), tail_slot,
+				+ CharmEffects.extra_die_triggers(equal_faces_for(ctx, i), charm_ids, paths, key, participating.has(i)), order.size(), tail_slot,
 				in_combination, chip, ends.x, ends.y, paths)
 			# Quarz (eigenes und weitergegebenes) addiert auf der SEITEN-Achse; die Essenz bleibt
 			# der einzige Faktor der Würfel-Achse.
@@ -897,7 +897,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 							crits += 1
 						mult *= ess_crit
 					for j in charm_ids.size():
-						var die_crit := CharmEffects.die_charm_crit_at(j, i, dice, charm_ids, key, scored, shown, paths)
+						var die_crit := CharmEffects.die_charm_crit_at(j, i, dice, charm_ids, key, scored, shown, paths, t == 0 and f == 0)
 						if not is_equal_approx(die_crit, 1.0):
 							crits += 1
 						mult *= die_crit
@@ -947,7 +947,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		mult += float(CharmEffects.mult_bonus_at(j, key, charm_ids, paths) \
 			+ CharmEffects.charm_mult_bonus_at(j, key, dice, materials, charm_ids, ctx, participating, scored)) \
 			+ CharmEffects.boot_mult_at(j, charm_ids, ctx)
-		var static_crit := CharmEffects.charm_crit_at(j, dice, charm_ids, ctx, participating, key, scored)
+		var static_crit := CharmEffects.charm_crit_at(j, dice, charm_ids, ctx, participating, key, scored, materials)
 		if not is_equal_approx(static_crit, 1.0):
 			crits += 1
 		mult *= static_crit
@@ -1124,7 +1124,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, int(shape["echo_slot"]), essence_ids, at_goal,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands, paths)
-				+ CharmEffects.grind_retriggers(equal_faces_for(ctx, i), charm_ids, paths), order.size(),
+				+ CharmEffects.extra_die_triggers(equal_faces_for(ctx, i), charm_ids, paths, key, participating.has(i)), order.size(),
 			int(shape["tail_slot"]), participating.has(i), chip, ends.x, ends.y, paths)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
 			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx, charm_ids), essence_ids, paths, CharmEffects.sixes_before(i, order, dice))

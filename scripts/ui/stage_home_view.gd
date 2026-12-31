@@ -3,8 +3,8 @@ extends Control
 ## Die HEIMSEITE des Hubs, Bilder und Zahlen statt Sätzen. Von oben: Geld, Energie (HubView) und Hände; der WEG zum
 ## ZIEL als Sechseck, dessen Rand sich mit den Leveln füllt; EINE Zeile, der Vorsprung und wann es fällig ist; die
 ## HANDLEISTE, je Hand der Etappe eine Säule gegen die Linie, die jede bis zum Ziel schaffen muß; die BEUTE und was ein
-## Fumble davon nimmt (im Laden die Blöcke, die noch eine Prägung annehmen); im Fuß, was der Lauf an PRESTIGE wert ist, und die
-## MARKEN, die nach ihm eine Wahl bringen.
+## Fumble davon nimmt (im Laden die Blöcke, die noch eine Prägung annehmen); im Fuß der BESTWERT, mit Prestige.ENABLED statt
+## dessen, was der Lauf an PRESTIGE wert ist, und die MARKEN, die nach ihm eine Wahl bringen.
 ## Sätze kommen erst unter dem Zeiger. Von der Grube aus sieht der Spieler nur bis PIT_SIGHT.
 
 ## Zeichenmaße bei einer Breite von DRAW_WIDE.
@@ -56,6 +56,7 @@ const SPOT_GOAL := "goal"
 const SPOT_STAKE := "stake"
 const SPOT_WORTH := "worth"
 const SPOT_MARKS := "marks"
+const SPOT_RECORD := "record"
 
 const RIM := Color(0.3, 0.32, 0.5)
 const PAGE := Color(0.04, 0.035, 0.09)
@@ -84,6 +85,7 @@ var _state: Dictionary = {}
 var _preview: Dictionary = {}
 var _hovered := -1
 var _peek: Dictionary = {}
+var _records: Dictionary = {}
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -107,6 +109,13 @@ func set_loot(loot: Array, fumble: String) -> void:
 	_fumble = fumble
 	queue_redraw()
 
+## Stufe der Startkosten -> bestes Level.
+func set_records(records: Dictionary) -> void:
+	if records == _records:
+		return
+	_records = records.duplicate()
+	queue_redraw()
+
 func state() -> Dictionary:
 	return _state
 
@@ -121,6 +130,8 @@ func lines() -> Dictionary:
 			return StageText.peek_prestige(_state)
 		SPOT_MARKS:
 			return StageText.peek_choices(_state)
+		SPOT_RECORD:
+			return StageText.peek_record(_state, _records)
 		SPOT_STAKE:
 			return StageText.peek_fumble(_fumble)
 	return StageText.hand_lines(_state, _preview, _hovered)
@@ -145,10 +156,12 @@ func spot_at(at: Vector2) -> String:
 		return SPOT_WORTH
 	if (plan["marks"] as Rect2).has_point(at) and not StageText.choice_marks(_state).is_empty():
 		return SPOT_MARKS
+	if (plan["worth"] as Rect2).has_point(at) and not StageText.record_card(_state, _records).is_empty():
+		return SPOT_RECORD
 	return SPOT_STAKE if StageText.running(_state) and (plan["stake"] as Rect2).has_point(at) else ""
 
 ## Rechtecke in eigenen Pixeln: head (Geld und Energie), hands, stage (alles unter dem Kopf), path (der Weg zum Ziel),
-## darin goal, line, log (die Handleiste oder die Matrix), stake, foot, darin links worth (das Prestige), daneben marks.
+## darin goal, line, log (die Handleiste oder die Matrix), stake, foot, darin links worth (Bestwert oder Prestige), daneben marks.
 static func layout(area: Vector2) -> Dictionary:
 	var k := area.x / DRAW_WIDE
 	var wide := DRAW_WIDE - SIDE * 2.0
@@ -196,6 +209,7 @@ func _draw() -> void:
 	_stake(rects["stake"], stake(), k)
 	_worth(rects["worth"], StageText.prestige_card(_state), k)
 	_marks(rects["marks"], StageText.choice_marks(_state), k)
+	_record(rects["worth"], StageText.record_card(_state, _records), k)
 
 ## „9 Hände“ rechts oben, die Zahl groß.
 func _hands(box: Rect2, k: float) -> void:
@@ -428,6 +442,17 @@ func _worth(box: Rect2, card: Dictionary, k: float) -> void:
 		_text(Vector2(x, base), "mit " + String(card["bonus"]), WORTH_WORD_FONT * k, StageBarsView.GOLD, 0, box.end.x - x)
 	if waits:
 		_text(Vector2(box.position.x, base + 42.0 * k), String(card["pending"]), WORTH_WORD_FONT * k, StageBarsView.GOLD, 0, box.size.x)
+
+## „BESTES LEVEL 29 auf Stufe 2“, grün, sobald der Lauf ihn überholt.
+func _record(box: Rect2, card: Dictionary, k: float) -> void:
+	if card.is_empty():
+		return
+	var base := box.get_center().y + 15.0 * k
+	var x := box.position.x
+	x += _text(Vector2(x, base), "BESTES LEVEL", WORTH_WORD_FONT * k, StageBarsView.MUTED) + 16.0 * k
+	x += _text(Vector2(x, base), String(card["value"]), WORTH_FONT * k,
+		StageBarsView.GREEN if card["tone"] == StageText.TONE_GOOD else StageBarsView.INK) + 16.0 * k
+	_text(Vector2(x, base), String(card["note"]), WORTH_WORD_FONT * k, StageBarsView.MUTED, 0, box.end.x - x)
 
 ## Je Marke eine Lampe mit ihrem Level: erreicht leuchtet sie, an der nächsten schließt sich der Ring.
 func _marks(box: Rect2, marks: Array[Dictionary], k: float) -> void:

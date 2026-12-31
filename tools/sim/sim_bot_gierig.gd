@@ -315,6 +315,14 @@ func estimate(run: GameRun) -> float:
 
 ## Schätzung mit einem Charm mehr im Dock (vorübergehend, danach wie zuvor).
 func estimate_with_charm(run: GameRun, charm: Charm) -> float:
+	if charm.way != "":
+		# Ein Ausbau ersetzt seinen Charm, er kommt nicht dazu.
+		var slot := run.way_target(charm)
+		var old := run.owned_charms[slot]
+		run.owned_charms[slot] = charm
+		var upgraded := estimate(run)
+		run.owned_charms[slot] = old
+		return upgraded
 	run.owned_charms.append(charm)
 	var value := estimate(run)
 	run.owned_charms.remove_at(run.owned_charms.size() - 1)

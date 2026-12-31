@@ -369,6 +369,45 @@ func test_plan_uses_the_seat_format() -> void:
 	assert_eq(view.plan_error(), "")
 	assert_true(view.plan_ready())
 
+## Ein Stempel, der noch keinen Platz hat, hält ANWENDEN auf: sonst verfiele die Prägung ohne ihn.
+func test_a_stamp_without_a_place_blocks_the_press() -> void:
+	var a := _card(StampNet.value_cell(2))
+	var b := _card(StampNet.value_cell(1))
+	_dock_on_board(a, 1, 2)
+	view.pick_up(b.pack_uid)
+	assert_false(view.plan_ready(), "b liegt noch in der Hand")
+	assert_false(view.request_press())
+	assert_eq(view.deny_reason(), "unplaced")
+	assert_gt(float(view.reader_state(view.reader_of(b.pack_uid))["deny"]), 0.0, "sein Leser blinkt")
+	assert_eq(float(view.reader_state(view.reader_of(a.pack_uid))["deny"]), 0.0)
+	view.activate(a.pack_uid)
+	assert_eq(view.unplaced_uids().size(), 2, "auch ein geparkter zählt")
+	view.eject(b.pack_uid)
+	assert_true(view.click(_over(1, 2)))
+	assert_true(view.plan_ready(), "herausgezogen hält er nichts auf")
+
+func test_the_matrix_compares_with_the_booked_block() -> void:
+	var matrix := view.get_node("Matrix") as BlockSummaryView
+	_dock_on_board(_card(StampNet.value_cell(2)), 1, 2)
+	assert_eq(matrix.cell(1, 5)["kind"], "comes", "3 + 2")
+	assert_eq(matrix.cell(1, 3)["kind"], "goes")
+
+func test_the_next_free_reader_answers_the_store() -> void:
+	view.pick_up(_card(StampNet.value_cell(2)).pack_uid)
+	view.point_at_store(true)
+	assert_true(bool(view.reader_state(1)["next"]))
+	assert_false(bool(view.reader_state(2)["next"]))
+	view.point_at_store(false)
+	assert_false(bool(view.reader_state(1)["next"]))
+
+func test_the_print_lamp_goes_out_with_the_print() -> void:
+	assert_eq(view.print_lamp(1), 1)
+	run.pressed_blocks.append(1)
+	assert_eq(view.print_lamp(1), 0)
+	assert_false(bool(view.tag_state()["free"]))
+	assert_eq(String(view.tag_state()["text"]), "2")
+	assert_eq(view.print_lamp(run.block_count()), -1, "ein Block, den es nicht gibt")
+
 func test_docked_stamp_shows_the_result_in_its_tint() -> void:
 	var a := _card(StampNet.value_cell(2))
 	_dock_on_board(a, 1, 2)

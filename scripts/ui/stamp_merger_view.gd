@@ -23,6 +23,8 @@ const ERROR_TEXTS := {
 	"block": "Die Etappe läuft – der Verschmelzer ist zu",
 }
 const DENY_MSEC := 1500
+## So blaß steht die Taste, solange nichts zu verschmelzen ist.
+const ASLEEP := 0.22
 const SLOTS := GameRun.MERGE_COUNT
 ## Ein Pult mit EINER Reihe des Lagers.
 const DEPTH := StampStoreView.ROW_PITCH + StampStoreView.MARGIN_BACK + StampStoreView.MARGIN_FRONT
@@ -41,6 +43,7 @@ var _pult := Rect2()
 var _key := Rect2()
 var _cell := 0.0
 var _deny := ""
+var _awake := false
 var _deny_until := 0
 
 func _init() -> void:
@@ -114,6 +117,30 @@ func clear() -> void:
 	_slots.fill(0)
 	_report()
 
+## Gibt es im Lager drei, die zusammenpassen, oder steckt schon einer? Sonst ruht das Gerät dunkel.
+func awake() -> bool:
+	return _awake
+
+## Je Bild: ein Wechsel malt neu.
+func sync_awake() -> void:
+	var want := not laid().is_empty() or result_uid != 0 or _has_triple()
+	if want != _awake:
+		_awake = want
+		queue_redraw()
+
+func _has_triple() -> bool:
+	if run == null or locked or not run.shop_open():
+		return false
+	var counts := {}
+	for pack in run.owned_packs:
+		if run.merge_refusal(pack.pack_uid) != "":
+			continue
+		var kind := "%s|%d" % [GameRun.merge_sort(pack), pack.rarity]
+		counts[kind] = int(counts.get(kind, 0)) + 1
+		if int(counts[kind]) >= SLOTS:
+			return true
+	return false
+
 ## Wirft aus, was es nicht mehr gibt.
 func prune() -> void:
 	for k in SLOTS:
@@ -128,10 +155,10 @@ func _report() -> void:
 func deny_text() -> String:
 	return String(ERROR_TEXTS.get(_deny, "")) if Time.get_ticks_msec() < _deny_until else ""
 
-## Die Taste: {ready, tint} – bereit leuchtet sie in der Farbe der nächsten Seltenheit.
+## Die Taste: {ready, awake, tint} – bereit leuchtet sie in der Farbe der nächsten Seltenheit.
 func key_state() -> Dictionary:
 	var ready := run != null and not locked and run.merge_error(laid()) == ""
-	return {"ready": ready, "tint": Pack.rarity_color(_next_rarity()) if ready else Color.BLACK}
+	return {"ready": ready, "awake": _awake, "tint": Pack.rarity_color(_next_rarity()) if ready else Color.BLACK}
 
 func _next_rarity() -> int:
 	var uids := laid()
@@ -188,9 +215,11 @@ func _draw() -> void:
 	var key := Rect2(_key.position - _pult.merge(_key).position, _key.size)
 	var state := key_state()
 	var ready: bool = state["ready"]
-	var tone := PressBenchView.INK if ready else Color(PressBenchView.MUTED, PressBenchView.KEY_IDLE)
+	var tone := PressBenchView.INK if ready else Color(PressBenchView.MUTED, PressBenchView.KEY_IDLE if _awake else ASLEEP)
 	var title_px := PressBenchView._fit(font, TITLE, key.size.x * 0.9, maxi(10, int(key.size.y * 0.4)))
 	draw_string(font, key.position + Vector2(0.0, key.size.y * 0.5), TITLE, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, title_px, tone)
+	if not _awake:
+		return
 	var line := key_line()
 	var sub_px := PressBenchView._fit(font, line, key.size.x * 0.9, maxi(8, int(key.size.y * 0.3)))
 	draw_string(font, key.position + Vector2(0.0, key.size.y * 0.84), line, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, sub_px,

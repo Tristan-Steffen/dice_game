@@ -570,7 +570,7 @@ func _shop() -> bool:
 	ban.filter_spread(self, spread)
 	ban.filter_patches(self, spread)
 	for charm in spread.charm_options:
-		_offer("charm", charm.id)
+		_offer("charm", charm.effect_id())
 	for i in spread.packs.size():
 		if not spread.pack_bought[i] and spread.packs[i] != null:
 			_offer(_pack_kind(spread.packs[i]), _pack_id(spread.packs[i]))
@@ -612,14 +612,15 @@ func _buy_patch(spread, index: int, slot: int) -> bool:
 func _buy_charm(spread, index: int) -> bool:
 	var charm: Charm = spread.charm_options[index]
 	var price := ShopStock.charm_price(run, charm)
-	if spread.charm_bought[index] or run.charms_full() or not run.can_afford(price):
+	var fits: bool = run.way_target(charm) >= 0 if charm.way != "" else not run.charms_full()
+	if spread.charm_bought[index] or not fits or not run.can_afford(price):
 		_fail("Charm-Kauf %d unzulässig" % index)
 		return false
-	if not run.purchase_charm(charm, price):
+	if not (run.install_way(charm, price) if charm.way != "" else run.purchase_charm(charm, price)):
 		_fail("Charm-Kauf verweigert")
 		return false
 	spread.charm_bought[index] = true
-	_take("charm", charm.id)
+	_take("charm", charm.effect_id())
 	_bump("charm", price, "spent")
 	return true
 

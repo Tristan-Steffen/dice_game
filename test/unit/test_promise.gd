@@ -11,6 +11,12 @@ const ARGON := "essence:argon"
 const RELAY := "part:relay"
 const SOLDER := "part:solder_joint"
 
+func before_all() -> void:
+	Prestige.ENABLED = true
+
+func after_all() -> void:
+	Prestige.ENABLED = false
+
 func _rng(seed_value: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -50,7 +56,12 @@ func test_without_paths_the_shelf_draws_as_before() -> void:
 			var tiers := {}
 			for charm in available:
 				(tiers.get_or_add(int(StageRewards.CHARM_TIERS[charm.rarity]), []) as Array).append(charm)
-			var pick: Charm = (tiers[Pack.pick_rarity(run.shop_odds(), tiers.keys())] as Array).pick_random()
+			var pot: Array = tiers[Pack.pick_rarity(run.shop_odds(), tiers.keys())]
+			# Der Versuch legt Charms mit Ausbau öfter in den Topf; Züge kostet das keine.
+			for charm: Charm in pot.duplicate():
+				for n in ShopStock.TRIAL_PULL - 1 if CharmWay.has(charm.id) else 0:
+					pot.append(charm)
+			var pick: Charm = pot.pick_random()
 			ShopStock.tag_price(pick)
 			available.erase(pick)
 			charms.append([pick.id, pick.price])

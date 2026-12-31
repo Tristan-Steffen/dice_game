@@ -3,13 +3,10 @@ extends Control
 ## Die ZIFFERN-MATRIX eines Blocks: End-Ziffer × Würfel (Spalte = Sitz wie auf dem Brett der
 ## Prägebank), links die Ziffer, rechts ihre Summe, darunter EINE Zeile Augen/Essenzen/Material.
 ## MELDENDES Fenster: es malt nichts, der Körper ist DigitMatrixBody (table/). Die Rechnung steht
-## in BlockCardView. VERGLEICH: Gold geht (gewählter Sitz), Grün kommt (Kandidat).
+## in BlockCardView. VERGLEICH: was ein gesetzter Stempel nimmt, geht golden, was er bringt, kommt grün.
 
-const CELL := Color(0.3, 0.75, 0.9)
-const HOVER := Color(0.95, 0.97, 1.0)
-const PICK := Color(1.0, 0.72, 0.15)
-const CANDIDATE := Color(0.35, 0.95, 0.5)
-const WORSE := Color(1.0, 0.42, 0.38)
+## Die Summe, wenn sie sich ändert: davor → danach.
+const CHANGE_TEXT := "%d→%d"
 const PAD_SHARE := 0.04
 ## Unter dem Brett ist die Höhe knapp.
 const PAD_SHARE_FLAT := 0.015
@@ -22,72 +19,46 @@ const LABEL_COLS := 0.8
 const TOTAL_COLS := 1.0
 
 var _dice: Array = []
+var _before: Array = []
 var _hover := -1
-var _pick := -1
 var _hover_row := -1
-var _candidate: DieDefinition = null
 ## Die Nummer des ersten Würfels im Vorrat (Block 2 zeigt 7-12).
 var first_number := 1
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-## Der EINE Schreiber: die Würfel (null = leerer Sitz), die überfahrene Ziffer, der gewählte
-## Sitz, der Kandidat aus dem Vorrat, der überfahrene Sitz und die Nummer des ersten Würfels.
-## Ziffer ohne Sitz heißt: die ganze Zeile.
-func show_block(dice: Array, hover_digit := -1, pick := -1,
-		candidate: DieDefinition = null, hover_row := -1, first := 1) -> void:
+## Der EINE Schreiber: die Würfel, wie sie STÜNDEN (null = leerer Sitz), die überfahrene Ziffer
+## und ihr Sitz (Ziffer ohne Sitz = die ganze Zeile), die Nummer des ersten Würfels und die
+## Würfel, wie sie SIND (leer = kein Vergleich).
+func show_block(dice: Array, hover_digit := -1, hover_row := -1, first := 1, before: Array = []) -> void:
 	_dice = dice.duplicate()
+	_before = before.duplicate() if before.size() == dice.size() else dice.duplicate()
 	first_number = first
 	_hover = hover_digit
-	_pick = pick if pick >= 0 and pick < _dice.size() and _dice[pick] != null else -1
-	_candidate = candidate
 	_hover_row = hover_row if hover_row >= 0 and hover_row < _dice.size() else -1
-
-func picked() -> DieDefinition:
-	return _dice[_pick] as DieDefinition if _pick >= 0 else null
 
 func hovered_row() -> int:
 	return _hover_row
 
-func candidate() -> DieDefinition:
-	return _candidate
-
-## Ersetzt der Kandidat gerade den gewählten Würfel?
-func comparing() -> bool:
-	return _candidate != null and _pick >= 0
-
-## Der Block, wie er stünde: der Kandidat ersetzt den gewählten; ohne Wahl bleibt er, wie er ist.
 func shown_dice() -> Array:
-	var out := _dice.duplicate()
-	if comparing():
-		out[_pick] = _candidate
-	return out
+	return _dice.duplicate()
 
-## Eine Zelle der Matrix: `count` Seiten des gezeigten Würfels, `ghost` die des gewählten
-## unter einem Kandidaten, `kind` "empty" (leerer Sitz), "pick", "candidate" oder "base".
+## Eine Zelle der Matrix: `count` Seiten des Würfels danach, `before` davor, `kind` "empty"
+## (leerer Sitz), "base", "comes" (mehr als davor) oder "goes" (weniger).
 func cell(row: int, digit: int) -> Dictionary:
 	if row < 0 or row >= _dice.size() or _dice[row] == null:
-		return {"count": 0, "ghost": 0, "kind": "empty"}
-	var own := BlockCardView._count(_dice[row] as DieDefinition, digit)
-	if row != _pick:
-		return {"count": own, "ghost": 0, "kind": "base"}
-	if _candidate == null:
-		return {"count": own, "ghost": 0, "kind": "pick"}
-	return {"count": BlockCardView._count(_candidate, digit), "ghost": own, "kind": "candidate"}
+		return {"count": 0, "before": 0, "kind": "empty"}
+	var count := BlockCardView._count(_dice[row] as DieDefinition, digit)
+	var was := BlockCardView._count(_before[row] as DieDefinition, digit) if _before[row] != null else count
+	return {"count": count, "before": was, "kind": "comes" if count > was else ("goes" if count < was else "base")}
 
-## Die Summe einer Ziffer, wie sie stünde, und ihre Änderung durch den Kandidaten.
+## Die Summe einer Ziffer danach und davor.
 func column_total(digit: int) -> int:
-	return BlockCardView.digit_total(shown_dice(), digit)
+	return BlockCardView.digit_total(_dice, digit)
 
-func column_delta(digit: int) -> int:
-	return column_total(digit) - BlockCardView.digit_total(_dice, digit)
-
-func delta_text(digit: int) -> String:
-	var delta := column_delta(digit)
-	if delta == 0:
-		return ""
-	return ("+%d" if delta > 0 else "–%d") % absi(delta)
+func column_before(digit: int) -> int:
+	return BlockCardView.digit_total(_before, digit)
 
 ## Ist genau EINE Zelle gemeint (Sitz und Ziffer)?
 func cell_hovered() -> bool:
@@ -230,17 +201,15 @@ func body_rects(origin: Vector2) -> Dictionary:
 	return {"plinth": Rect2(origin, size), "cells": cells, "labels": labels, "totals": totals,
 		"heads": heads, "foot": Rect2(foot_rect().position + origin, foot_rect().size)}
 
-## Was der Körper je Bild zeigt: cells (Sitz × 10 + Ziffer: count, ghost, kind, lit), rows (je
+## Was der Körper je Bild zeigt: cells (Sitz × 10 + Ziffer: count, before, kind, lit), rows (je
 ## Ziffer: total ("" = ungenutzt), unused, lit, tone), heads (text, tone), foot. Töne: ink, muted,
-## hover, pick, candidate, worse.
+## hover, comes, goes.
 func body_state() -> Dictionary:
 	var cells: Array = []
 	var heads: Array = []
 	for seat in die_count():
 		var tone := "muted" if seat >= _dice.size() or _dice[seat] == null else "ink"
-		if seat == _pick:
-			tone = "candidate" if _candidate != null else "pick"
-		elif seat == _hover_row:
+		if seat == _hover_row:
 			tone = "hover"
 		heads.append({"text": str(first_number + seat), "tone": tone})
 		for d in 10:
@@ -252,13 +221,12 @@ func body_state() -> Dictionary:
 	var rows: Array = []
 	for d in 10:
 		var total := column_total(d)
-		var delta := column_delta(d)
-		var unused := total <= 0 and delta == 0
+		var was := column_before(d)
+		var unused := total <= 0 and was <= 0
 		var tone := "muted" if unused else "ink"
-		if delta != 0:
-			tone = "candidate" if delta > 0 else "worse"
 		var text := "" if unused else str(total)
-		if delta != 0:
-			text += " " + delta_text(d)
+		if total != was:
+			tone = "comes" if total > was else "goes"
+			text = CHANGE_TEXT % [was, total]
 		rows.append({"total": text, "unused": unused, "lit": d == _hover and _hover_row < 0, "tone": tone})
 	return {"cells": cells, "rows": rows, "heads": heads, "foot": stat_line()}

@@ -83,7 +83,7 @@ func test_body_state_mutes_unused_rows() -> void:
 	assert_eq(String(state["heads"][0]["text"]), "1")
 	assert_eq(String(state["heads"][3]["tone"]), "muted", "der leere Sitz")
 	assert_eq(String(state["foot"]), view.stat_line())
-	view.show_block(dice, 1, -1, null, 2)
+	view.show_block(dice, 1, 2)
 	cells = view.body_state()["cells"]
 	for seat in 6:
 		assert_eq(bool(cells[seat * 10 + 1]["lit"]), seat == 2, "eine Zelle hebt nur sich")
@@ -102,49 +102,27 @@ func test_body_rects_lay_out_every_part() -> void:
 	assert_eq(parts["plinth"], Rect2(origin, view.size))
 	assert_eq((parts["cells"] as Array)[13], Rect2(view.cell_rect(1, 3).position + origin, view.cell_rect(1, 3).size))
 
-## Die Spalte des gewählten Würfels ist golden; ein Kandidat schreibt sie zur Probe neu, und
-## was der gewählte trug, bleibt als Umriß.
-func test_pick_and_candidate_share_a_column() -> void:
+## Was ein Stempel ändert: die alte Ziffer geht, die neue kommt, die Summe nennt beide Stände.
+func test_it_compares_before_and_after() -> void:
 	var view := BlockSummaryView.new()
 	add_child_autofree(view)
 	view.size = Vector2(290, 380)
-	var dice := _dice()
-	var picked := dice[0] as DieDefinition
-	var candidate := GameRun.new_run().owned_pool[5]
-	candidate.faces[0] = 9
-	view.show_block(dice, -1, 0)
+	var before := _dice()
+	var after := before.duplicate()
+	var changed := (before[0] as DieDefinition).instantiate()
+	changed.faces[changed.faces.find(3)] = 9
+	after[0] = changed
+	view.show_block(after, -1, -1, 1, before)
+	assert_eq(view.cell(0, 9)["kind"], "comes")
+	assert_eq(view.cell(0, 3)["kind"], "goes")
+	assert_eq(view.cell(0, 4)["kind"], "base")
+	assert_eq(view.cell(1, 3)["kind"], "base", "der Nachbar bleibt")
+	var rows: Array = view.body_state()["rows"]
+	assert_eq(String(rows[9]["total"]), "0→1")
+	assert_eq(String(rows[9]["tone"]), "comes")
+	assert_eq(String(rows[3]["total"]), "5→4")
+	assert_eq(String(rows[3]["tone"]), "goes")
+	assert_eq(String(rows[4]["total"]), "5", "ohne Änderung nur die Summe")
+	view.show_block(after)
 	for d in 10:
-		var entry := view.cell(0, d)
-		assert_eq(entry["kind"], "pick")
-		assert_eq(int(entry["count"]), BlockCardView._count(picked, d))
-		assert_eq(view.cell(1, d)["kind"], "base")
-		assert_eq(view.column_delta(d), 0, "ohne Kandidat ändert sich nichts")
-	view.show_block(dice, -1, 0, candidate)
-	assert_true(view.comparing())
-	var shown := dice.duplicate()
-	shown[0] = candidate
-	for d in 10:
-		var entry := view.cell(0, d)
-		assert_eq(entry["kind"], "candidate")
-		assert_eq(int(entry["count"]), BlockCardView._count(candidate, d))
-		assert_eq(int(entry["ghost"]), BlockCardView._count(picked, d))
-		assert_eq(view.column_total(d), BlockCardView.digit_total(shown, d))
-		assert_eq(view.column_delta(d),
-			BlockCardView._count(candidate, d) - BlockCardView._count(picked, d))
-	assert_eq(view.delta_text(9), "+1")
-	assert_string_starts_with(view.lines()[0], "Augen %d" % BlockCardView.eye_total(shown))
-
-## Ohne Wahl ändert ein Kandidat nichts am Block.
-func test_a_candidate_without_a_pick_changes_nothing() -> void:
-	var view := BlockSummaryView.new()
-	add_child_autofree(view)
-	view.size = Vector2(290, 380)
-	var dice := _dice()
-	view.show_block(dice, -1, -1, GameRun.new_run().owned_pool[5])
-	assert_false(view.comparing())
-	assert_eq(view.shown_dice().size(), dice.size(), "kein siebter Würfel")
-	assert_string_starts_with(view.lines()[0], "Augen %d" % BlockCardView.eye_total(dice))
-	assert_eq(view.foot_text(), BlockCardView.trait_line(dice))
-	view.show_block(dice, -1, -1, null, 2)
-	assert_eq(view.hovered_row(), 2)
-	assert_eq(view.foot_text(), BlockCardView.trait_line(dice))
+		assert_eq(view.cell(0, d)["kind"], "base", "ohne Vergleich ruhig")

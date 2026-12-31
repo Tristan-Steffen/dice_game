@@ -20,6 +20,7 @@ var offer: OfferView
 var bad := 0
 
 func _initialize() -> void:
+	Prestige.ENABLED = true
 	DirAccess.make_dir_recursive_absolute(out)
 	for ending: String in ["cfg", "bak", "tmp"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://probe_angebot." + ending))

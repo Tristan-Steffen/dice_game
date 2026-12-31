@@ -478,7 +478,7 @@ static func peek_goal(state: Dictionary) -> Dictionary:
 
 ## Was der Lauf jetzt wert ist: {value, bonus („×2,5“, "" = keiner), pending ("" = kein Angebot wartet)}; {} = unbekannt.
 static func prestige_card(state: Dictionary) -> Dictionary:
-	var prestige: Dictionary = state.get("prestige", {})
+	var prestige: Dictionary = state.get("prestige", {}) if Prestige.ENABLED else {}
 	if prestige.is_empty():
 		return {}
 	var bonus := Prestige.step_bonus(int(prestige["step"])) * Prestige.deal_bonus(int(prestige["deals"]))
@@ -487,7 +487,7 @@ static func prestige_card(state: Dictionary) -> Dictionary:
 
 ## Der Wert des Laufs unter dem Zeiger; vor dem ersten Ziel zahlt Aufgeben nichts.
 static func peek_prestige(state: Dictionary) -> Dictionary:
-	var prestige: Dictionary = state.get("prestige", {})
+	var prestige: Dictionary = state.get("prestige", {}) if Prestige.ENABLED else {}
 	if prestige.is_empty():
 		return {}
 	var parts: Array[String] = []
@@ -507,7 +507,7 @@ static func peek_prestige(state: Dictionary) -> Dictionary:
 ## Die MARKEN, die nach dem Lauf je eine Wahl bringen: [{level, share (Weg von der vorigen Marke hierher, 1 = erreicht)}].
 static func choice_marks(state: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if (state.get("prestige", {}) as Dictionary).is_empty():
+	if (state.get("prestige", {}) as Dictionary).is_empty() or not Prestige.ENABLED:
 		return out
 	var before := 0
 	for mark in RunChoices.MARKS:
@@ -525,6 +525,26 @@ static func peek_choices(state: Dictionary) -> Dictionary:
 	var line := "Alle %d Wahlen verdient" % won if open.is_empty() else "Nächste Wahl ab Level %d" % int(open[0]["level"])
 	return {"line": line, "tone": TONE_GOOD if open.is_empty() else TONE_ASK,
 		"hint": "Nach dem Lauf baut jede Wahl ein Ding dauerhaft aus. Wer vor dem ersten Ziel aufgibt, bekommt keine."}
+
+## Der BESTWERT, um den der Lauf spielt, solange Prestige.ENABLED aus ist: {value, note („auf Stufe 2“), tone}; {} = nicht zu zeigen.
+## records: Stufe der Startkosten -> bestes Level (Prestige.best). Zieht der Lauf vorbei, zählt schon sein Level.
+static func record_card(state: Dictionary, records: Dictionary) -> Dictionary:
+	if Prestige.ENABLED or not state.has("prestige"):
+		return {}
+	var step := int(state["prestige"]["step"])
+	var best := int(records.get(step, 0))
+	var level := level_of(state)
+	return {"value": str(maxi(best, level)) if maxi(best, level) > 0 else "–", "note": "auf Stufe %d" % (step + 1),
+		"tone": TONE_GOOD if level > best else TONE_CALM}
+
+static func peek_record(state: Dictionary, records: Dictionary) -> Dictionary:
+	var card := record_card(state, records)
+	if card.is_empty():
+		return {}
+	var ahead: bool = card["tone"] == TONE_GOOD
+	return {"line": "Dieser Lauf ist dein bester %s." % card["note"] if ahead else "Dein bestes Level %s." % card["note"],
+		"tone": TONE_GOOD if ahead else TONE_ASK,
+		"hint": "Jede Stufe der Startkosten hat ihren eigenen Bestwert. Er zählt auch, wenn du aufgibst."}
 
 ## Der Preis des Fumbles unter dem Zeiger. cost: RerollPanelView.fumble_line.
 static func peek_fumble(cost: String) -> Dictionary:

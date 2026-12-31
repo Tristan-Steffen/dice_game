@@ -38,11 +38,12 @@ const FLOOR_HEIGHT := 0.004
 ## Das NUMMERNSCHILD links: Glasblock mit Messingrand hinter einem Steg vor dem ersten Sitz.
 const STEG_WIDTH := 0.08
 const STEG_AIR := 0.06
-const STEG_TOP := 0.5
+const STEG_TOP := 1.95
 const SIGN_AIR := 0.05
 const SIGN_RIM := 0.07
-const SIGN_TOP := 0.37
-const SIGN_RIM_TOP := 0.42
+## So hoch wie die Würfel: tiefer stünde das Schild im Bild eine halbe Reihe neben ihnen.
+const SIGN_TOP := 1.9
+const SIGN_RIM_TOP := 1.95
 const DIGIT_HEIGHT := 1.35
 ## Die Einsatz-Lampen unter der Nummer.
 const USE_LAMPS := GameRun.USES_PER_BLOCK
@@ -50,6 +51,15 @@ const USE_RADIUS := 0.15
 const USE_PITCH := 0.42
 const USE_DROP := 0.78
 const DIGIT_LIFT := 0.24
+## Die PRÄGELAMPE rechts der Nummer, nur bei offenem Laden: grün = der Block nimmt noch eine Prägung.
+const PRINT_RADIUS := 0.2
+const PRINT_RIM := 0.29
+const PRINT_AT := 0.98
+const PRINT_ON := Color(0.31, 0.98, 0.48)
+const PRINT_OFF := Color(0.02, 0.022, 0.028)
+const PRINT_RIM_OFF := Color(0.3, 0.33, 0.4)
+## Die Nummer eines geprägten Blocks: matter als wählbar, heller als eine leere Kassette.
+const LABEL_SPENT := Color(0.42, 0.46, 0.54)
 const USE_ON := StageBarsView.CYAN
 const USE_OFF := Color(0.05, 0.055, 0.07)
 ## Der Seitenwechsel des Schilds: Dauer und Anteil je Klapp-Schritt (Schrumpfen, Wachsen).
@@ -125,6 +135,9 @@ var _travel := Vector2(0.0, -1.0)
 ## Je Kassette die Gläser ihrer Einsatz-Lampen und der gezeigte Stand.
 var _use_glass: Array = []
 var _uses: Array[int] = []
+## Je Kassette die Prägelampe {node, glass, rim} und ihr Stand (-1 keine, 0 verbraucht, 1 frei).
+var _print_lamps: Array[Dictionary] = []
+var _prints: Array[int] = []
 ## Je Kassette die Sitze (verschiebbar) und das Schild (klappt die Seite).
 var _seat_hosts: Array[Node3D] = []
 var _label_hosts: Array[Node3D] = []
@@ -159,6 +172,8 @@ func build(tray_rows: int, tray_columns: int) -> void:
 	_grip_tweens.clear()
 	_use_glass.clear()
 	_uses.clear()
+	_print_lamps.clear()
+	_prints.clear()
 	_lamellae.clear()
 	_edges.clear()
 	_floors.clear()
@@ -249,6 +264,24 @@ func set_uses(uses: Array) -> void:
 		var glass: Array = _use_glass[r]
 		for u in glass.size():
 			(glass[u] as StandardMaterial3D).albedo_color = USE_ON if u < uses_of(r) else USE_OFF
+
+## Der EINE Schreiber der Prägelampen (je Reihe -1, 0 oder 1).
+func set_prints(prints: Array) -> void:
+	var want: Array[int] = []
+	want.assign(prints)
+	if want == _prints:
+		return
+	_prints = want
+	for r in rows:
+		var lamp := _print_lamps[r]
+		var state := print_of(r)
+		(lamp["node"] as Node3D).visible = state >= 0
+		(lamp["glass"] as StandardMaterial3D).albedo_color = PRINT_ON if state > 0 else PRINT_OFF
+		(lamp["rim"] as StandardMaterial3D).albedo_color = PRINT_ON * 0.45 if state > 0 else PRINT_RIM_OFF
+	_write_edges()
+
+func print_of(row: int) -> int:
+	return _prints[row] if row >= 0 and row < _prints.size() else -1
 
 func uses_of(row: int) -> int:
 	return _uses[row] if row >= 0 and row < _uses.size() else 0
@@ -610,6 +643,18 @@ func _build_label(node: Node3D, seats: Node3D, r: int, inner: Vector2) -> void:
 			Vector3(-USE_DROP, y + SIGN_TOP + 0.015, (u - (USE_LAMPS - 1) * 0.5) * USE_PITCH), lamp, 18)
 		glass.append(lamp)
 	_use_glass.append(glass)
+	if r >= rows:
+		return
+	var lamp_node := Node3D.new()
+	lamp_node.name = "Praegelampe"
+	lamp_node.position = Vector3(DIGIT_LIFT, y + SIGN_TOP, PRINT_AT)
+	lamp_node.visible = false
+	host.add_child(lamp_node)
+	var rim := StationParts.lit(PRINT_RIM_OFF)
+	var bulb := StationParts.lit(PRINT_OFF)
+	StationParts.cyl(lamp_node, "Ring", PRINT_RIM, 0.02, Vector3(0.0, 0.01, 0.0), rim, 24)
+	StationParts.cyl(lamp_node, "Glas", PRINT_RADIUS, 0.03, Vector3(0.0, 0.02, 0.0), bulb, 24)
+	_print_lamps.append({"node": lamp_node, "glass": bulb, "rim": rim})
 
 ## Ein Quader längs dir: radial um at, depth tief, quer und hoch je wide.
 static func _radial(dir: Vector2, along: float, at: float, depth: float, wide: float) -> Transform3D:
@@ -644,7 +689,7 @@ func _write_edges() -> void:
 		_edges[r].material_override = _mat["edge%d" % state]
 		_floors[r].material_override = _mat["floor%d" % state]
 		for text: Label3D in _labels[r]:
-			text.modulate = label_color(state)
+			text.modulate = LABEL_SPENT if state == LEER and print_of(r) == 0 else label_color(state)
 
 func _set_grip(share: float, seat_index: int) -> void:
 	if seat_index >= _contacts.size():
