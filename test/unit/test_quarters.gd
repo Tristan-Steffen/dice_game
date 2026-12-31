@@ -308,3 +308,50 @@ func test_the_relief_ends_with_its_quarter() -> void:
 	for levels: int in [10, 10]:
 		_quarter(levels)
 	assert_eq(run.goal_level(), 23, "was er sparte, fehlt am Ende")
+
+# --- Was jede Etappe brachte ---
+
+func _booked() -> Array:
+	return run.stage_history.map(func(entry: Dictionary) -> int: return entry["levels"])
+
+func test_every_stage_keeps_its_levels_and_hands() -> void:
+	Drive.begin(run, 100)
+	_hand(250.0, C)
+	run.choose_block(1)
+	run.book_fumble(false)
+	var first := run.stage.run_level()
+	assert_gt(first, 0)
+	assert_false(run.finish_stage(_rng()).is_empty())
+	assert_eq(_booked(), [first])
+	var hands: Array = run.stage_history[0]["hands"]
+	assert_eq(hands.map(func(hand: Dictionary) -> Array: return [hand["points"], hand["bar"], hand["levels"], hand["fumble"]]),
+		[[250.0, C, first, false], [0.0, -1, 0, true]])
+	run.take_pot(_rng())
+	Drive.begin(run)
+	Drive.fill_center(run, 2, _rng())
+	assert_eq(run.stage_levels(), 2, "die laufende zählt nur ihre eigenen")
+	assert_false(run.finish_stage(_rng()).is_empty())
+	assert_eq(_booked(), [first, 2])
+	assert_eq((run.stage_history[0]["hands"] as Array).size(), 2, "die neue Etappe leert die alte nicht")
+
+func test_the_stages_add_up_to_their_quarter() -> void:
+	for levels: int in [10, 13]:
+		_quarter(levels)
+	assert_eq(_booked(), [0, 0, 10, 0, 0, 13])
+	assert_eq(run.stage_levels(), 0)
+
+func test_debug_stages_leave_a_history_too() -> void:
+	for n in 4:
+		run.debug_add_stage()
+	assert_eq(_booked(), [0, 0, 10, 0])
+
+func _asks() -> Array:
+	return (run.stage_state()["goal"]["quarters"] as Array).map(func(plate: Dictionary) -> int: return plate["target"])
+
+## Was das letzte Viertel nach Plan verlangt: der Vorsprung senkt es, unter die Pflicht fällt es nie.
+func test_the_plates_name_what_the_coming_quarters_ask_for() -> void:
+	assert_eq(_asks(), [10, 10, 10, 20])
+	_quarter(14)
+	assert_eq(_asks(), [10, 10, 10, 16])
+	_quarter(26)
+	assert_eq(_asks(), [10, 10, 10, 10])

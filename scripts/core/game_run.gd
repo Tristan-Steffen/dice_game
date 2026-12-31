@@ -120,8 +120,10 @@ var hand_rerolls := 0
 ## Genommene Hände der Etappe und ihre Punkte zusammen, auch verfallene.
 var hands_taken := 0
 var stage_points := 0.0
-## Jede verbrauchte Hand der Etappe in Folge: {points, fumble}. Bleibt bis zur nächsten Etappe stehen.
+## Jede verbrauchte Hand der Etappe in Folge: {points, fumble, bar (Fumble: -1), levels}. Bleibt bis zur nächsten Etappe stehen.
 var hand_log: Array[Dictionary] = []
+## Jede gewonnene Etappe des Laufs, Platz = Nummer − 1: {levels, hands (ihr hand_log)}.
+var stage_history: Array[Dictionary] = []
 ## Höchste Punktzahl einer einzelnen Hand im Lauf.
 var best_hand: float = 0.0
 ## Gewertete Kombinationen des Laufs -> wie oft (Stammgast).
@@ -2113,12 +2115,13 @@ func book_hand(points: float, combo_key: String, bar: int, facts := {}, rng: Ran
 	boomerang_used = boomerang_used or refunded_by == Charm.RECYCLING
 	hands_taken += 1
 	stage_points += points
-	hand_log.append({"points": points, "fumble": false})
+	var level_before := run_level()
 	if combo_key != "":
 		combos_taken[combo_key] = int(combos_taken.get(combo_key, 0)) + 1
 	_mark_block(MARK_HANDS, 1)
 	_close_hand(refunded_by != "")
 	var receipts := _pour_hand(stage, bar, points, played, first, true, rng)
+	hand_log.append({"points": points, "fumble": false, "bar": bar, "levels": run_level() - level_before})
 	var lost := _conclude(rng)
 	stage_changed.emit()
 	return {"refunded_by": refunded_by, "assignment": receipts[0], "flows": receipts.slice(1), "lost": lost,
@@ -2196,6 +2199,18 @@ func _conclude(rng: RandomNumberGenerator) -> String:
 		_win_stage(rng)
 	return reason
 
+## Level des Laufs, die noch zu keiner abgeschlossenen Etappe gehören.
+func stage_levels() -> int:
+	var booked := 0
+	for entry in stage_history:
+		booked += int(entry["levels"])
+	return run_level() - booked
+
+func _book_history(number: int) -> void:
+	while stage_history.size() < number - 1:
+		stage_history.append({"levels": 0, "hands": []})
+	stage_history.append({"levels": stage_levels(), "hands": hand_log.duplicate(true)})
+
 ## Die Etappe endet gewonnen (Buchung vor dem Licht): der Schwarzmarkt füllt sich nach, der Topf wartet aufs Nehmen
 ## (pot_payout_pending), ein geschafftes Viertel wird gebucht, erfüllt das Prestige-Angebot und verbraucht den Nachlaß. spare, energy_got:
 ## ungespielte Hände und was sie brachten; mended im Beleg: Dock-Plätze mit einer Ladung mehr (Flickenteppich).
@@ -2207,6 +2222,7 @@ func _win_stage(rng: RandomNumberGenerator, spare := 0, energy_got := 0) -> void
 		prestige_pending = false
 		goal_relief = 0
 		quarter_levels.append(stage.level())
+	_book_history(stage.number)
 	var over := run_won()
 	priced_fumbles = 0  # die Etappe ist gewonnen, die Lampen gehen sofort aus
 	restock_sold_secret_offers()
@@ -2310,7 +2326,7 @@ func _state_of(shown: Stage, uses: Array[int], encore: bool, open: bool, closing
 		"number": stage_number, "goal": goal, "prestige": _prestige_view(int(goal["run"]["level"])), "bars": bars,
 		"uses_left": uses.duplicate(), "uses_per_block": USES_PER_BLOCK, "chosen_block": chosen_block,
 		"hands_per_stage": hands_per_stage(), "retired": retired_blocks.duplicate(),
-		"hands_left": left, "hands_taken": hands_taken, "hand_log": hand_log.duplicate(), "hand_open": open,
+		"hands_left": left, "hands_taken": hands_taken, "hand_log": hand_log.duplicate(), "history": stage_history.duplicate(), "hand_open": open,
 		"level": level, "levels_won": shown.levels_won() if shown != null else 0,
 		"secured": shown != null and shown.secured(), "can_finish": finishable and not open,
 		"finish_energy": left if finishable and not encore else 0,
@@ -2324,7 +2340,7 @@ func _state_of(shown: Stage, uses: Array[int], encore: bool, open: bool, closing
 
 ## Das laufende, sonst das nächste Viertel. away zählt die Etappen, die bis zu seiner Ziel-Etappe noch beginnen, sie
 ## eingeschlossen (0 = sie läuft). level und target sind Level des Viertels, due dessen Pflicht ohne das Laufziel, base zählt der Lauf davor; run der ganze
-## Lauf; quarters je Viertel {state ("done", "now", "ahead"), levels, factor}.
+## Lauf; quarters je Viertel {state ("done", "now", "ahead"), levels, target (für kommende, was nach Plan noch fehlt), factor}.
 func _goal_view(shown: Stage, closing: bool) -> Dictionary:
 	var begun := 0 if shown == null else shown.number
 	# Ein gebuchtes Viertel zählt noch als das laufende, solange der Tisch es zeigt; das letzte bleibt stehen.
@@ -2336,9 +2352,11 @@ func _goal_view(shown: Stage, closing: bool) -> Dictionary:
 	var total := shown.run_level() if shown != null else 0
 	var level := total - base
 	var quarters: Array[Dictionary] = []
+	var planned := base + maxi(level, target) + Stage.LEVELS_PER_GOAL * maxi(0, Stage.QUARTERS - 1 - quarter)
 	for n in range(1, Stage.QUARTERS + 1):
 		quarters.append({"state": "done" if n < quarter or (n == quarter and run_won()) else ("now" if n == quarter else "ahead"),
 			"levels": quarter_levels[n - 1] if n < quarter and n <= quarter_levels.size() else (level if n == quarter else 0),
+			"target": target if n == quarter else (maxi(Stage.LEVELS_PER_GOAL, run_goal() - planned) if n == Stage.QUARTERS else Stage.LEVELS_PER_GOAL),
 			"factor": Stage.growth_of(Stage.CENTER, 0, n)})
 	return {"active": number == begun, "number": number, "quarter": quarter, "away": maxi(0, number - begun), "level": level, "target": target,
 		"due": mini(target, Stage.LEVELS_PER_GOAL - (0 if held else goal_relief)), "lead": level - target, "base": base, "factor": Stage.growth_of(Stage.CENTER, 0, quarter), "quarters": quarters,
@@ -2703,7 +2721,8 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var cost := next_fumble_cost()
 	stage_fumbles += 1
 	priced_fumbles += 1
-	hand_log.append({"points": 0.0, "fumble": true})
+	hand_log.append({"points": 0.0, "fumble": true, "bar": -1, "levels": 0})
+	var level_before := run_level()
 	var minted := _count_fumble(volcanic, ctx)
 	var loot_lost := pot.shatter_loot(int(cost["items"]), rng, loot_safe())
 	var shards := CharmEffects.farkle_shard_income((ctx.get("dice", []) as Array).size(), charm_ids(), loot_lost.size(), paths)
@@ -2714,6 +2733,7 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var lost := ""
 	if stage_running():
 		eased = _fill_bars(rng)
+		hand_log.back()["levels"] = run_level() - level_before
 		lost = _conclude(rng)
 		stage_changed.emit()
 	pot_changed.emit()
@@ -2901,12 +2921,14 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 ## Bucht fertige Stücke (PotPrize) an ihren Platz. Stempel und Essenzen ins
 ## Lager (voll: store_waiting), Module als from_pot nach pending_parts, Charms in freie Projektoren; was
 ## keinen Platz mehr findet, zahlt seinen Ladenpreis. Projektoren und Powerbanks zuerst, damit Charms und
-## Energie ihren Platz finden. {money, energy, packs, parts, uids, charms, powerbanks, projectors}.
+## Energie ihren Platz finden. {money, energy, packs, parts, part_sources, uids, charms, powerbanks, projectors};
+## part_sources[i] ist das Stück der Beute, aus dem parts[i] wurde.
 func _book_items(items: Array[Dictionary]) -> Dictionary:
 	var money_got := 0
 	var energy_got := 0
 	var packs: Array[Pack] = []
 	var parts: Array[ComboPart] = []
+	var part_sources: Array[ComboPart] = []
 	var uids: Array[int] = []
 	var charms_got: Array[String] = []
 	var powerbanks := 0
@@ -2935,6 +2957,7 @@ func _book_items(items: Array[Dictionary]) -> Dictionary:
 			PotPrize.ITEM_PART:
 				if can_place(item["part"] as ComboPart):
 					parts.append(stash_part(item["part"] as ComboPart, false, true))
+					part_sources.append(item["part"] as ComboPart)
 				else:
 					money_got += PotPrize.shop_price(item)
 			PotPrize.ITEM_CHARM:
@@ -2953,7 +2976,7 @@ func _book_items(items: Array[Dictionary]) -> Dictionary:
 		add_money(money_got)
 	if not packs.is_empty():
 		packs_changed.emit()
-	return {"money": money_got, "energy": energy_got, "packs": packs, "parts": parts, "uids": uids,
+	return {"money": money_got, "energy": energy_got, "packs": packs, "parts": parts, "part_sources": part_sources, "uids": uids,
 		"charms": charms_got, "powerbanks": powerbanks, "projectors": added_projectors}
 
 ## Topf für Körper und Anzeigen: Beute, Fumbles der Etappe, next_fumble_cost() und ob er aufs Nehmen wartet.
@@ -3409,6 +3432,8 @@ func debug_add_stage(rng: RandomNumberGenerator = null) -> void:
 		goal_relief = 0
 		prestige_deals += int(prestige_pending)
 		prestige_pending = false
+	_book_history(number)
+	hand_log.clear()
 	stages_won = number
 	stage.number += 1
 	stage_number = stage.number

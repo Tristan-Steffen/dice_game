@@ -218,22 +218,12 @@ func test_broken_way_stats_are_dropped() -> void:
 
 # --- Was zu lesen ist -------------------------------------------------------------------
 
-## Ein Eintrag von Prestige.records ohne Sieg.
-func _lost(level: int) -> Dictionary:
-	return {"level": level, "won": false}
-
-func test_the_hub_knows_a_record_instead_of_prestige() -> void:
+func test_the_hub_shows_no_prestige() -> void:
 	var run := _run(12, 3)
 	var state := run.stage_state()
 	assert_eq([StageText.prestige_card(state), StageText.peek_prestige(state), StageText.choice_marks(state), StageText.peek_choices(state)],
 		[{}, {}, [] as Array[Dictionary], {}])
-	assert_eq(StageText.record_card(state, {0: _lost(29), 1: _lost(40)}), {"value": "29", "note": "auf Stufe 1", "tone": StageText.TONE_CALM})
-	assert_eq(StageText.record_card(state, {0: _lost(9)})["value"], "12", "der Lauf ist vorbeigezogen")
-	assert_eq(StageText.record_card(state, {0: {"level": 9, "won": true}})["value"], "9", "ein geschaffter steht davor")
-	assert_eq(StageText.record_card(state, {0: _lost(9)})["tone"], StageText.TONE_GOOD)
-	assert_eq(StageText.record_card(GameRun.new_run().stage_state(), {})["value"], "–")
 	Prestige.ENABLED = true
-	assert_eq(StageText.record_card(state, {0: _lost(29)}), {})
 	assert_eq(StageText.choice_marks(state).size(), RunChoices.MARKS.size())
 
 const DEAD_WORDS := ["Prestige", "Freiwurf", "Versicherung", "Zugabe", "Zweiter Druck", "Zusage", "Wahlen"]

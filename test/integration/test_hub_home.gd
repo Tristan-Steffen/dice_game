@@ -1,5 +1,5 @@
 extends GutTest
-## Die Startseite des Hubs: Kopf, der Weg, eine Zeile, die Handleiste, die Beute; Sätze erst unter dem Zeiger.
+## Die Startseite des Hubs: Kopf, das Rad der Viertel, die Beute; Sätze erst unter dem Zeiger.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -22,21 +22,9 @@ func test_the_page_shows_the_stage_state() -> void:
 	hub.set_loot([PotPrize.money_piece(Pack.RARITY_RARE)], "−1 Stück Beute")
 	assert_eq(hub.home.stake()["pieces"].size(), 1)
 
-## Ohne Prestige steht im Fuß der Bestwert, die Plätze der Marken schweigen.
-func test_the_foot_shows_the_record() -> void:
-	var hub := _hub()
-	var run := GameRun.new_run()
-	Drive.begin(run, 600, false)
-	hub.set_stage_state(run.stage_state())
-	hub.set_records({0: {"level": 29, "won": false}})
-	await wait_frames(2)
-	var plan := StageHomeView.layout(hub.home.size)
-	var origin := hub.home.get_global_rect().position
-	hub.point_at(origin + (plan["worth"] as Rect2).get_center())
-	assert_eq(hub.home.lines(), StageText.peek_record(run.stage_state(), {0: {"level": 29, "won": false}}))
-	assert_eq(hub.home.spot, StageHomeView.SPOT_RECORD)
-	hub.point_at(origin + (plan["marks"] as Rect2).get_center())
-	assert_eq(hub.home.spot, "")
+## Die Eckzahl des gezeigten Viertels in Display-Pixeln.
+func _corner(hub: HubView) -> Vector2:
+	return hub.home.get_global_rect().position + hub.home.wheel.corner_rects()[0].get_center() * hub.home.size.x / QuarterWheelView.WIDE
 
 ## Ziel, Prestige und Beute erklären sich erst unter dem Zeiger, die Matrix ebenso.
 func test_details_wait_for_the_pointer() -> void:
@@ -49,7 +37,7 @@ func test_details_wait_for_the_pointer() -> void:
 	await wait_frames(2)
 	var plan := StageHomeView.layout(hub.home.size)
 	var origin := hub.home.get_global_rect().position
-	hub.point_at(origin + (plan["goal"] as Rect2).get_center())
+	hub.point_at(_corner(hub))
 	assert_eq(hub.home.lines(), StageText.peek_goal(run.stage_state()))
 	hub.point_at(origin + (plan["worth"] as Rect2).get_center())
 	assert_eq(hub.home.lines(), StageText.peek_prestige(run.stage_state()))
@@ -63,7 +51,7 @@ func test_details_wait_for_the_pointer() -> void:
 	hub.point_at(Vector2(-1, -1))
 	assert_false(hub.reroll_panel.visible)
 	hub.settings_button.pressed.emit()
-	hub.point_at(origin + (plan["goal"] as Rect2).get_center())
+	hub.point_at(_corner(hub))
 	assert_eq(hub.home.spot, "", "unter dem offenen Menü schweigt die Seite")
 
 func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
@@ -75,14 +63,16 @@ func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
 	assert_ne(hub.home.hand_log()["need"], StageText.log_card(run.stage_state())["need"], "eine Hand weniger verlangt mehr von jeder")
 	assert_string_contains(hub.home.lines()["hint"], "100 Punkte verfallen")
 
-## Stand und Rest des Laufs teilen sich eine Zeile, ohne zu schrumpfen.
-func test_the_run_fits_its_line() -> void:
+## Die Zahlen in den Ecken haben Platz, auch wenn alles groß ist.
+func test_the_figures_fit() -> void:
 	var hub := _hub()
 	var font := hub.home.get_theme_default_font()
-	var k := hub.home.size.x / StageHomeView.DRAW_WIDE
-	var room: float = StageHomeView.layout(hub.home.size)["line"].size.x
-	for text: String in ["LAUF 188/154", "noch 150", "erreicht"]:
-		assert_lte(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(StageHomeView.LINE_FONT * k)).x, room * 0.4, text)
+	for row: Array in [["28/30", QuarterWheelView.CORNER_FONT], ["188/154", QuarterWheelView.RUN_FONT]]:
+		assert_lte(font.get_string_size(row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(row[1])).x, 262.0, row[0])
+	hub.set_money(-12345, 50)
+	hub.set_energy_display(20, 20)
+	assert_gt(hub.home.head_end, 0.0)
+	assert_lt(hub.home.head_end, StageHomeView.layout(hub.home.size)["hands"].end.x)
 
 ## Nach dem Kassieren wechselt das Viertel: der Stand ist sofort der neue, die Tafeln fahren nur den Weg.
 func test_the_quarter_turns_once_and_ends_at_the_new_state() -> void:
@@ -100,7 +90,7 @@ func test_the_quarter_turns_once_and_ends_at_the_new_state() -> void:
 	assert_eq(StageText.goal_card(hub.home.state())["goal"], "0/10", "Endzustand zuerst")
 	hub.set_stage_state(run.stage_state(), {}, -1, {"line": "x", "hint": "", "tone": StageText.TONE_ASK})
 	assert_true(hub.quarter_turning(), "derselbe Stand bricht ihn nicht ab")
-	await wait_seconds(StageHomeView.QUARTER_TURN + 0.2)
+	await wait_seconds(QuarterWheelView.QUARTER_TURN + 0.2)
 	assert_false(hub.quarter_turning())
 
 func test_the_quarter_turn_settles_and_skips_jumps() -> void:
@@ -131,20 +121,18 @@ func test_the_parts_never_overlap_and_stay_inside() -> void:
 	await wait_frames(2)
 	var area := Rect2(Vector2.ZERO, hub.home.size)
 	var plan := StageHomeView.layout(hub.home.size)
-	var rects: Array[Rect2] = [plan["head"], plan["hands"], plan["path"], plan["line"], plan["log"], plan["stake"], plan["foot"]]
+	var rects: Array[Rect2] = [plan["head"], plan["hands"], plan["worth"], plan["marks"], plan["foot"]]
 	for i in rects.size():
 		assert_true(area.grow(0.5).encloses(rects[i]), "Teil %d liegt auf der Seite" % i)
 		for j in range(i + 1, rects.size()):
 			assert_false(rects[i].intersects(rects[j]), "%d überdeckt %d" % [i, j])
-	for quarter in range(1, Stage.QUARTERS + 1):
-		var plate: Rect2 = StageHomeView.layout(hub.home.size, quarter)["goal"]
-		assert_true((plan["path"] as Rect2).grow(0.5).encloses(plate))
-		assert_almost_eq(plate.get_center().x, StageHomeView.stops(plan["path"], Stage.QUARTERS, plate.size.x * 0.5)[quarter - 1].x, 0.5)
-	assert_true((plan["line"] as Rect2).grow(0.5).encloses(plan["run"]))
-	assert_true((plan["foot"] as Rect2).grow(0.5).encloses(plan["worth"]))
-	assert_lt((plan["worth"] as Rect2).end.x, (plan["marks"] as Rect2).position.x)
-	assert_lt((plan["marks"] as Rect2).end.x, hub.settings_button.get_global_rect().position.x - hub.global_position.x, "neben dem Menü")
-	assert_lte((plan["path"] as Rect2).end.y, StageHomeView.PIT_SIGHT * hub.home.size.x / StageHomeView.DRAW_WIDE, "von der Grube aus sichtbar")
+	assert_true((plan["foot"] as Rect2).grow(0.5).encloses(plan["stake"]))
+	assert_lt((plan["stake"] as Rect2).end.x, hub.settings_button.get_global_rect().position.x - hub.global_position.x, "neben dem Menü")
+	var k := hub.home.size.x / QuarterWheelView.WIDE
+	for corner in hub.home.wheel.corner_rects():
+		assert_gte(corner.position.y * k, (plan["head"] as Rect2).end.y)
+		assert_lte(corner.end.y, StageHomeView.PIT_SIGHT, "von der Grube aus sichtbar")
+	assert_lte(QuarterWheelView.SHUT[0] + QuarterWheelView.SHUT[1], StageHomeView.STAGE_END, "das geschlossene Rad läßt den Fuß frei")
 	assert_true(Rect2(Vector2.ZERO, hub.size).grow(0.5).encloses(
 		Rect2(hub.footer.global_position - hub.global_position, hub.footer.size)))
 
@@ -164,7 +152,7 @@ func test_a_long_hint_breaks_near_its_middle() -> void:
 ## Die Linie bleibt lesbar, ob die Hände winzig oder riesig sind.
 func test_the_line_of_the_log_stays_in_view() -> void:
 	for most: float in [0.0, 100.0, 1.0e300, INF]:
-		var share := StageHomeView.column_share(400.0, StageHomeView.scale_top(most, 400.0))
-		assert_between(share, StageHomeView.NEED_LEAST - 0.001, StageHomeView.NEED_MOST + 0.001)
-		assert_between(StageHomeView.column_share(most, StageHomeView.scale_top(most, 400.0)), 0.0, 1.0)
-	assert_eq(StageHomeView.column_share(50.0, StageHomeView.scale_top(50.0, 0.0)), 1.0)
+		var share := QuarterWheelView.column_share(400.0, QuarterWheelView.scale_top(most, 400.0))
+		assert_between(share, QuarterWheelView.NEED_LEAST - 0.001, QuarterWheelView.NEED_MOST + 0.001)
+		assert_between(QuarterWheelView.column_share(most, QuarterWheelView.scale_top(most, 400.0)), 0.0, 1.0)
+	assert_eq(QuarterWheelView.column_share(50.0, QuarterWheelView.scale_top(50.0, 0.0)), 1.0)

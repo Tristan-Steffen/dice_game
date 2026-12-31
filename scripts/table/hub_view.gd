@@ -42,11 +42,11 @@ var credit_label: Label
 ## Energie-Börse („6 / 20“ hinter dem Blitz).
 var energy_label: Label
 
-## Die Heimseite: Hände, der Weg, eine Zeile, die Handleiste, die Beute.
+## Die Heimseite: Hände, das Rad der Viertel, die Beute.
 var home: StageHomeView
 var header: HBoxContainer
 var footer: HBoxContainer
-## Die Matrix des Neuwurfs: liegt ein Wurf, deckt sie die Handleiste, solange der Zeiger auf der Beute steht.
+## Die Matrix des Neuwurfs: liegt ein Wurf, deckt sie die Mitte des Rads, solange der Zeiger auf der Beute steht.
 var reroll_panel: RerollPanelView
 ## Der BESTAND (Charms, Expansions) über der Seite, solange an der Theke danach gefragt ist.
 var loadout: LoadoutView
@@ -581,6 +581,7 @@ func set_money(money: int, credit := 0) -> void:
 	money_label.modulate = CasinoStyle.RED if money < 0 else CasinoStyle.MONEY
 	credit_label.text = CREDIT_TEXT % credit
 	credit_label.visible = money < 0 and credit > 0
+	_layout_home()
 
 const CREDIT_TEXT := "Rahmen −$%d"
 
@@ -594,6 +595,7 @@ static func money_text(money: int, credit := 0) -> String:
 func set_energy_display(energy: int, cap: int) -> void:
 	if _built and energy_label != null:
 		energy_label.text = ENERGY_TEXT % [energy, cap]
+		_layout_home()
 
 ## Kurzer Pop der Börse - eine Energie ist eben eingetroffen.
 func pulse_energy() -> void:
@@ -629,12 +631,7 @@ func set_loot(loot: Array, fumble: String) -> void:
 	if _built:
 		home.set_loot(loot, fumble)
 
-## Der Bestwert je Stufe der Startkosten (Prestige.records).
-func set_records(records: Dictionary) -> void:
-	if _built:
-		home.set_records(records)
-
-## Schließt sich gerade ein Viertel und öffnet das nächste? Der Stand ist schon der neue; settle_quarter springt ans Ende.
+## Dreht das Rad gerade zum nächsten Viertel? Der Stand ist schon der neue; settle_quarter springt ans Ende.
 func quarter_turning() -> bool:
 	return _built and home.turning()
 
@@ -642,15 +639,23 @@ func settle_quarter() -> void:
 	if _built:
 		home.settle_hard()
 
-## Der Zeiger in Display-Pixeln: über Viertel, Beute und Bestwert (oder Prestige) zeigt die Seite die Einzelheiten.
+## Der Zeiger in Display-Pixeln: über Eckzahlen, Säulen, Scheibe und Beute zeigt die Seite die Einzelheiten.
 func point_at(pixel: Vector2) -> void:
 	if not _built:
 		return
-	var free := home.is_visible_in_tree() and not settings_menu.visible and not debug_menu.visible
+	var free := page_free()
 	var spot := home.spot_at(pixel - home.get_global_rect().position) if free else ""
 	if spot != home.spot:
 		home.spot = spot
 		_layout_home()
+
+## Liegt die Heimseite offen da, ohne Menü, Bestand oder andere Seite?
+func page_free() -> bool:
+	return _built and home.is_visible_in_tree() and not home.veiled and not settings_menu.visible and not debug_menu.visible
+
+## Ein Display-Pixel in den Einheiten des Rads.
+func wheel_point(pixel: Vector2) -> Vector2:
+	return (pixel - home.get_global_rect().position) * QuarterWheelView.WIDE / maxf(home.size.x, 1.0)
 
 ## Die Neuwurf-Auskunft (RerollPanelView.set_state); leer = kein Wurf liegt.
 func set_reroll(state: Dictionary) -> void:
@@ -665,6 +670,7 @@ func set_reroll(state: Dictionary) -> void:
 func _layout_home() -> void:
 	var rects := StageHomeView.layout(content_root.size)
 	_place(header, rects["head"])
+	home.head_end = header.position.x + header.get_combined_minimum_size().x
 	var foot: Rect2 = rects["foot"]
 	var high := footer.get_combined_minimum_size().y
 	_place(footer, Rect2(foot.position.x, foot.get_center().y - high * 0.5, foot.size.x, high))

@@ -452,52 +452,36 @@ func _assert_all_there(tag: String) -> void:
 				assert_true(node.visible, tag)
 				assert_almost_eq(node.scale.x, 1.0, 0.001, tag)
 
-func test_above_the_cap_pieces_stay_hidden_and_follow_after_a_fumble() -> void:
-	var goods := _many(PotLootBody.MAX_BODIES + 30)
+func test_every_piece_gets_its_body_however_many() -> void:
+	var goods := _many(90)
 	var seen: Array = []
 	loot.revealed.connect(func(item: Dictionary, _at: Vector3) -> void: seen.append(item))
 	loot.seat(_state(goods))
-	assert_eq(loot.piece_count(), PotLootBody.MAX_BODIES)
-	assert_eq(loot.hidden_count(), 30)
+	assert_eq(loot.piece_count(), goods.size())
 	_run(3.0)
 	_assert_all_there("angekommen")
-	assert_eq(seen.size(), PotLootBody.MAX_BODIES, "Verborgene melden sich nicht")
+	assert_eq(seen.size(), goods.size(), "jedes meldet sich")
 	loot.seat(_state(goods.slice(10)))
-	_run(PotLootBody.DRAIN_TIME + PotLootBody.REFILL_WAIT + PotLootBody.REFILL_STAGGER * 10.0 + PotLootBody.SCATTER_TIME)
-	_assert_all_there("nachgerückt")
-	assert_eq(loot.piece_count(), PotLootBody.MAX_BODIES)
-	assert_eq(loot.hidden_count(), 20)
-	assert_eq(seen.size(), PotLootBody.MAX_BODIES, "nachgerückt ist nicht neu verdient")
-	loot.seat(_state(goods.slice(0, 60)), true)
+	_run(PotLootBody.DRAIN_TIME)
+	_assert_all_there("nach dem Fumble")
+	assert_eq(loot.piece_count(), 80)
+	loot.seat(_state(goods), true)
 	_assert_all_there("hart")
-	assert_eq(loot.piece_count() + loot.hidden_count(), 60)
+	assert_eq(loot.piece_count(), goods.size())
 	loot.seat(_state([]))
 	_run(PotLootBody.DRAIN_TIME)
-	assert_eq(loot.piece_count() + loot.hidden_count(), 0)
+	assert_eq(loot.piece_count(), 0)
 
-func test_a_fumble_can_take_hidden_pieces_and_hit_a_refill() -> void:
-	var goods := _many(PotLootBody.MAX_BODIES + 20)
-	loot.seat(_state(goods), true)
-	loot.seat(_state(goods.slice(0, PotLootBody.MAX_BODIES + 5)))
-	assert_eq(loot.hidden_count(), 5)
-	assert_eq(loot.piece_count(), PotLootBody.MAX_BODIES)
-	loot.seat(_state(goods.slice(10, PotLootBody.MAX_BODIES + 5)))
-	loot.tick(0.1)
-	loot.seat(_state(goods.slice(20, PotLootBody.MAX_BODIES + 1)))
-	_run(2.5)
-	_assert_all_there("mitten im Nachrücken")
-	assert_eq(loot.piece_count(), PotLootBody.MAX_BODIES - 19)
-
-## Das Nehmen wie in scene_root: Gruppe für Gruppe steigt ALLES aufs Glas, auch Verborgenes.
-func test_taking_brings_every_hidden_piece_onto_the_glass() -> void:
-	var goods := _many(PotLootBody.MAX_BODIES)
-	for i in 12:
+## Das Nehmen wie in scene_root: Gruppe für Gruppe steigt ALLES aufs Glas.
+func test_taking_brings_every_piece_onto_the_glass() -> void:
+	var goods := _many(12)
+	for i in 6:
 		goods.append({"kind": PotPrize.ITEM_PART, "tier": 1, "part": ComboPart.pool(false)[0].instantiate()})
-	for i in 30:
+	for i in 6:
 		goods.append(PotPrize.money_piece(3))
 		goods.append(PotPrize.energy_piece(3))
 	loot.seat(_state(goods), true)
-	assert_eq(loot.hidden_count(), 72)
+	assert_eq(loot.piece_count(), goods.size())
 	var all := PotLootBody.gather(goods)
 	var rest := goods.duplicate()
 	var stood := 0
@@ -522,18 +506,8 @@ func test_taking_brings_every_hidden_piece_onto_the_glass() -> void:
 		loot.seat(_state(rest, [], page))
 		_run(PotLootBody.TAKE_TIME)
 	assert_eq(stood, all.size())
-	assert_eq(parts, 12, "auch verborgene Module übernimmt der Aufrufer")
-	assert_eq(loot.piece_count() + loot.hidden_count(), 0)
-
-func test_a_sum_joins_lying_and_hidden_chips() -> void:
-	var goods := [PotPrize.money_piece(0)] + _many(PotLootBody.MAX_BODIES - 1) + [PotPrize.money_piece(0), PotPrize.money_piece(0)]
-	loot.seat(_state(goods), true)
-	assert_gte(loot.hidden_count(), 2)
-	var sum: Dictionary = PotLootBody.gather(goods).back()
-	loot.seat(_state(goods.slice(1, 40), [sum]))
-	_run(PotLootBody.RISE_TIME)
-	assert_eq(loot.pieces_in("shelf")[0].size(), PotLootBody.parts_of(sum).size())
-	assert_eq(loot.hidden_count(), 0)
+	assert_eq(parts, 6, "jedes Modul übernimmt der Aufrufer")
+	assert_eq(loot.piece_count(), 0)
 
 func test_a_sum_of_many_lying_chips_lets_the_spare_ones_go() -> void:
 	var goods := []
@@ -586,11 +560,16 @@ func test_pace_scales_an_arrival_and_stays_with_its_pieces() -> void:
 	assert_almost_eq(PotLootBody.reveal_time(goods[3], 2, 0.5), PotLootBody.reveal_time(goods[3], 2) * 0.5, 0.0001)
 	assert_false(loot.animating())
 
-## Die volle Zahl Körper fällt wirklich und bleibt unter dem Glas.
-func test_a_full_floor_settles_below_the_glass() -> void:
+## Über MAX_LIVE ruht der Rest sichtbar in der Mulde und fällt nach, sobald Plätze frei sind.
+func test_a_full_floor_stays_visible_below_the_glass() -> void:
 	loot.physical = true
-	loot.seat(_state(_many(PotLootBody.MAX_BODIES + 10)), true)
-	assert_eq(loot.body_count(), PotLootBody.MAX_BODIES)
+	var goods := _many(PotLootBody.MAX_LIVE + 40)
+	loot.seat(_state(goods), true)
+	assert_eq(loot.body_count(), PotLootBody.MAX_LIVE)
+	assert_eq(loot.pieces_in("heap").size(), goods.size())
+	loot.seat(_state(goods.slice(20)))
+	assert_eq(loot.body_count(), PotLootBody.MAX_LIVE, "Ruhende rücken nach")
+	loot.seat(_state(goods.slice(20)), true)
 	await _settle()
 	assert_false(loot.animating())
 	for piece: Array in loot.pieces_in("heap"):

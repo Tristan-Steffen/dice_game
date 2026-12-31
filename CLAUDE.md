@@ -72,6 +72,7 @@ Top-level `Node3D`. Owns exactly one `GameRun`, wires its signals to the UI and 
 - **Sichtbar heißt bedienbar**: Bedienung hängt an Sichtbarkeit, nie an der Kamera-Station. Benannte Ausnahmen:
   - Solange die Wahl des Balkens offen ist oder Punkte reisen (`Phase.ASSIGN`, `_assign_running`), antworten nur Hover, Kamera und die Balken; ein Klick überspringt das Licht. Balken und Block-Wähler nehmen Klicks von Grube, Übersicht und Wertung; NEHMEN ist endgültig, denn erst die Zählung danach verrät die Punkte: vorher bieten die Balken nichts an, und über der Grube steht nur der Wert der Kombination. Rechtsklick nimmt nur die Rückfrage vor dem BEENDEN zurück.
   - THEKE, WERKSTATT (Prägebank, Lager) und LEXIKON nehmen Klicks nur an der eigenen Station; aus der Ferne wird der Klick zum Zoom, Hover antwortet überall (am Lexikon nur dort). Ein Klick auf einen Vorrats-Würfel oder ein Nummernschild legt seinen Block auf die Bank, von außen fährt er dazu an die Werkstatt.
+  - Das RAD der Viertel im Hub nimmt Zug und Klick nur an der eigenen Station und zwischen den Händen (`_wheel_live`), sein Hover ebenso; offen schließt der Rechtsklick erst das Rad, dann führt er hinaus. Wer den Hub verläßt, findet es wieder zu und beim laufenden Viertel.
   - Die Tasten FERTIG (Theke, Werkstatt) FAHREN nur, sie sperren nichts: Laden und Werkstatt bleiben offen und frei zu betreten, bis BEGINNEN an der Grube die Etappe startet. Der Rechtsklick führt von beiden in die Übersicht, außer er trifft Ware (sperrt), einen Leser oder Schlitz des Verschmelzers (wirft aus), oder einen gelagerten Stempel (steckt ihn in den Verschmelzer). Mit einem Stempel in der Hand bleibt man an der Werkstatt: der Rechtsklick dreht ihn überall, ein Klick daneben tut nichts.
   - Module umstecken nur an der KOMBINATIONEN-Station (`_part_moves_live`).
   - MODAL sind Titel, Paket-Öffnung, Modul-Einbau, das Nehmen der Beute (ohne Wahl), die Wahl des weichenden Charms (`_charm_pick`) und das ANGEBOT nach dem Kassieren (`_offer_hold`): solange sie stehen, schweigt der Rest.
@@ -123,6 +124,7 @@ Die Regeln bucht `GameRun`; Zahlen stehen als Konstanten dort. Pläne mit Begrü
 | Ziel-Etappe; Viertel; Viertelziel; Laufziel | `goal_stage`, `is_goal_stage`; `quarter`, `current_quarter()`, `quarter_levels`; `target`, `goal_level()`; `run_goal()` |
 | Angebot: Vorsprung, Im Plan, Rückstand; Hebung, Nachlaß (nur im Code) | `run.offer`: `RunOffer.AHEAD`, `ON_TRACK`, `BEHIND`; `run_goal_shift`, `goal_relief` |
 | Ausbau; Richtung; Diskette mit Ausbau; ihre Wirkungs-id | `CharmWay`; `way`; `Charm.with_way`; `effect_id()` |
+| Rad (der Viertel); Krone; Etappen des Laufs | `QuarterWheelView`; `_rays`; `stage_history`, `StageText.stages_of` |
 | Startkosten; Startsatz; Aufgeben | `cost_step`; `StartSet`; `book_run(run, true)` |
 | Rohling; Wanne (unter der Mitte) | `LootBlank`; `BarWareBody`, `PIT_BAR` |
 | Aufstieg; Stück aus der Menge; Art (eines Abschnitts) | `rise_chance`, `odds`; `bonus`, `extra`; `kinds`, `roll_kinds` |

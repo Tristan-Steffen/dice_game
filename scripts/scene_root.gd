@@ -327,6 +327,7 @@ var chips_click_zone: StaticBody3D
 var bank_click_zone: StaticBody3D
 var lexikon_pit: LexikonPitView
 var lexikon_pointer := Vector2.ZERO  # der Zeiger während eines Zugs, aus den Ereignissen
+var wheel_pointer := Vector2.ZERO
 var jukebox_click_zone: StaticBody3D
 var jukebox: JukeboxView
 var table_body: TableBodyView
@@ -1299,6 +1300,56 @@ func _try_lexikon_input(event: InputEvent) -> bool:
 			return true
 	return false
 
+## Nimmt das Rad der Viertel Griffe an? Nur am Hub und nur zwischen den Händen; von fern ist ein Klick der Flug dorthin.
+func _wheel_live() -> bool:
+	return _table_operable() and camera_rig.mode == CameraRig.Mode.HUB and not camera_rig.free_camera and phase == Phase.IDLE \
+		and not _lexikon_blocked() and not _assign_running and table_screen.hub.page_free()
+
+## Je Bild: Zug und Zeiger; verläßt der Spieler den Hub, geht das Rad zu und zum laufenden Viertel zurück.
+func _sync_wheel() -> void:
+	if table_screen == null or table_screen.hub == null or table_screen.hub.home == null:
+		return
+	var wheel := table_screen.hub.home.wheel
+	var live := _wheel_live()
+	if wheel.pressing():
+		if not live:
+			wheel.release_hard()
+		else:
+			var pixel := _screen_pixel(wheel_pointer)
+			if pixel.x >= 0.0:
+				wheel.drag(table_screen.hub.wheel_point(pixel), wheel_pointer)
+			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and wheel.release():
+				_sfx(&"ui_click")
+	if camera_rig.mode != CameraRig.Mode.HUB or not (phase in [Phase.IDLE, Phase.SHOP]):
+		wheel.send_home()
+	var pointed := _screen_pixel(_part_pointer())
+	wheel.hover(table_screen.hub.wheel_point(pointed), live and pointed.x >= 0.0)
+
+## Solange das Rad gegriffen ist, gehört ihm die Maus.
+func _handle_wheel_drag_input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		wheel_pointer = (event as InputEventMouse).position
+	var button := event as InputEventMouseButton
+	if button != null and button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
+		_sync_wheel()  # der letzte Weg zählt noch mit
+
+## Druck und Rechtsklick am Hub (true = verbraucht); der Rechtsklick schließt erst das Rad, dann führt er hinaus.
+func _try_wheel_input(event: InputEvent) -> bool:
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or not _wheel_live():
+		return false
+	var wheel := table_screen.hub.home.wheel
+	if button.button_index == MOUSE_BUTTON_RIGHT and wheel.is_open():
+		wheel.set_open(false)
+		_sfx(&"ui_click")
+		return true
+	var pixel := _screen_pixel(button.position)
+	if button.button_index != MOUSE_BUTTON_LEFT or pixel.x < 0.0 or not table_screen.hub.get_rect().has_point(pixel) \
+			or TableScreen.interactive_under(table_screen.hub, pixel):
+		return false
+	wheel_pointer = button.position
+	return wheel.press(table_screen.hub.wheel_point(pixel), button.position)
+
 ## Der Verweis ins Lexikon unter einem Bildschirm-Punkt ("" = keiner), zugleich hervorgehoben: das INFO-DISPLAY an
 ## der Theke, an Grube und Kombinationen Auskunft und Würfel-Zeile. Was das Lexikon sperrt, sperrt auch sie.
 func _link_under(screen_pos: Vector2) -> String:
@@ -2079,6 +2130,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_lexikon_drag_input(event)
 		return
 
+	if table_screen != null and table_screen.hub != null and table_screen.hub.home != null and table_screen.hub.home.wheel.pressing():
+		_handle_wheel_drag_input(event)
+		return
+
 	if shell_drag_active:
 		_handle_shell_drag_input(event)
 		return
@@ -2139,6 +2194,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	# An seiner Station nimmt das Lexikon Zug, Rad und Rechtsklick zuerst.
 	if _try_lexikon_input(event):
+		return
+
+	# Am Hub nimmt das Rad der Viertel Druck und Rechtsklick zuerst.
+	if _try_wheel_input(event):
 		return
 
 	# Mausrad: hoch = heranfahren, runter = eine Stufe zurück. Steht hinter den
@@ -7465,6 +7524,7 @@ func _process(delta: float) -> void:
 	_sync_pit_keys(delta)
 	_sync_pot()  # und die Beute unter dem Glas samt Chancentafel
 	_sync_lexikon()  # und das Band des Lexikons folgt Zug und Zeiger
+	_sync_wheel()  # und das Rad der Viertel im Hub
 	_sync_jukebox()
 	_sync_bench_dice()  # die Würfel der Prägebank fliegen und klappen auf
 	_sync_bench_stamps()  # und die Stempel liegen in der Hand, auf dem Brett oder im Dock
@@ -10360,8 +10420,6 @@ func _show_prestige_state() -> void:
 	if title_view != null and title_view.prestige_view != null:
 		title_view.prestige_view.set_state(PrestigeView.state_of(prestige, _prestige_unsaved))
 		title_view.set_choices_open(prestige.choices_open())
-	if table_screen != null and table_screen.hub != null:
-		table_screen.hub.set_records(prestige.records())
 	if Lexikon.set_paths(prestige.paths) and lexikon_pit != null and is_instance_valid(lexikon_pit):
 		lexikon_pit.refresh()
 
@@ -12344,7 +12402,7 @@ func _pot_send_home(receipt: Dictionary) -> void:
 	_pot_stamps_home()
 	_pot_banks_home()
 	_pot_projectors_home()
-	_keep_pot_parts(receipt.get("parts", []))
+	_keep_pot_parts(receipt.get("parts", []), receipt.get("part_sources", []))
 	_release_pot_money()
 	_play_pit_energy_volley(int(receipt.get("energy", 0)))
 	_pot_take["shelf"] = []
@@ -12412,26 +12470,29 @@ func _pot_stamps_home() -> void:
 					StampStick.tint_of(pack))
 
 ## Die Module vom Glas bleiben als DIESELBEN Körper liegen: die Grube-Reihe übernimmt sie (from_pot).
-func _keep_pot_parts(parts: Array) -> void:
-	var bodies := pot_loot.release_parts()
-	# Module früherer Gruppen sind schon vom Glas: sie erscheinen in der Reihe, die Körper gehören den letzten Teilen.
-	var early := maxi(parts.size() - bodies.size(), 0)
-	for k in early:
-		if run.pending_parts.has(parts[k]):
-			_free_pit_body(_pit_part_bodies.get(parts[k]))
-			_pit_part_bodies[parts[k]] = _spawn_pit_part(parts[k], _pit_part_rest(k, parts.size()))
-	parts = parts.slice(early)
-	for k in bodies.size():
-		var body := bodies[k]
-		var at: Vector3 = body.get_meta("loot_at")
-		add_child(body)
-		body.global_position = at if early == 0 else _pit_part_rest(early + k, early + parts.size())
-		body.global_rotation = Vector3.ZERO
-		if k < parts.size() and run.pending_parts.has(parts[k]):
-			_free_pit_body(_pit_part_bodies.get(parts[k]))
-			_pit_part_bodies[parts[k]] = body
+## Zugeordnet nach dem Stück, nicht nach der Folge: was keinen Platz fand, ist verkauft und liegt trotzdem auf dem Glas.
+func _keep_pot_parts(parts: Array, sources: Array) -> void:
+	var bodies := {}
+	for body in pot_loot.release_parts():
+		bodies[body.part] = body
+	# Fehlt ein Körper (frühere Gruppe, schon vom Glas), stehen alle gleich in der Reihe.
+	var whole := sources.all(func(source: ComboPart) -> bool: return bodies.has(source))
+	for k in parts.size():
+		if not run.pending_parts.has(parts[k]):
+			continue
+		var rest := _pit_part_rest(k, parts.size())
+		var body: ComboPartBody = bodies.get(sources[k])
+		bodies.erase(sources[k])
+		if body == null:
+			body = _spawn_pit_part(parts[k], rest)
 		else:
-			body.queue_free()
+			add_child(body)
+			body.global_position = body.get_meta("loot_at") if whole else rest
+			body.global_rotation = Vector3.ZERO
+		_free_pit_body(_pit_part_bodies.get(parts[k]))
+		_pit_part_bodies[parts[k]] = body
+	for body: ComboPartBody in bodies.values():
+		body.queue_free()
 
 ## Der harte Weg der Zeremonie: die Beute ist fort, zurückgehaltene Stempel landen; gebucht wird hier nichts.
 func _pot_ceremony_hard() -> void:
@@ -14140,6 +14201,7 @@ func _show_pit_module_info(part: ComboPart, editable: bool) -> void:
 			"Tipp auf ein Modul, dann auf einen Steckplatz.", CasinoStyle.CREAM)
 		return
 	var spot := _install_card_under_pointer(editable)
+	# Der gesteckte zeigt sich selbst; was der Klick täte, steht in seiner Notiz.
 	_show_pit_card(spot if not spot.is_empty() else _install_rest_card(part, editable))
 
 ## Das liegende Modul der Grube unter dem Zeiger, solange keines gezogen wird.

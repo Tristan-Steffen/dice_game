@@ -23,21 +23,51 @@ var _key: Array = []
 const LOCK_NOTE := "Platz gesperrt bis zum Laden"
 const MERGE_LOCK_NOTE := "verschmilzt erst im Laden"
 const TOP_NOTE := "Stufe V verschmilzt nicht mehr"
+const OTHER_LEVEL_NOTE := "andere Stufe: tauscht nur"
 const FULL_NOTE := "Alle Plätze voll bis zum Laden"
 
-## Was der EINBAU des wartenden Moduls auf diesem Platz täte, als Karte ({} = nichts).
+## Der Platz beim EINBAU des wartenden Moduls, als Karte ({} = nichts): leer zeigt er das wartende in dieser Reihe,
+## belegt das GESTECKTE mit seiner Stufe, was der Einbau täte, nennt die Notiz.
 static func install_card(run: GameRun, pending_index: int, row: int, slot: int, editable: bool) -> Dictionary:
 	if run == null or pending_index < 0 or pending_index >= run.pending_parts.size():
 		return {}
-	return _spot_card(run, run.pending_parts[pending_index], row, slot, editable, run.install_loses_displaced(pending_index))
+	if slot < 0 or slot >= run.socket_count(row):
+		return {}
+	var part := run.pending_parts[pending_index]
+	var there: ComboPart = run.parts_of(row)[slot]
+	var tier := ComboRows.tier_of(row)
+	if there == null:
+		return ModuleCardView.data_of(part, tier)
+	var merged := run.merge_result(part, row, slot)
+	var note := "tauscht mit " + ModuleCardView.title_of(part)
+	var tone := CasinoStyle.GOLD
+	if not editable:
+		note = MERGE_LOCK_NOTE if merged != null else LOCK_NOTE
+		tone = CasinoStyle.RED
+	elif merged != null:
+		note = "verschmilzt zu Stufe " + ComboPart.NUMERALS[merged.level]
+		tone = CasinoStyle.GREEN
+	elif run.install_loses_displaced(pending_index):
+		note = "geht verloren"
+		tone = CasinoStyle.RED
+	elif part.id == there.id and part.level != there.level:
+		note = OTHER_LEVEL_NOTE
+	elif part.id == there.id and part.level == ComboPart.MAX_LEVEL:
+		note = TOP_NOTE
+	if there.stand() != "":
+		note = "jetzt %s, %s" % [there.stand(), note]
+	var card := ModuleCardView.data_of(there, tier, note, tone)
+	if tone == CasinoStyle.GREEN:
+		card["frame"] = tone
+	return card
 
-## Dasselbe fürs UMSTECKEN von einem Platz (x = Reihe, y = Platz) auf einen anderen.
+## Was das UMSTECKEN von einem Platz (x = Reihe, y = Platz) auf einen anderen täte.
 static func move_card(run: GameRun, from: Vector2i, to: Vector2i, editable: bool) -> Dictionary:
 	if run == null or from == to or from.y < 0 or from.y >= run.socket_count(from.x):
 		return {}
-	return _spot_card(run, run.parts_of(from.x)[from.y], to.x, to.y, editable, false)
-
-static func _spot_card(run: GameRun, part: ComboPart, row: int, slot: int, editable: bool, loses: bool) -> Dictionary:
+	var part: ComboPart = run.parts_of(from.x)[from.y]
+	var row := to.x
+	var slot := to.y
 	if part == null or slot < 0 or slot >= run.socket_count(row):
 		return {}
 	var there: ComboPart = run.parts_of(row)[slot]
@@ -51,8 +81,6 @@ static func _spot_card(run: GameRun, part: ComboPart, row: int, slot: int, edita
 	if merged != null:
 		var note := "zusammen " + merged.stand() if merged.stand() != "" else "aus 2 × " + part.effect_at(part.level, tier)
 		return ModuleCardView.data_of(merged, tier, note, CasinoStyle.GREEN, part.level)
-	if loses:
-		return ModuleCardView.data_of(part, tier, there.display_name + " geht verloren", CasinoStyle.RED)
 	if part.id == there.id and part.level == there.level and part.level == ComboPart.MAX_LEVEL:
 		return ModuleCardView.data_of(part, tier, TOP_NOTE)
 	return ModuleCardView.data_of(part, tier, "tauscht mit " + there.display_name, CasinoStyle.GOLD)

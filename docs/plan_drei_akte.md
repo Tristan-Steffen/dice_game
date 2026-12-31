@@ -91,7 +91,7 @@ wächst selbst mit jedem Mal. Gerundet auf 5.
 - `count` je Stelle beliebig ab 1; gezeigt werden höchstens `MAX_SHOWN` 3 Rohlinge. Ändert sich nur `count` bei gleichem `key`, steigen die neuen dazu, die alten bleiben liegen.
 - `pace: float` (1 = normal, kleiner = schneller) skaliert Steigen und Rutschen; `send_time(pace := 1.0)`.
 ### `PotLootBody` (table)
-- Höchstens `MAX_BODIES` Körper auf dem Boden (Leistung); was darüber liegt, ist gebucht und hat keinen Körper. `hidden_count() -> int` meldet, wie viele. Nehmen, Fumble und harter Weg kennen auch sie.
+- Jedes Stück hat seinen Körper, ohne Obergrenze; über `MAX_LIVE` ruhen sie ohne Physik auf ihrem gerechneten Platz.
 - `pace` wie oben, auch in `reveal_time(item, doubles, pace := 1.0)`.
 
 ### Zeremonie (`scene_root`)

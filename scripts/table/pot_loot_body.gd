@@ -21,8 +21,6 @@ const KIND_CHIPS := "chips"
 const KIND_ENERGY := "energy"
 const KIND_POWERBANK := "powerbank"
 const KIND_PROJECTOR := "projector"
-## So viele Körper liegen höchstens auf dem Boden; Stücke darüber sind gebucht, aber verborgen.
-const MAX_BODIES := 48
 ## Mehr Körper zeigt alles Geld bzw. alle Energie auf dem Glas nicht; die Summe nennt der Name.
 const SUM_MAX := CHIP_COLUMN * CHIP_COLUMNS_MAX
 ## Auf dem Glas steht Geld als Türme bis zu dieser Höhe, Energie in Reihen zu so vielen.
@@ -63,12 +61,11 @@ const RISE_STAGGER := 0.12
 const RISE_HUMP := 1.4
 const TAKE_TIME := 0.35
 const FOLLOW := 10.0
-## Nach einem Fumble kommen Verborgene aus dem Einlauf nach: so lange später, so weit auseinander.
-const REFILL_WAIT := 0.5
-const REFILL_STAGGER := 0.07
 
 ## Die Körper des Haufens: eigene Ebene, damit sie weder Würfel noch Zeiger treffen.
 const PHYS_LAYER := 1 << 12
+## So viele fallen wirklich; was darüber liegt, ruht fest auf seinem gerechneten Platz, bis einer frei wird.
+const MAX_LIVE := 120
 const FALL_GRAVITY := 3.0
 ## Dünnere Stücke bekommen eine so dicke Hülle, sonst fallen sie ineinander.
 const HULL_MIN := 0.16
@@ -84,7 +81,7 @@ const RIGHTING := 45.0
 ## Die gerechnete Lage: Raster und Versuche je Stück; so weit dreht sich ein Stück aus dem Lot, damit es lesbar bleibt.
 const CELL := 0.4
 const TRIES := 48
-const GOALS_PER_TICK := 2
+const GOALS_PER_TICK := 4
 const TWIST := 0.9
 ## Was ein Platz kostet: je Meter Höhe darunter, je Meter über dem Rand; dazu der verdeckte Anteil.
 const HIGH_COST := 0.6
@@ -114,12 +111,10 @@ var pace := 1.0
 ## Tempo des Nehmens: Aufsteigen und Abgang der Gruppe, die ab jetzt geht.
 var take_pace := 1.0
 ## key -> {kind, item, foot: Vector2, place ("heap"|"shelf"), mode, t0, pace, parts: [{node (Unterseite mittig im
-## Ursprung), size: Vector3, seed, value, body (nur im Haufen), landed, from, from_basis}],
+## Ursprung), size: Vector3, seed, value, body (nur im Haufen) oder still (Lage), landed, from, from_basis}],
 ## blank (nur bis zur Verwandlung): {node, kind, size, from, goal, parent (Schlüssel des Grundstücks), nth (als
 ## wievieltes Doppel), tier}}
 var _pieces := {}
-## Schlüssel der Stücke am Boden, für die kein Körper frei war.
-var _hidden := {}
 var _heap: Array[String] = []
 var _plan: Array[String] = []
 var _plan_feet: Array[Vector2] = []
@@ -138,6 +133,8 @@ var _halos: Array[Dictionary] = []
 var _seated: Array = []
 var _heap_sig: Array = []
 var _heap_cache: Array[Transform3D] = []
+## Das Höhenbild EINES Zeitschritts ([] = neu messen); wer einen Platz findet, trägt sich ein.
+var _ground := PackedFloat32Array()
 var _shelf_sig: Array[Vector2] = []
 var _shelf_cache: Array[Dictionary] = []
 
@@ -145,9 +142,9 @@ var _shelf_cache: Array[Dictionary] = []
 ## kommt, in Folge; fehlt es, die shelf), half, inlet, splits ({Schlüssel des Doppels: Schlüssel des Grundstücks})}. Ein
 ## Stück mit „from“ (gather) sammelt die Körper seiner
 ## Quellen ein. Weich: Neues fällt aus dem Einlauf, Fortes fliegt in den Abfluß, vom Boden aufs Glas steigt es, vom Glas
-## Fortes geht. Hart: alles steht. Über MAX_BODIES bleibt Neues verborgen: ohne Körper, split und revealed; geht etwas in
-## den Abfluß, rückt es nach, beim Nehmen steigt es vom Boden mit auf.
+## Fortes geht. Hart: alles steht. Jedes Stück hat seinen Körper, ohne Obergrenze.
 func seat(state: Dictionary, hard := false) -> void:
+	_ground.clear()
 	_half = state.get("half", _half)
 	_inlet = state.get("inlet", _inlet)
 	var loot: Array = state.get("loot", [])
@@ -179,8 +176,6 @@ func seat(state: Dictionary, hard := false) -> void:
 			_plan_feet.append(foot_of(items[key]))
 	for key: String in shelf_keys:
 		_gather_parts(key, items[key])
-		if _hidden.has(key) and not _pieces.has(key):
-			_from_floor(_add(key, items[key], "heap")["parts"])
 	var rising := 0
 	var left := false
 	for key: String in shelf_keys:
@@ -200,37 +195,17 @@ func seat(state: Dictionary, hard := false) -> void:
 			_drop_piece(key)
 	_heap = heap_keys
 	var splits: Dictionary = state.get("splits", {})
-	var known := _hidden
-	_hidden = {}
-	var taking := not _plan.is_empty()
-	var used := 0
-	for key in heap_keys:
-		used += (_pieces[key]["parts"] as Array).size() if _pieces.has(key) else 0
-	var full := false
-	var refilled := 0
 	for key in heap_keys:
 		if _pieces.has(key):
 			continue
-		var need := parts_of(items[key]).size()
-		full = full or used + need > MAX_BODIES
-		if full or (taking and known.has(key)):
-			_hidden[key] = true
-			continue
-		used += need
 		var p := _add(key, items[key], "heap")
-		if hard:
-			continue
-		if known.has(key):
-			_refill(p, _clock + REFILL_WAIT + REFILL_STAGGER * float(refilled))
-			if refilled == 0:
-				_light_inlet(_clock + REFILL_WAIT)
-			refilled += 1
-		else:
+		if not hard:
 			_begin(p, String(splits.get(key, "")))
 	for key in shelf_keys:
 		if not _pieces.has(key):
 			_add(key, items[key], "shelf")
 	if left:
+		_thaw()
 		_stir()
 	set_process(true)
 	if hard:
@@ -560,10 +535,6 @@ func pieces_in(place: String) -> Array[Array]:
 func piece_count() -> int:
 	return _pieces.size()
 
-## Wie viele gebuchte Stücke am Boden keinen Körper haben.
-func hidden_count() -> int:
-	return _hidden.size()
-
 ## Wie viele Stücke des Haufens gerade einen Körper der Physik haben.
 func body_count() -> int:
 	return _bodies().size()
@@ -596,7 +567,6 @@ func release_parts() -> Array[ComboPartBody]:
 func release_item(item: Dictionary) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	var key := key_of(item)
-	_hidden.erase(key)
 	if not _pieces.has(key) or _going(key):
 		return out
 	_drop_blank(_pieces[key])
@@ -628,6 +598,7 @@ func settle_hard() -> void:
 	_drop_halos()
 	var fresh := _bodies().is_empty()
 	var stacked := 0
+	_ground.clear()
 	for key: String in _pieces:
 		var p: Dictionary = _pieces[key]
 		var parts: Array = p["parts"]
@@ -638,13 +609,14 @@ func settle_hard() -> void:
 			node.scale = Vector3.ONE
 			part["landed"] = true
 			part.erase("goal")
-			part.erase("grow")
-			if part.has("body"):
+			if part.has("body") or part.has("still"):
 				continue
 			if String(p["place"]) == "heap" and _live() and not fresh:
+				var falls := _has_room()
 				node.transform = _release(part)
-				node.position.y = minf(node.position.y + 0.3 * float(stacked), minf(CEILING - 0.4, _ceiling_for(part["size"])))
-				stacked += 1
+				if falls:
+					node.position.y = minf(node.position.y + 0.3 * float(stacked), minf(CEILING - 0.4, _ceiling_for(part["size"])))
+					stacked += 1
 			else:
 				node.transform = _goal(key, i)
 			if String(p["place"]) == "heap" and _live():
@@ -660,7 +632,6 @@ func clear() -> void:
 	_heap.clear()
 	_plan.clear()
 	_plan_feet.clear()
-	_hidden.clear()
 	_seated = []
 	_drop_halos()
 
@@ -694,6 +665,7 @@ func _process(delta: float) -> void:
 ## Ein Zeitschritt (auch für Tests).
 func tick(delta: float) -> void:
 	_clock += delta
+	_ground.clear()
 	for key: String in _pieces.keys():
 		var p: Dictionary = _pieces[key]
 		var t := _age(p)
@@ -812,7 +784,7 @@ func _blank_goal(p: Dictionary) -> Transform3D:
 	if not blank.has("goal"):
 		var first: Dictionary = p["parts"][0]
 		var size: Vector3 = blank["size"]
-		var spot := best_spot(int(first["seed"]), size, _half, _heights(p), grid_dims(_half))
+		var spot := _find_spot(int(first["seed"]), size)
 		var at: Vector2 = spot["at"]
 		blank["goal"] = Transform3D(Basis(Vector3.UP, float(spot["yaw"])), Vector3(at.x,
 			minf(PotFloorBody.FLOOR_Y + LiftShaftView.FLOOR_CLEAR + float(spot["level"]), _ceiling_for(size)), at.y))
@@ -1060,52 +1032,19 @@ func _add_part(key: String, sub: Dictionary, nth: int) -> Dictionary:
 		"seed": absi(hash("%s#%d" % [key, nth])) % 1000003, "landed": true,
 		"from": Vector3.ZERO, "from_basis": Basis(), "upright": not sub.has("cell")}
 
-## Ein bisher Verborgenes kommt ab t0 als fertiges Stück aus dem Einlauf.
-func _refill(p: Dictionary, t0: float) -> void:
-	for part: Dictionary in p["parts"]:
-		var node: Node3D = part["node"]
-		node.position = _inlet
-		node.visible = false
-		part["from"] = _inlet
-		part["landed"] = false
-	_enter(p, "scatter", t0)
-
-## Körper verborgener Stücke beginnen flach am Boden und wachsen beim Aufsteigen heran.
-func _from_floor(parts: Array) -> void:
-	for part: Dictionary in parts:
-		var node: Node3D = part["node"]
-		var spot := floor_spot(int(part["seed"]), part["size"], _half)
-		node.transform = Transform3D(Basis(Vector3.UP, spot.z), Vector3(spot.x, PotFloorBody.FLOOR_Y + LiftShaftView.FLOOR_CLEAR, spot.y))
-		node.visible = false
-		part["grow"] = true
-
-## Ein Sammelstück fürs Glas übernimmt die liegenden Körper seiner Quellen; was verborgenen Quellen fehlt, kommt dazu,
-## was über SUM_MAX liegt, vergeht.
+## Ein Sammelstück fürs Glas übernimmt die liegenden Körper seiner Quellen; was über SUM_MAX liegt, vergeht.
 func _gather_parts(key: String, item: Dictionary) -> void:
 	if _pieces.has(key) or not item.has("from"):
 		return
 	var parts: Array = []
-	var missing := false
 	for source: Dictionary in item["from"]:
 		var from := key_of(source)
-		missing = missing or _hidden.has(from)
 		if _pieces.has(from) and not _going(from):
 			_drop_blank(_pieces[from])
 			parts.append_array(_pieces[from]["parts"])
 			_pieces.erase(from)
-	if parts.is_empty() and not missing:
+	if parts.is_empty():
 		return
-	if missing and parts.size() < SUM_MAX:
-		var lying := parts.map(func(part: Dictionary) -> int: return int(part["value"]))
-		var extra: Array = []
-		for sub in _all_parts(item):
-			var at := lying.find(int(sub.get("chip", 0)))
-			if at >= 0:
-				lying.remove_at(at)
-			elif parts.size() + extra.size() < SUM_MAX:
-				extra.append(_add_part(key, sub, extra.size()))
-		_from_floor(extra)
-		parts.append_array(extra)
 	parts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["value"]) > int(b["value"]))
 	var p := {"kind": kind_of(item), "item": item, "foot": foot_of(item), "place": "heap", "mode": "rest",
 		"t0": _clock, "pace": 1.0, "parts": parts}
@@ -1183,13 +1122,13 @@ func _write_part(key: String, p: Dictionary, i: int, part: Dictionary, t: float,
 			var goal := _goal(key, i)
 			if t < 0.0:
 				node.position = from
-				node.visible = not part.has("grow")
+				node.visible = true
 				return
 			var u := _ease(clampf(t / RISE_TIME, 0.0, 1.0))
 			node.visible = true
 			node.position = from.lerp(goal.origin, u) + Vector3.UP * RISE_HUMP * 4.0 * u * (1.0 - u)
 			node.basis = (part["from_basis"] as Basis).slerp(goal.basis, u)
-			node.scale = Vector3.ONE * (maxf(_ease(u * 3.0), 0.001) if part.has("grow") else 1.0)
+			node.scale = Vector3.ONE
 		"take":
 			var u := _ease(clampf(t / TAKE_TIME, 0.0, 1.0))
 			node.position = from + Vector3.UP * u
@@ -1205,7 +1144,7 @@ func _rest(key: String, i: int, part: Dictionary, share: float) -> void:
 		var body: RigidBody3D = part["body"]
 		node.transform = body.transform * Transform3D(Basis(), Vector3(0.0, -(part["size"] as Vector3).y * 0.5, 0.0))
 		return
-	var goal := _goal(key, i)
+	var goal: Transform3D = part["still"] if part.has("still") else _goal(key, i)
 	node.scale = Vector3.ONE
 	node.position = node.position.lerp(goal.origin, share)
 	node.basis = goal.basis
@@ -1235,26 +1174,59 @@ func _stir() -> void:
 	for part in _bodies():
 		(part["body"] as RigidBody3D).sleeping = false
 
-## Wo ein Körper losgelassen wird: dicht über dem, was an seiner Stelle schon liegt.
+func _has_room() -> bool:
+	return _bodies().size() < MAX_LIVE
+
+## Etwas ging: Ruhende fallen, soweit Plätze frei sind, die übrigen legen sich neu.
+func _thaw() -> void:
+	var resting: Array[Dictionary] = []
+	for key: String in _pieces:
+		for part: Dictionary in _pieces[key]["parts"]:
+			if part.has("still"):
+				part.erase("still")
+				resting.append(part)
+	if resting.is_empty():
+		return
+	var room := maxi(MAX_LIVE - _bodies().size(), 0)
+	for part in resting.slice(0, room):
+		_spawn(part, Vector3.ZERO)
+	_ground.clear()
+	for part in resting.slice(room):
+		part["still"] = _release(part)
+
+## Wo ein Körper losgelassen wird: dicht über dem, was an seiner Stelle schon liegt. Fällt er nicht mehr, liegt er
+## dort flach.
 func _release(part: Dictionary) -> Transform3D:
 	var size: Vector3 = part["size"]
 	var seed := int(part["seed"])
-	var spot := best_spot(seed, size, _half, _heights(), grid_dims(_half))
+	var spot := _find_spot(seed, size)
 	var at: Vector2 = spot["at"]
+	if not _has_room():
+		return Transform3D(Basis(Vector3.UP, float(spot["yaw"])), Vector3(at.x,
+			minf(PotFloorBody.FLOOR_Y + LiftShaftView.FLOOR_CLEAR + float(spot["level"]), CEILING - size.y), at.y))
 	# Ein großes Stück fällt flacher, sonst stößt es ans Glas.
 	var lean := minf(1.0, 3.0 / maxf(size.x, size.z)) * 0.6
 	var tip := Basis.from_euler(Vector3(_rand(seed, 6) * lean, float(spot["yaw"]), _rand(seed, 7) * lean))
 	return Transform3D(tip, Vector3(at.x, clampf(PotFloorBody.FLOOR_Y + float(spot["level"]) + 1.4, PotFloorBody.FLOOR_Y + 1.0, _ceiling_for(size)), at.y))
 
+## Der beste Platz über allem, was in diesem Zeitschritt schon liegt; er ist damit vergeben.
+func _find_spot(seed: int, size: Vector3) -> Dictionary:
+	if _ground.is_empty():
+		_ground = _heights()
+	var spot := best_spot(seed, size, _half, _ground, grid_dims(_half))
+	for c: int in spot["cells"]:
+		_ground[c] = float(spot["level"]) + size.y
+	return spot
+
 ## Wie hoch die Beute je Rasterpunkt schon steht: liegende Körper und die Plätze der übrigen Rohlinge.
-func _heights(own := {}) -> PackedFloat32Array:
+func _heights() -> PackedFloat32Array:
 	var dims := grid_dims(_half)
 	var heights := PackedFloat32Array()
 	heights.resize(dims.x * dims.y)
 	var stands: Array = []
 	for key: String in _pieces:
 		var p: Dictionary = _pieces[key]
-		if String(p["place"]) != "heap" or is_same(p, own):
+		if String(p["place"]) != "heap":
 			continue
 		if p.has("blank"):
 			if p["blank"].has("goal"):
@@ -1263,6 +1235,8 @@ func _heights(own := {}) -> PackedFloat32Array:
 		for part: Dictionary in p["parts"]:
 			if part.has("goal") and not part.has("body"):
 				stands.append([part["goal"], part["size"]])
+			elif part.has("still"):
+				stands.append([part["still"], part["size"]])
 			elif part.has("body"):
 				stands.append([(part["node"] as Node3D).transform, part["size"]])
 	for stand: Array in stands:
@@ -1280,6 +1254,11 @@ func _spawn(part: Dictionary, velocity: Vector3) -> void:
 	_build_basin()
 	var size: Vector3 = part["size"]
 	var node: Node3D = part["node"]
+	if not _has_room():
+		var lie := node.transform.orthonormalized()
+		lie.origin.y = minf(lie.origin.y, CEILING - size.y)
+		part["still"] = lie
+		return
 	var hull: Shape3D
 	if int(part["value"]) > 0:
 		var disc := CylinderShape3D.new()
@@ -1317,6 +1296,7 @@ static func _grip() -> PhysicsMaterial:
 	return _grip_res
 
 func _free_body(part: Dictionary) -> void:
+	part.erase("still")
 	if part.has("body"):
 		(part["body"] as RigidBody3D).queue_free()
 		part.erase("body")

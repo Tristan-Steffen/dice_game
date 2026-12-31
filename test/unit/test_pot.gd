@@ -227,3 +227,24 @@ func test_a_projector_piece_adds_a_port_or_pays() -> void:
 	r = run._book_items([PotPrize.projector_piece()] as Array[Dictionary])
 	assert_eq(int(r["projectors"]), 0)
 	assert_eq(int(r["money"]), int(PotPrize.MONEY_AMOUNTS[Pack.RARITY_EPIC]))
+
+## Ein verkauftes Modul verschiebt die Zuordnung nicht: jedes gebuchte kennt sein Stück der Beute.
+func test_booked_modules_name_the_piece_they_came_from() -> void:
+	var run := GameRun.new_run()
+	for row in ComboRows.ROWS:
+		var sockets: Array = []
+		for slot in run.socket_count(row):
+			sockets.append(ComboPart.amplifier_tube())
+		run.combo_parts[row] = sockets
+	var there := ComboPart.relay()
+	there.level = 2
+	run.combo_parts[3][0] = there
+	var goods: Array[Dictionary] = []
+	for level in [1, 3, 2]:
+		var part := ComboPart.relay()
+		part.level = level
+		goods.append({"kind": PotPrize.ITEM_PART, "tier": 1, "part": part})
+	var r := run._book_items(goods)
+	assert_eq((r["parts"] as Array).size(), 1, "nur der Zwilling findet Platz")
+	assert_same(r["part_sources"][0], goods[2]["part"])
+	assert_eq((r["parts"][0] as ComboPart).level, 2)

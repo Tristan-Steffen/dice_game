@@ -23,38 +23,56 @@ func _run_with(row: int, slot: int, part: ComboPart) -> GameRun:
 	run.combo_parts[row][slot] = part
 	return run
 
-func test_a_twin_reads_as_merging_with_its_result() -> void:
-	var run := _run_with(1, 2, ComboPart.series_resistor())
+## Der belegte Platz zeigt immer das GESTECKTE Modul, die Notiz, was der Einbau täte.
+func test_a_filled_socket_shows_its_own_module_and_the_merge() -> void:
+	var there := ComboPart.series_resistor()
+	var run := _run_with(1, 2, there)
 	run.stash_part(ComboPart.series_resistor())
 	var card := PitModuleInfoView.install_card(run, 0, 1, 2, true)
-	assert_eq((card["part"] as ComboPart).level, 2)
+	assert_same(card["part"], there)
 	assert_eq(card["tier"], 2)
-	assert_eq(card["note"], "aus 2 × +8 Punkte")
+	assert_eq(card["note"], "verschmilzt zu Stufe II")
 	assert_eq(card["frame"], CasinoStyle.GREEN)
 	assert_eq(PitModuleInfoView.twin_note(run, run.pending_parts[0], true), "", "sein Platz leuchtet schon")
 	card = PitModuleInfoView.install_card(run, 0, 1, 2, false)
-	assert_eq((card["part"] as ComboPart).level, 1)
+	assert_same(card["part"], there)
 	assert_eq(card["note"], PitModuleInfoView.MERGE_LOCK_NOTE)
 	assert_eq(card["frame"], CasinoStyle.RED)
 	assert_eq(PitModuleInfoView.twin_note(run, run.pending_parts[0], false), "Zwilling in Reihe 3, erst im Laden")
 
-func test_merging_counters_names_their_sum() -> void:
+func test_another_level_of_the_same_module_only_swaps() -> void:
+	var there := ComboPart.series_resistor()
+	there.level = 3
+	var run := _run_with(1, 2, there)
+	run.stash_part(ComboPart.series_resistor(), false, true)
+	var card := PitModuleInfoView.install_card(run, 0, 1, 2, true)
+	assert_same(card["part"], there)
+	assert_eq(card["note"], PitModuleInfoView.OTHER_LEVEL_NOTE)
+	assert_eq(run.merge_targets(run.pending_parts[0]), [] as Array[Vector2i], "kein grüner Rand")
+	assert_true(run.install_pending_part_at(0, 1, 2))
+	assert_eq(run.parts_of(1)[2].level, 1)
+	assert_same(run.pending_parts[0], there, "das gesteckte wartet unverändert")
+	assert_eq(there.level, 3)
+
+func test_a_counter_keeps_naming_its_stand() -> void:
 	var there := ComboPart.counter_part()
 	there.counter = 3
 	var run := _run_with(1, 2, there)
 	run.stash_part(ComboPart.counter_part())
-	run.pending_parts[0].counter = 2
-	assert_eq(PitModuleInfoView.install_card(run, 0, 1, 2, true)["note"], "zusammen +6 Mult")
+	assert_eq(PitModuleInfoView.install_card(run, 0, 1, 2, true)["note"], "jetzt %s, verschmilzt zu Stufe II" % there.stand())
 
 func test_another_module_reads_as_swap_or_loss() -> void:
 	var run := _run_with(0, 0, ComboPart.relay())
 	run.stash_part(ComboPart.starter())
 	run.stash_part(ComboPart.starter(), true)
-	assert_eq(PitModuleInfoView.install_card(run, 0, 0, 0, true)["note"], "tauscht mit Relais")
+	assert_eq(PitModuleInfoView.install_card(run, 0, 0, 0, true)["note"], "tauscht mit Anlasser I")
 	var loss := PitModuleInfoView.install_card(run, 1, 0, 0, true)
-	assert_eq(loss["note"], "Relais geht verloren")
+	assert_eq((loss["part"] as ComboPart).id, ComboPart.RELAY)
+	assert_eq(loss["note"], "geht verloren")
 	assert_eq(loss["frame"], CasinoStyle.RED)
-	assert_eq(PitModuleInfoView.install_card(run, 0, 0, 1, false)["tier"], 3)
+	var empty := PitModuleInfoView.install_card(run, 0, 0, 1, false)
+	assert_eq((empty["part"] as ComboPart).id, ComboPart.STARTER)
+	assert_eq(empty["tier"], 3)
 	assert_eq(PitModuleInfoView.install_card(run, 0, 0, 7, true), {})
 
 func test_the_top_level_says_that_it_swaps() -> void:

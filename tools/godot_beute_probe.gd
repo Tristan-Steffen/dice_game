@@ -90,8 +90,8 @@ func _watch(tag: String, times: Array) -> void:
 		_shot("%s_%03d" % [tag, int(at * 10)])
 	await _until("ende", func() -> bool: return not bool(game.get("_assign_running")))
 	var loot := game.get("pot_loot") as PotLootBody
-	print("PROBE %s dauer %.2f s, level %d, beute %d, verborgen %d, geheim %d, bilder/s %d" % [tag, _now() - t0, run.stage.level(),
-		run.pot.loot.size(), loot.hidden_count(), (game.get("_loot_secret") as Array).size(), Engine.get_frames_per_second()])
+	print("PROBE %s dauer %.2f s, level %d, beute %d, koerper %d, geheim %d, bilder/s %d" % [tag, _now() - t0, run.stage.level(),
+		run.pot.loot.size(), loot.piece_count(), (game.get("_loot_secret") as Array).size(), Engine.get_frames_per_second()])
 
 func _blanks() -> Array:
 	var ware := game.get("bar_ware") as BarWareBody
