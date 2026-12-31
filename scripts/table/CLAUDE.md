@@ -115,7 +115,7 @@ EIN Schacht für alles, was der Tisch präsentiert oder einzieht. Instanzen in `
 ## Wo die Möbel stehen
 - Alle Lagen rechnet `scene_root` aus den Nachbarn (`_setup_table_screen`, `_hub_center`, `WorkshopView.drum_layout`), nie aus festen Pixeln. Zwischen Stationen liegt sichtbare Luft, innerhalb einer Station weniger; die Maße sind Konstanten (`SHOP_LEFT_WORLD`, `PressBenchView.SIDE_GAP_UNITS`, `PressBenchView.MATRIX_GAP_UNITS`, `WorkshopView.INFO_GAP`).
 - Die Prägebank steht auf einem Sockel und verdeckt aus der Schräge, was hinter ihr liegt: ihre Fuge ist darum breiter als die übrigen.
-- Matrix und Lager enden gemeinsam auf der Außenkante des Hub-Rahmens (`hub_bottom`); der Vorrat (fünf Reihen, die letzten zwei als leere Kassetten) steht oben bündig mit der Bank, zwischen ihm und dem Lager bleibt freies Deck; der Info-Schirm steht zwischen ANWENDEN und ENDZIFFER. Probe `tools/godot_table_air_probe.gd`.
+- Matrix und Lager enden gemeinsam auf der Außenkante des Hub-Rahmens (`hub_bottom`); der Vorrat (fünf Reihen, die letzten zwei als leere Kassetten) steht oben bündig mit der Bank, zwischen ihm und dem Lager bleibt freies Deck; der Info-Schirm steht zwischen ANWENDEN und ENDZIFFER, der Verschmelzer zwischen ENDZIFFER und FERTIG. Probe `tools/godot_table_air_probe.gd`.
 
 ## Der Vorrat: Bühne
 Der Vorrat (`DiceTrayView`, Regeln in `scripts/dice/CLAUDE.md`) steht auf EINER Hebebühne, `pool_shaft`; `scene_root._pool_shaft_on` ist ihr EINER Schreiber.
@@ -173,6 +173,7 @@ Der EINE Körper jedes Stempels, überall gleich groß (`LENGTH` × `WIDTH` × `
 - `seat({slots})` schreibt Fenster und Auszug: der überfahrene Riegel fährt heraus (`OUT_PEEK`), `slot_pose` ist seine Lage. Welcher Stempel wo steckt, sagt allein das Fenster.
 - In `scene_root` ist `_sync_store_stamps` der EINE Abgleich, `_store_stamps_hard` der harte Weg. Ein Riegel, der auf der Bank steckt, FEHLT hier; er wechselt mit `_take_store_stamp`/`_give_store_stamp` den Besitzer, es ist derselbe Körper.
 - **Ankünfte** haben EINE Landung (`_land_pack_in_store`): der gekaufte, gewählte oder geschenkte Riegel fliegt selbst (`_fly_stamp_home`), eine Lieferung des Tisches kommt als Komet und der Riegel erscheint erst dann. Der Laufwechsel räumt alles in `_drop_data_cells`. Ist das Lager voll, warten freie Lieferungen in `GameRun.store_waiting`.
+- **Der Verschmelzer** ist derselbe Körper mit EINER Reihe zu drei Plätzen (`setup(…, rows, cols)`), die Fassung seiner Taste baut `PressBenchBody` (`merge_key`). `scene_root._sync_merger` ist der Abgleich, `_merger_hard` der harte Weg; das Ergebnis steigt aus dem mittleren Schlitz und fliegt mit `_fly_stamp_home`.
 - Test `test_stamp_store_body`.
 
 ## Die Theke (`SecretShopBody`, `ShopPlaceBody`)

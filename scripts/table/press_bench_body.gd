@@ -34,7 +34,7 @@ const BEVEL := 0.06
 const KEY_BEZEL := 0.12
 const KEY_HEIGHT := 0.16
 const GUARD_HEIGHT := 0.3
-const KEYS: Array[String] = ["press", "digits", "discharge", "done"]
+const KEYS: Array[String] = ["press", "digits", "discharge", "done", "merge"]
 ## ENTLADEN: Saum am Ring, violett wie Energie, solange es an ist.
 const DISCHARGE_IDLE := Color(0.12, 0.1, 0.18)
 const DISCHARGE_ON := Color(0.6, 0.38, 0.95)
@@ -107,6 +107,8 @@ var _press_metal: Array[GeometryInstance3D] = []
 var _press_brass: Material
 var _press_dull: Material
 var _done_seam: Node3D
+var _merge_seam: MultiMeshInstance3D
+var _merge_want := {}
 var _calls := {}
 var _state: Array = []
 var _writes := 0
@@ -135,7 +137,7 @@ func _ready() -> void:
 func setup(parts: Dictionary, to_world: Callable) -> void:
 	var key := var_to_str([parts.get("bench"), parts.get("nets"), parts.get("cell"),
 		parts.get("press"), parts.get("digits"), parts.get("discharge"), parts.get("windows"), parts.get("sockel"),
-		parts.get("done")])
+		parts.get("done"), parts.get("merge")])
 	if key == _built_key:
 		return
 	_built_key = key
@@ -145,6 +147,8 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	_press_metal.clear()
 	_press_dull = StationParts.steel(KEY_DULL, 0.25, 0.0)
 	_done_seam = null
+	_merge_seam = null
+	_merge_want = {}
 	_calls = {}
 	for child in get_children():
 		child.free()
@@ -370,6 +374,10 @@ func _build_key(part: String, w: Rect2, steel: Material, brass: Material) -> voi
 		_done_seam = StationParts.swarm(node, "Saum", StationParts.frame_boxes(c, w.size,
 			w.size - Vector2.ONE * 0.16, 0.03, 0.06), StationParts.lit(DONE_CALL))
 		_done_seam.visible = false
+	if part == "merge":
+		_merge_seam = StationParts.swarm(node, "Saum", StationParts.frame_boxes(c, w.size,
+			w.size - Vector2.ONE * 0.16, 0.03, 0.06), StationParts.lit(Color.BLACK))
+		_merge_seam.visible = false
 	if part == "discharge":
 		# Ein Leuchtsaum innen am Ring; die Schrift malt die Anzeige darunter.
 		var field := StationParts.lit(DISCHARGE_IDLE)
@@ -433,6 +441,7 @@ func reader_window(k: int) -> Dictionary:
 func seat(state: Dictionary, hard := false) -> void:
 	_write_discharge_key(state.get("discharge_key", {}), hard)
 	_write_calls(state.get("keys", {}), hard)
+	_write_merge_key(state.get("merge_key", {}), hard)
 	_write_pins(state.get("pins", []), hard)
 	_write_ghost(state.get("ghost", {}), hard)
 	var readers: Array = state.get("readers", [])
@@ -570,6 +579,18 @@ func _write_calls(want: Dictionary, hard: bool) -> void:
 	_done_seam.visible = bool(want.get("done", false))
 	for part in _press_metal:
 		part.material_override = _press_brass if bool(want.get("press", false)) else _press_dull
+
+## VERSCHMELZEN: bereit leuchtet der Saum in der Farbe der nächsten Seltenheit.
+func _write_merge_key(want: Dictionary, hard: bool) -> void:
+	if _merge_seam == null or (want == _merge_want and not hard):
+		return
+	_merge_want = want.duplicate()
+	_writes += 1
+	_merge_seam.visible = bool(want.get("ready", false))
+	(_merge_seam.material_override as StandardMaterial3D).albedo_color = want.get("tint", Color.BLACK)
+
+func merge_key_lit() -> bool:
+	return _merge_seam != null and _merge_seam.visible
 
 ## Was gerade ruft: {press, done}.
 func key_calls() -> Dictionary:

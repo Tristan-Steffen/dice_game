@@ -200,6 +200,7 @@ var _shown: Array = []
 var _changed: Dictionary = {}
 var _soul_changed: Dictionary = {}
 var _matrix: BlockSummaryView
+var _merger: StampMergerView
 var _before: Array = []
 var _press_stamps: Dictionary = {}
 var _press_terms: Dictionary = {}
@@ -227,6 +228,9 @@ func _init() -> void:
 	_matrix = BlockSummaryView.new()
 	_matrix.name = "Matrix"
 	add_child(_matrix)
+	_merger = StampMergerView.new()
+	_merger.name = "Verschmelzer"
+	add_child(_merger)
 	_info = WorkshopInfoView.new()
 	_info.name = "InfoSchirm"
 	_info.visible = true
@@ -340,6 +344,7 @@ func place_layout(computed: Dictionary) -> void:
 	_matrix.position = matrix_rect().position - _origin
 	_matrix.size = matrix_rect().size
 	_matrix.set_board_columns(float(_layout.get("matrix_left", -1.0)), cell_size())
+	_merger.place(part_rect("merger"), part_rect("merge"), float(_layout.get("merger_cell", 0.0)), _origin)
 	_info.position = info_rect().position - _origin
 	_info.size = info_rect().size
 	_info.unit_px = float(_layout.get("u", 0.0))
@@ -426,6 +431,9 @@ func info_view() -> WorkshopInfoView:
 func matrix_rect() -> Rect2:
 	return part_rect("matrix")
 
+func merger() -> StampMergerView:
+	return _merger
+
 func matrix_view() -> BlockSummaryView:
 	return _matrix
 
@@ -486,7 +494,7 @@ const ZOOM_OUT_TEXT := "Doppelklick: zurück zum Lager"
 ## Ob ein Doppelklick hier die Zoomstufe wechselt: nie auf Tasten, Lesern oder gesetzten
 ## Stempeln, nie während der Prägung, mit einem Stempel in der Hand nur neben dem Brett.
 func takes_zoom(pixel: Vector2) -> bool:
-	if not _cer.is_empty():
+	if not _cer.is_empty() or _merger.covers(pixel):
 		return false
 	var kind := String(hit_at(pixel).get("kind", ""))
 	return kind == "" or (kind in ["net", "bay"] and _held.is_empty())
@@ -498,7 +506,7 @@ func hit_rects() -> Array[Rect2]:
 	if _layout.is_empty():
 		return out
 	out.append(board_side_rect())
-	for part: String in ["press", "digits", "discharge", "done", "matrix"]:
+	for part: String in ["press", "digits", "discharge", "done", "matrix", "merger", "merge"]:
 		out.append(part_rect(part))
 	return out
 
@@ -637,6 +645,8 @@ func key_state() -> Dictionary:
 func set_run(game_run: GameRun) -> void:
 	run = game_run
 	_rows = run.bench_blocks() if run != null else [] as Array[int]
+	_merger.clear()
+	_merger.run = run
 	clear()
 
 ## Folgt den Blöcken des Tisches (GameRun.bench_blocks). Wechseln sie, fliegt jeder angedockte

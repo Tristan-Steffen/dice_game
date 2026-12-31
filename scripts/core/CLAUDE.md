@@ -181,9 +181,10 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 - Tests: `test/unit/test_block_board.gd`, `test/unit/test_card_stamping.gd`, `test/unit/test_press_cards.gd`.
 
 ## Lager
-- `owned_packs` steht immer sortiert (`_type_key`: Sorte, Inhalt, häufigstes Material; Essenzen hinten). `_stash_pack` ist der EINE Weg hinein und vergibt `pack_uid`. An der uid hängt alles; Indizes brechen mit jeder Sortierung.
+- `owned_packs` steht immer sortiert (`_type_key`: Sorte, Seltenheit, Inhalt, häufigstes Material; Essenzen hinten). `_stash_pack` ist der EINE Weg hinein und vergibt `pack_uid`. An der uid hängt alles; Indizes brechen mit jeder Sortierung.
 - Es faßt `STORE_CAPACITY`. Offene Karten- und Essenz-Wahlen reservieren je einen Platz (`store_reserved`, `store_free`, `store_full`).
 - Voll: Käufe buchen nichts, Wetten sperrt es nicht. Eine freie Lieferung geht nie verloren, sie wartet in `store_waiting` und rückt über `_admit_waiting` nach (Signal `store_admitted`). Jeder Weg, der Karten entfernt, ruft `_admit_waiting`.
+- `merge_packs` (Verschmelzer) nimmt erst die drei heraus, lagert dann das Ergebnis ein und läßt zuletzt die Wartenden nachrücken; anders herum landete es in der Schlange. Test: `test/unit/test_stamp_merge.gd`.
 - Test: `test/unit/test_store_capacity.gd`.
 
 ## Die Etappe (docs/plan_ziele_angebote_prestige.md, Belege docs/plan_drei_akte.md; Beute: docs/plan_beute_unter_dem_balken.md)

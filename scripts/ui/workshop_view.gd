@@ -25,6 +25,8 @@ const MATRIX_LEFT_UNITS := 8.4
 const MATRIX_RIGHT_UNITS := 8.4
 ## ENDZIFFER ist ein Schalter neben der Matrix, schmaler als eine Handlung.
 const DIGITS_SHARE := 0.62
+const MERGE_KEY_SHARE := 1.25
+const MERGE_GAP_UNITS := 2.0
 const INFO_GAP := PressBenchView.COLUMN_GAP_UNITS
 ## Rückfall-Zelle des Lagers ohne gemeldete Würfelkante, in u.
 const CELL_FALLBACK_UNITS := 14.4
@@ -49,10 +51,12 @@ var bench: PressBenchView:
 		if bench != null and bench.plan_changed.is_connected(_on_plan_changed):
 			bench.plan_changed.disconnect(_on_plan_changed)
 			bench.card_returned.disconnect(_on_card_returned)
+			bench.merger().changed.disconnect(refresh)
 		bench = value
 		if bench != null:
 			bench.plan_changed.connect(_on_plan_changed)
 			bench.card_returned.connect(_on_card_returned)
+			bench.merger().changed.connect(refresh)
 		_on_plan_changed()
 
 var _store: StampStoreView
@@ -75,6 +79,8 @@ var editing_locked: bool = false:
 		if editing_locked == value:
 			return
 		editing_locked = value
+		if value and bench != null:
+			bench.merger().clear()  # die Etappe beginnt: was noch steckt, geht heim
 		refresh()
 ## Die Maßeinheit u (0 = Fensterbreite/100).
 var unit_px := 0.0:
@@ -120,6 +126,9 @@ func refresh() -> void:
 	_store.cell = store_cell_px()
 	_store.locked = store_locked()
 	_store.set_packs(run.owned_packs if run != null else [])
+	if bench != null and is_instance_valid(bench):
+		bench.merger().prune()
+		bench.merger().locked = store_locked()
 	_store.set_absent(absent_uids())
 	layout_changed.emit()
 
@@ -165,6 +174,14 @@ static func drum_layout(pool: Rect2, die_edge: float, u: float, pit_floor := 0.0
 		bank["digits"] = digits
 		bank["done"] = done
 		bank["keys"] = press.merge(unload)
+		# Der Verschmelzer steht mittig im freien Deck zwischen ENDZIFFER und FERTIG.
+		var slots_h := StampMergerView.DEPTH * StampStoreView.px_per_world(cell)
+		var key_h := unload.size.y * MERGE_KEY_SHARE
+		var key_gap := u * MERGE_GAP_UNITS
+		var merger_y := (digits.end.y + done.position.y - slots_h - key_gap - key_h) * 0.5
+		bank["merger"] = Rect2(press.position.x, merger_y, press.size.x, slots_h)
+		bank["merger_cell"] = cell
+		bank["merge"] = Rect2(press.position.x, merger_y + slots_h + key_gap, press.size.x, key_h)
 		var info_y := unload.end.y + gap
 		bank["info"] = Rect2(press.position.x, info_y, press.size.x, maxf(matrix_y - gap - info_y, 1.0))
 		strip = matrix
@@ -218,11 +235,12 @@ func unit() -> float:
 
 # --- Die STEMPEL der Bank (Hand und Ablage wohnen in der Bank) -------------------------
 
-## Was nicht im Lager liegt: in der Hand, angedockt oder auf dem Heimflug.
+## Was nicht im Lager liegt: in der Hand, angedockt, im Verschmelzer oder auf dem Heimflug.
 func slice_uids() -> Array[int]:
 	var uids: Array[int] = []
 	if bench != null and is_instance_valid(bench):
 		uids = bench.reserved_uids()
+		uids.append_array(bench.merger().laid())
 	for uid in _homing:
 		if not uids.has(uid):
 			uids.append(uid)
@@ -255,7 +273,7 @@ func store_locked() -> bool:
 func slot_pack(uid: int) -> bool:
 	if run == null or store_locked() or bench == null or _pending_arrivals.has(uid):
 		return false
-	if run.pack_by_uid(uid) == null or _homing.has(uid):
+	if run.pack_by_uid(uid) == null or _homing.has(uid) or bench.merger().laid().has(uid):
 		return false
 	return bench.pick_up(uid)
 

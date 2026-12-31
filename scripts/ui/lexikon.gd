@@ -54,6 +54,7 @@ const FUMBLE := "fumble"
 const REGEL := "regel"
 const NEBENWETTE := "nebenwette"
 const LAGER := "lager"
+const VERSCHMELZER := "verschmelzer"
 const PRESSE := "presse"
 const PRAEGENETZ := "stempelform"
 const SERIE := "operator"
@@ -81,7 +82,7 @@ const ENTLADEN := "entladen"
 ## Alle Konzept-ids - test_lexikon hält Liste und _build_concepts() im Gleichschritt.
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, GELD, AUSLOESUNG,
 	GRAVUR, MATERIAL, STUFE, POINTER, ESSENZ, CHARM, KOMBINATION,
-	BALKEN, ABSCHNITT, MENGE, AUFSTIEG, REGEL, LEVEL, ZIEL, ANGEBOT, AUSBAU, PRESTIGE, STARTKOSTEN, STARTSATZ, FREIWURF, VERSICHERUNG, ZUGABE, BLOCK, ABLAGE, FUMBLE, BEENDEN, NEBENWETTE, LAGER,
+	BALKEN, ABSCHNITT, MENGE, AUFSTIEG, REGEL, LEVEL, ZIEL, ANGEBOT, AUSBAU, PRESTIGE, STARTKOSTEN, STARTSATZ, FREIWURF, VERSICHERUNG, ZUGABE, BLOCK, ABLAGE, FUMBLE, BEENDEN, NEBENWETTE, LAGER, VERSCHMELZER,
 	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, REIHE, VERSCHMELZEN, RAMPENLICHT,
 	KARTE, PAKET, OPTION, ETAPPE, BEUTE, TRESOR, EXPANSION, PATCH,
 	FIRMWARE, SELTENHEIT, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]
@@ -96,7 +97,7 @@ const CONCEPT_GROUPS := [
 	["Wertung", [BASISPUNKTE, MULT, KRIT, AUSLOESUNG, KOMBINATION, REIHE, STECKPLATZ, VERSCHMELZEN, RAMPENLICHT]],
 	["Etappe", [ETAPPE, BLOCK, ABLAGE, BALKEN, ABSCHNITT, LEVEL, MENGE, AUFSTIEG, BEUTE, FUMBLE, BEENDEN, REGEL]],
 	["Lauf", [ZIEL, ANGEBOT, AUSBAU, PRESTIGE, STARTKOSTEN, STARTSATZ, FREIWURF, VERSICHERUNG, ZUGABE]],
-	["Würfel", [MATERIAL, STUFE, ESSENZ, GRAVUR, KARTE, PRAEGENETZ, SERIE, POINTER, LAGER, PRESSE]],
+	["Würfel", [MATERIAL, STUFE, ESSENZ, GRAVUR, KARTE, PRAEGENETZ, SERIE, POINTER, LAGER, VERSCHMELZER, PRESSE]],
 	["Laden", [GELD, ENERGIE, LADEN, PAKET, OPTION, SELTENHEIT, CHARM, SCHWARZMARKT, TRESOR]],
 	["Geparkt", [NEBENWETTE, EXPANSION, PATCH, FIRMWARE, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]],
 ]
@@ -159,6 +160,7 @@ const EXTRA_SURFACES := {
 	"Theke": LADEN, "Regal": LADEN, "Nachschub": LADEN,
 	"Steckplätze": STECKPLATZ, "Modul": STECKPLATZ, "Module": STECKPLATZ,
 	"dieser Reihe": REIHE, "Reihe 1": REIHE, "Reihe 2": REIHE, "Reihe 3": REIHE, "Reihe 4": REIHE,
+	"Verschmelzer": VERSCHMELZER,
 	"verschmilzt": VERSCHMELZEN, "verschmelzen": VERSCHMELZEN,
 	"Modul-Stufe": VERSCHMELZEN, "Modul-Stufen": VERSCHMELZEN,
 	# Längste Form gewinnt: der Voll-Kompositum schlägt das nackte "Krit(s)".
@@ -202,6 +204,7 @@ const SUMMARIES := {
 	BEENDEN: "Schließt eine Etappe vor der letzten Hand; jede ungespielte Hand gibt 1 ⚡.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung der Etappe.",
 	LAGER: "Das Stempellager der Werkstatt, in dem deine Stempel liegen.",
+	VERSCHMELZER: "Macht aus drei gleich seltenen Stempeln oder Essenzen zufällig eine nächst seltenere.",
 	PRESSE: "Prägt deine Stempel genau auf die Würfel eines Blocks.",
 	PRAEGENETZ: "Die Form eines Stempels: was er auf welche Seite prägt.",
 	SERIE: "Ein Stempel, der die Seite rechnet statt sie zu belegen: Verdoppler, Spiegel, Raster, Prisma.",
@@ -534,7 +537,10 @@ static func _build_concepts() -> void:
 		"Eine Wette auf eine Bedingung der Etappe, ihre Werte wachsen mit den Balken. Der Einsatz ist ein Stück deiner Beute; je Besseres dort liegt, desto Besseres bieten die Wetten. Der Gewinn fällt als Beute in die Grube; bis zum Ende der Etappe kann ein Fumble ihn nehmen.",
 		CAT_BEGRIFFE)
 	_add(LAGER, "Stempellager",
-		"Das Lager der Werkstatt: eine Speicherbank mit %d Plätzen, jeder Stempel steckt dort als Riegel, nach Sorte und Seltenheit sortiert; das Licht vor dem Platz zeigt die Seltenheit. Ein Tipp steckt ihn in den nächsten freien Leser der Prägebank." % GameRun.STORE_CAPACITY,
+		"Das Lager der Werkstatt: eine Speicherbank mit %d Plätzen, jeder Stempel steckt dort als Riegel, nach Sorte und Seltenheit sortiert; das Licht vor dem Platz zeigt die Seltenheit. Ein Tipp steckt ihn in den nächsten freien Leser der Prägebank, ein Rechtsklick in den Verschmelzer." % GameRun.STORE_CAPACITY,
+		CAT_BEGRIFFE)
+	_add(VERSCHMELZER, "Verschmelzer",
+		"Die drei Schlitze rechts in der Werkstatt. Drei Zahlen-Stempel, drei Material-Stempel oder drei Essenzen derselben Seltenheit werden dort sofort zu einem zufälligen Stück derselben Sorte, eine Seltenheit höher, höchstens episch. Ein Stempel daraus trägt immer eine Ladung. Rechtsklick im Lager steckt einen hinein, ein Klick auf den Schlitz schickt ihn zurück. Sonderstempel nimmt er nicht. Er kostet nichts und ist offen, solange keine Etappe läuft.",
 		CAT_BEGRIFFE)
 	_add(PRESSE, "Presse",
 		"Die Prägebank der Werkstatt: du wählst, welcher Block aufliegt - per Klick auf einen Würfel oder ein Nummernschild im Vorrat. Jeder Block nimmt je Besuch EINE Prägung; ein geprägter steht im Vorrat dunkel. FERTIG fährt von dort an die Grube, ein Rechtsklick neben das Brett zurück in die Übersicht. Ein Doppelklick auf das Brett holt es nah heran, ein zweiter führt zurück. Bis zu vier Stempel stecken in den Lesern und liegen auf dem Brett, und EIN Anwenden legt sie auf die Würfel dieses Blocks. Jeder Stempel kostet eine Ladung, das Brett zeigt vorher das Ergebnis; eine Essenz gehört dem einen Würfel, auf den sie gelegt wird. Nach jeder gewonnenen Etappe sind alle Blöcke wieder frei.",

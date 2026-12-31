@@ -220,14 +220,17 @@ func _pack_of(uid: int) -> Pack:
 ## leer: uid 0.
 func slot_state(row: int, col: int) -> Dictionary:
 	var uid := uid_in(row, col)
-	var pack := _pack_of(uid) if uid != 0 else null
+	return state_of(_pack_of(uid) if uid != 0 else null, _absent.has(uid), uid == _hover)
+
+## Derselbe Stand für einen beliebigen Stempel (auch die Schlitze des Verschmelzers).
+static func state_of(pack: Pack, away: bool, hovered: bool) -> Dictionary:
 	if pack == null:
 		return {"uid": 0, "tint": EMPTY_TINT, "cells": [] as Array[Vector2i], "level": 1, "word": "", "charges": 0,
 			"charges_max": 0, "away": false, "hover": false}
-	return {"uid": uid, "tint": StampStick.tint_of(pack), "rarity": StampStick.rarity_tint(pack), "cells": StampStick.cells_of(pack),
+	return {"uid": pack.pack_uid, "tint": StampStick.tint_of(pack), "rarity": StampStick.rarity_tint(pack), "cells": StampStick.cells_of(pack),
 		"level": StampStick.level_of(pack), "word": window_word(pack), "essence": pack.essence_id,
-		"charges": pack.charges, "charges_max": pack.charges_max, "away": _absent.has(uid),
-		"hover": uid == _hover and not _absent.has(uid)}
+		"charges": pack.charges, "charges_max": pack.charges_max, "away": away,
+		"hover": hovered and not away}
 
 # --- Rechtecke (Display-Pixel) ---------------------------------------------------------------
 

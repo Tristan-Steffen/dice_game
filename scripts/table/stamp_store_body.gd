@@ -46,6 +46,8 @@ var _built_key := ""
 var _to_world := Callable()
 var _store_px := Rect2()
 var _cell := 72.0
+var _rows := StampStoreView.ROWS
+var _cols := StampStoreView.COLS
 var _windows: Array[Node3D] = []
 var _slot_keys: Array = []
 var _out: Array[float] = []
@@ -55,14 +57,16 @@ var _target: Node3D
 var _target_key := ""
 
 ## store: das Lager-Rechteck (Display-px), cell die Brettzelle in px; to_world(px) -> Weltpunkt auf
-## dem Tisch. Nur ein neuer Grundriß baut.
-func setup(store: Rect2, cell: float, to_world: Callable) -> void:
+## dem Tisch; rows × cols Plätze (der Verschmelzer hat eine Reihe). Nur ein neuer Grundriß baut.
+func setup(store: Rect2, cell: float, to_world: Callable, rows := StampStoreView.ROWS, cols := StampStoreView.COLS) -> void:
 	var key := var_to_str([store, cell])
 	if key == _built_key:
 		return
 	_built_key = key
 	_store_px = store
 	_cell = cell
+	_rows = rows
+	_cols = cols
 	_to_world = to_world
 	for child in get_children():
 		child.free()
@@ -86,14 +90,14 @@ func setup(store: Rect2, cell: float, to_world: Callable) -> void:
 	var maw_rims: Array[Transform3D] = []
 	var walls: Array[Transform3D] = []
 	var lines: Array[Transform3D] = []
-	for row in StampStoreView.ROWS:
+	for row in _rows:
 		var a := _world_rect(StampStoreView.slot_rect_in(store, cell, row, 0))
-		var b := _world_rect(StampStoreView.slot_rect_in(store, cell, row, StampStoreView.COLS - 1))
+		var b := _world_rect(StampStoreView.slot_rect_in(store, cell, row, _cols - 1))
 		var span := a.merge(b)
 		# Die Reihen-Lichtlinie an der Vorderkante der Reihe (Welt −X).
 		lines.append(StationParts.cube(Vector3(ROW_LINE, 0.01, span.size.y - 0.4),
 			Vector3(span.position.x + 0.05, TOP + 0.005, span.get_center().y)))
-		for col in StampStoreView.COLS:
+		for col in _cols:
 			var win := _world_rect(StampStoreView.window_rect_in(store, cell, row, col))
 			var wc := win.get_center()
 			screens.append(StationParts.cube(Vector3(win.size.x, WINDOW_H, win.size.y), Vector3(wc.x, TOP + WINDOW_H * 0.5, wc.y)))
@@ -125,10 +129,10 @@ func _deck_boxes(w: Rect2) -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	var y := TOP - POCKET * 0.5
 	var bands: Array = []
-	for row in StampStoreView.ROWS:
+	for row in _rows:
 		var gaps: Array = []
 		var band := Rect2()
-		for col in StampStoreView.COLS:
+		for col in _cols:
 			var maw := _world_rect(StampStoreView.maw_rect_in(_store_px, _cell, row, col))
 			band = maw if col == 0 else band.merge(maw)
 			gaps.append(Vector2(maw.position.y, maw.end.y))
@@ -184,7 +188,7 @@ func clip_plane() -> Plane:
 
 ## So weit schaut der Riegel in (row, col) gerade heraus.
 func slot_out(row: int, col: int) -> float:
-	var i := row * StampStoreView.COLS + col
+	var i := row * _cols + col
 	return _out[i] if i >= 0 and i < _out.size() else OUT_REST
 
 ## state: {slots: [ROWS × COLS StampStoreView.slot_state]}. Der EINE Schreiber: Fenster nur bei
@@ -263,7 +267,7 @@ func _write_window(i: int, want: Dictionary) -> void:
 	var gain := AWAY_DIM if bool(want.get("away", false)) else 1.0
 	var tint: Color = want.get("tint", Color.WHITE)
 	if want.has("rarity"):
-		var bar := _world_rect(StampStoreView.rarity_rect_in(_store_px, _cell, i / StampStoreView.COLS, i % StampStoreView.COLS))
+		var bar := _world_rect(StampStoreView.rarity_rect_in(_store_px, _cell, i / _cols, i % _cols))
 		var mid := bar.get_center()
 		StationParts.box(host, "Seltenheit", Vector3(bar.size.x, RARITY_H, bar.size.y),
 			Vector3(mid.x, TOP + RARITY_H * 0.5, mid.y) - host.position, StationParts.lit(Color((want["rarity"] as Color) * gain, 1.0)))

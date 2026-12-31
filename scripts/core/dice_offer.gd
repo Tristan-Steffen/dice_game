@@ -152,16 +152,17 @@ static func roll_soul_cards(card_pack: CardPack, owned: Array[String],
 		out.append(Pack.essence_card(soul))
 	return CardPack.shuffled(out, rng)
 
-## Eine handelbare Essenz GENAU dieser Seltenheit, kein Unikat aus owned ("" = keine).
+## Eine handelbare Essenz GENAU dieser Seltenheit, kein Unikat aus owned ("" = keine); Ausgebautes fällt öfter.
 static func roll_tradeable_soul(owned: Array[String], rarity: int,
-		rng: RandomNumberGenerator = null) -> String:
+		rng: RandomNumberGenerator = null, paths := {}) -> String:
 	var pool: Array[Essence] = []
 	for essence in Essence.tradeable():
 		if int(essence.rarity) == rarity and not (essence.unique and owned.has(essence.id)):
 			pool.append(essence)
 	if pool.is_empty():
 		return ""
-	return pool[mini(int(_unit(rng) * pool.size()), pool.size() - 1)].id
+	var drawn := CardPack.pulled(pool, ItemPath.ESSENCE, paths)
+	return (drawn[mini(int(_unit(rng) * drawn.size()), drawn.size() - 1)] as Essence).id
 
 ## Eine Essenz dieser Seltenheit; leer weicht sie nach unten bis floor, dann nach oben aus.
 static func _soul_for(rarity: int, floor_rarity: int, secret: bool, taken: Array[String],

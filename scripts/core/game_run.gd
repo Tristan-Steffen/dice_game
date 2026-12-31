@@ -1315,6 +1315,80 @@ func press_cards(plan: Array, rng: RandomNumberGenerator = null, discharge := fa
 	return {"steps": steps, "free": grounded, "burned": burned, "kept": kept, "residual": residual,
 		"energy": paid, "money": recovered, "sit_out": sit_out_next if discharge and rig.overvoltage() else -1}
 
+# --- Der VERSCHMELZER (Plan docs/plan_verschmelzer.md) ---------------------------------------
+# Drei Stempel derselben Sorte und Seltenheit werden EIN zufälliger der nächsten.
+
+const MERGE_COUNT := 3
+## Höher geht es nicht: legendär bleibt Fund.
+const MERGE_TOP := Pack.RARITY_EPIC
+
+## Die Sorte, unter der ein Stempel verschmilzt ("" = nie: Sonderbestand).
+static func merge_sort(pack: Pack) -> String:
+	if pack == null:
+		return ""
+	if pack.targets_die():
+		return CardPack.SORT_SOUL
+	var shelf := Pack.shelf_of(pack)
+	return "" if shelf == Pack.SHELF_SPECIAL else shelf
+
+## Warum dieser Stempel nicht zu den schon gesteckten paßt ("" = er paßt): "merge_missing", "merge_special",
+## "merge_top", "merge_full", "merge_unlike".
+func merge_refusal(uid: int, laid: Array[int] = []) -> String:
+	var pack := pack_by_uid(uid)
+	if pack == null or laid.has(uid):
+		return "merge_missing"
+	if merge_sort(pack) == "":
+		return "merge_special"
+	if pack.rarity >= MERGE_TOP:
+		return "merge_top"
+	if laid.size() >= MERGE_COUNT:
+		return "merge_full"
+	var first := pack_by_uid(laid[0]) if not laid.is_empty() else null
+	if first != null and (merge_sort(first) != merge_sort(pack) or first.rarity != pack.rarity):
+		return "merge_unlike"
+	return ""
+
+## Warum sich diese uids nicht verschmelzen lassen ("" = es geht).
+func merge_error(uids: Array[int]) -> String:
+	if not shop_open():
+		return "block"
+	var laid: Array[int] = []
+	for uid in uids:
+		var refusal := merge_refusal(uid, laid)
+		if refusal != "":
+			return refusal
+		laid.append(uid)
+	return "" if laid.size() == MERGE_COUNT else "merge_count"
+
+## Verschmilzt die drei; das Ergebnis liegt dann schon im Lager. null = nichts gebucht.
+func merge_packs(uids: Array[int], rng: RandomNumberGenerator = null) -> Pack:
+	if merge_error(uids) != "":
+		return null
+	var first := pack_by_uid(uids[0])
+	var rarity := first.rarity + 1
+	var result: Pack = null
+	match merge_sort(first):
+		CardPack.SORT_SOUL:
+			result = Pack.essence_card(DiceOffer.roll_tradeable_soul(owned_essence_ids(), rarity, rng, paths))
+		Engraving.CATEGORY_NUMBER:
+			result = Pack.number_pack(rng, rarity)
+		Engraving.CATEGORY_MATERIAL:
+			result = Pack.material_pack(rng, rarity)
+	if result == null:
+		return null
+	lift_pack(result, rng)
+	# EINE Ladung: sonst gäben drei fast leere Stempel mehr Prägungen zurück, als sie kosten.
+	if not result.targets_die():
+		result.charges_max = 1
+		result.charges = 1
+	for uid in uids:
+		owned_packs.remove_at(pack_index_of(uid))
+	# Vor den Wartenden: das Ergebnis hat seinen Platz selbst frei gemacht.
+	_stash_pack(result)
+	_admit_waiting()
+	packs_changed.emit()
+	return result
+
 # --- Steckplätze: Module in den Kombinations-Reihen --------------------------
 
 ## Steckplätze einer Reihe (ComboRows.SLOTS_PER_ROW), alle von Anfang an offen.
