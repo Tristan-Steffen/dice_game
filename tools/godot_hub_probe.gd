@@ -2,7 +2,8 @@ extends SceneTree
 ## Sichtprobe der HEIMSEITE des Hubs und der Zähler BASIS und MULT in der Grube: Laden, Etappe ohne Hand, liegender Wurf,
 ## Hand am Balken, Ziel-Etappe, wartendes Prestige-Angebot. Je Lage ein Bild von Grube, Hub und Übersicht. Aufruf (Ordner nach --):
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 6000 --script tools/godot_hub_probe.gd -- vorher
-## Bilder: E:/Generated Images/Fumble/Prestige/<Ordner>/
+## Bilder: E:/Generated Images/Fumble/Prestige/<Ordner>/; mit dem Ordner „viertel“ nur die Stände der vier Viertel, nach
+## E:/Generated Images/Fumble/viertel/.
 
 const IDLE := 0
 const ASSIGN := 4
@@ -10,11 +11,15 @@ const ASSIGN := 4
 var out := "E:/Generated Images/Fumble/Prestige/hub/"
 var game: Node
 var run: GameRun
+var quarters_only := false
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
 		out = "E:/Generated Images/Fumble/Prestige/%s/" % args[0]
+		quarters_only = args[0] == "viertel"
+		if quarters_only:
+			out = "E:/Generated Images/Fumble/viertel/"
 	DirAccess.make_dir_recursive_absolute(out)
 	load("res://scripts/scene_root.gd").prestige_path = "user://probe_hub.cfg"  # nie die Datei des Spielers
 	game = (load("res://scenes/scene_root.tscn") as PackedScene).instantiate()
@@ -96,6 +101,72 @@ func _point_at_bar(i: int) -> void:
 	game.set("probe_pointer", _pointer_for((game.get("table_screen") as TableScreen).bar_center(i)))
 	await _wait(0.3)
 
+## Stellt Viertel quarter in seine Etappe stage (1..3): done = Level der früheren, level im laufenden.
+func _set_quarter(quarter: int, stage: int, done: Array, level: int) -> void:
+	run.quarter_levels.assign(done)
+	var number := (quarter - 1) * Stage.STAGES_PER_GOAL + stage
+	run.stage_number = number
+	run.stages_won = number - 1
+	run.stage.number = number
+	run.stage.goal_stage = Stage.is_goal_stage(number)
+	run.stage.quarter = quarter
+	run.stage.base = run.quarter_base(quarter)
+	run.stage.target = run.goal_level()
+	run.stage.bars[Stage.CENTER]["runs"] = run.stage.base + level
+	run.stage.bars[Stage.CENTER]["goal"] = 12345.0 * quarter
+
+func _play_quarters() -> void:
+	game.call("_start_stage")
+	await _until("etappe", func() -> bool: return run.stage_running())
+	await _wait(1.8)
+	await _both("q1_frisch")
+	_set_quarter(1, 3, [], 14)
+	await _wait(1.0)
+	await _both("q1_14")
+	Engine.time_scale = 1.0
+	await _zoom(CameraRig.Mode.HUB)
+	_set_quarter(2, 2, [14], 4)
+	for t in 5:
+		await _wait(0.28)
+		await _shot("q2_wechsel_%d" % t)
+	Engine.time_scale = 3.0
+	await _wait(2.0)
+	await _both("q2_4")
+	await _hover("run", "q2_gezeigt_hub")
+	await _zoom(CameraRig.Mode.OVERVIEW)
+	await _shot("q2_uebersicht")
+	_set_quarter(3, 1, [14, 12], 0)
+	await _wait(2.0)
+	_set_quarter(4, 3, [14, 12, 10], 9)
+	await _wait(2.0)
+	await _both("q4_9_von_14")
+	run.stage.bars[Stage.CENTER]["runs"] = 52
+	await _wait(1.0)
+	await _both("q4_laufziel")
+	_set_quarter(2, 2, [14], 9)
+	run.stage.bars[Stage.CENTER]["goal"] = 25.0
+	run.stage.bars[Stage.CENTER]["cost"] = 2020.0
+	await _wait(1.0)
+	await _zoom(CameraRig.Mode.PIT)
+	await _throw()
+	var dice: DiceController = game.get("dice")
+	for i in dice.count():
+		dice.set_selected(i, true)
+	await _wait(0.4)
+	for i in dice.count():
+		if int(game.get("phase")) == IDLE:
+			game.call("_on_take_button_pressed")
+			await process_frame
+			if int(game.get("phase")) == IDLE:
+				dice.set_selected(i, false)
+				await process_frame
+	await _until("wahl", func() -> bool: return int(game.get("phase")) == ASSIGN)
+	await _wait(0.6)
+	await _point_at_bar(Stage.CENTER)
+	await _shot("q2_wahl_mitte_grube")
+	print("PROBE fertig")
+	quit()
+
 func _play() -> void:
 	seed(11)
 	Engine.time_scale = 3.0
@@ -105,6 +176,9 @@ func _play() -> void:
 	await _wait(2.0)
 	run = game.get("run")
 	game.set("probe_pointer", Vector2(640, 715))
+	if quarters_only:
+		await _play_quarters()
+		return
 	await _both("1_laden")
 	await _hover("goal", "1_ziel_gezeigt_hub")
 	await _hover("worth", "1_prestige_gezeigt_hub")

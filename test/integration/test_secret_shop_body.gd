@@ -279,7 +279,14 @@ func test_each_ware_lies_in_a_bed_cut_to_its_size() -> void:
 	assert_null(body.bed(1), "ein leeres Fach trägt kein Bett")
 	_forgive_hologram_frees()
 
-## Bis zur ersten gewonnenen Etappe deckt das Siegel den Tresor; dann fährt es weg, danach kommt das Fach.
+## Die gravierte Zeile bleibt im Zierrahmen.
+func test_the_seal_text_stays_inside_its_frame() -> void:
+	var line := body._seal.get_node("Zeile") as Label3D
+	var frame := body._seal.get_node("Zierrahmen") as MeshInstance3D
+	assert_eq(line.text, SecretShopBody.SEAL_TEXT)
+	assert_lt(line.get_aabb().size.x, frame.get_aabb().size.z - 0.5)
+
+## Bis zum Ende des ersten Viertels deckt das Siegel den Tresor; dann fährt es weg, danach kommt das Fach.
 func test_the_seal_covers_the_vault_until_the_first_stage_is_won() -> void:
 	var bays := _bays()
 	var opened: Dictionary = bays[2]

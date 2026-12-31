@@ -129,11 +129,11 @@ func _begin_stage() -> void:
 	await _until("fahrt", func() -> bool: return not rig.is_animating)
 	await _wait(0.5)
 
-## Gewinnt die laufende Etappe (vorher füllt eine Hand die Mitte bis level) und kassiert; true = danach steht ein Angebot.
+## Gewinnt die laufende Etappe (vorher füllt eine Hand die Mitte bis zu diesem Level des Viertels) und kassiert; true = danach steht ein Angebot.
 func _win_stage(level := 0) -> bool:
 	if run.stage.level() < level:
 		game.call("_preselect_block")
-		run.book_hand(run.stage.points_to(level), "", Stage.CENTER)
+		run.book_hand(run.stage.points_to(run.stage.base + level), "", Stage.CENTER)
 	game.call("_on_debug_win_stage")
 	await _until("gewonnen", func() -> bool: return _phase() == PAYOUT)
 	var ledger := game.get("payout_ledger") as PayoutLedgerView
@@ -156,7 +156,7 @@ func _offer_line(tag: String) -> void:
 	var words: Array[String] = []
 	for card: Dictionary in run.offer.get("cards", []):
 		words.append("%s [%s] gegen [%s] charm=%s block=%s" % [card["id"], card["gives"], card["takes"], card["needs_charm"], card["needs_block"]])
-	print("PROBE %s: %s Vorsprung %s Ziel %s -> %s | %s" % [tag, run.offer.get("kind"), run.offer.get("lead"), run.offer.get("goal"),
+	print("PROBE %s: %s Vorsprung %s Ziel (%s) %s -> %s | %s" % [tag, run.offer.get("kind"), run.offer.get("lead"), run.offer.get("of"), run.offer.get("goal"),
 		run.offer.get("goal_after"), " · ".join(words)])
 
 func _card_of(id: String) -> int:

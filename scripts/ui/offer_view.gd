@@ -1,6 +1,6 @@
 class_name OfferView
 extends Control
-## Die ANGEBOTS-Seite des Hubs, nach dem Kassieren und vor dem Laden: die Lage, was mit dem Ziel geschieht, bis zu drei
+## Die ANGEBOTS-Seite des Hubs, nach dem Kassieren und vor dem Laden: die Lage, was mit Laufziel oder Viertelziel geschieht, bis zu drei
 ## Karten mit GIBT und NIMMT, ABLEHNEN. Nimmt eine Karte einen Block, fragt die Seite erst nach ihm. Meldet nur, bucht nichts.
 
 ## block = −1, wenn die Karte keinen nimmt.
@@ -8,9 +8,12 @@ signal picked(index: int, block: int)
 signal declined
 
 const KICKER := "ANGEBOT"
-const GOAL_WORD := "Nächstes Ziel"
-const RAISE_NOTE := "Jede Karte hebt\nalle späteren Ziele"
-const RELIEF_NOTE := "Nur dieses eine Ziel"
+const RUN_WORD := "Laufziel"
+const QUARTER_WORD := "Viertelziel"
+const RAISE_NOTE := "Jede Karte hebt\ndas Laufziel"
+const RELIEF_NOTE := "Nur dieses Viertel"
+## Im letzten Viertel sinkt beides, sonst hülfe der Nachlaß dem nicht, dem das Laufziel fehlt.
+const RELIEF_BOTH_NOTE := "Das Laufziel\nsinkt mit"
 const GIVES_WORD := "GIBT"
 const TAKES_WORD := "NIMMT"
 const TAKE_WORD := "NEHMEN"
@@ -145,16 +148,28 @@ static func shifts(offer: Dictionary) -> bool:
 static func goal_text(offer: Dictionary) -> String:
 	return "%d → %d" % [int(offer["goal"]), int(offer["goal_after"])] if shifts(offer) else ""
 
+static func goal_word(offer: Dictionary) -> String:
+	return RUN_WORD if offer["of"] == RunOffer.OF_RUN else QUARTER_WORD
+
+static func in_last_quarter(offer: Dictionary) -> bool:
+	return int(offer["quarter"]) >= Stage.QUARTERS
+
+## Was die Änderung trifft, neben den Zahlen.
+static func note_text(offer: Dictionary) -> String:
+	if int(offer["goal_after"]) > int(offer["goal"]):
+		return RAISE_NOTE
+	return RELIEF_BOTH_NOTE if in_last_quarter(offer) else RELIEF_NOTE
+
 ## Was eine Karte kostet; im Vorsprung ist der Preis die Hebung.
 static func takes_text(offer: Dictionary, card: Dictionary) -> String:
 	var takes := String(card.get("takes", ""))
 	if takes == "" and int(offer.get("shift", 0)) > 0:
-		return "Jedes spätere Ziel +%d Level" % int(offer["shift"])
+		return "Laufziel +%d Level" % int(offer["shift"])
 	return takes if takes != "" else "Nichts"
 
 ## Die Bedingung unter einem Prestige-Angebot.
-static func condition_text(offer: Dictionary, card: Dictionary) -> String:
-	return "Zählt erst ab Level %d" % int(offer["goal_after"]) if card["id"] == RunOffer.PRESTIGE else ""
+static func condition_text(card: Dictionary) -> String:
+	return "Zählt nach dem nächsten Viertel" if card["id"] == RunOffer.PRESTIGE else ""
 
 ## Der Satz unter dem Zeiger.
 static func card_hint(offer: Dictionary, card: Dictionary) -> String:
@@ -166,16 +181,20 @@ static func card_hint(offer: Dictionary, card: Dictionary) -> String:
 		return PackChoiceView.title_of(pack) + ": " + PackChoiceView.effect_of(pack)
 	match String(card["id"]):
 		RunOffer.PRESTIGE:
-			return "Endet der Lauf vor Level %d, zahlt diese Karte nichts." % int(offer["goal_after"])
+			return "Endet der Lauf vor dem Ende des nächsten Viertels, zahlt diese Karte nichts."
 		RunOffer.PROJECTOR:
 			return "Ein Platz mehr für einen Charm, für den ganzen Lauf."
 		RunOffer.SWAP_BLOCK_PROJECTOR:
 			return "Du wählst den Block. Er spielt in diesem Lauf nie wieder."
 		RunOffer.RELIEF_BLOCK:
-			return "Das nächste Ziel sinkt. Du wählst den Block, der dafür geht."
+			return relief_text(offer) + " Du wählst den Block, der dafür geht."
 		RunOffer.RELIEF_PROJECTOR:
-			return "Das nächste Ziel sinkt. Sind alle Projektoren belegt, wählst du den Charm, der geht."
+			return relief_text(offer) + " Sind alle Projektoren belegt, wählst du den Charm, der geht."
 	return ""
+
+static func relief_text(offer: Dictionary) -> String:
+	return "Viertelziel und Laufziel sinken um %d." % -int(offer["shift"]) if in_last_quarter(offer) \
+		else "Nur dieses Viertelziel sinkt, das Laufziel bleibt."
 
 static func mark_of(card: Dictionary) -> String:
 	if String(card.get("essence", "")) != "":
@@ -235,9 +254,9 @@ func _build_goal(box: Rect2, k: float) -> void:
 	var tint := RAISE_TINT if raised else CasinoStyle.CARD_BONUS
 	var panel := PrestigeView.put_panel(_page, box, k, Color(tint, 0.7))
 	var high := box.size.y
-	PrestigeView.put_label(panel, Rect2(26.0 * k, 0.0, 260.0 * k, high), GOAL_WORD, 36.0 * k, PrestigeView.INK)
+	PrestigeView.put_label(panel, Rect2(26.0 * k, 0.0, 260.0 * k, high), goal_word(_offer), 36.0 * k, PrestigeView.INK)
 	goal_label = PrestigeView.put_label(panel, Rect2(296.0 * k, 0.0, 300.0 * k, high), goal_text(_offer), 68.0 * k, tint, HORIZONTAL_ALIGNMENT_CENTER)
-	goal_note = PrestigeView.put_label(panel, Rect2(616.0 * k, 0.0, 320.0 * k, high), RAISE_NOTE if raised else RELIEF_NOTE, 34.0 * k,
+	goal_note = PrestigeView.put_label(panel, Rect2(616.0 * k, 0.0, 320.0 * k, high), note_text(_offer), 34.0 * k,
 		PrestigeView.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, true)
 
 func _build_cards(plan: Dictionary, k: float) -> void:
@@ -259,7 +278,7 @@ func _build_card(box: Rect2, card: Dictionary, k: float) -> Panel:
 	var mark := PrestigeView.put_mark(frame, Rect2(26.0 * k, 26.0 * k, 96.0 * k, 96.0 * k), mark_of(card), tint)
 	if mark.kind == PrestigeView.Mark.GOAL:
 		mark.word = "−%d" % (int(_offer["goal"]) - int(_offer["goal_after"]))
-	var condition := condition_text(_offer, card)
+	var condition := condition_text(card)
 	PrestigeView.put_label(panel, Rect2(192.0 * k, 16.0 * k, 122.0 * k, 88.0 * k), GIVES_WORD, 31.0 * k, CasinoStyle.CARD_BONUS)
 	PrestigeView.put_label(panel, Rect2(318.0 * k, 16.0 * k, 404.0 * k, (50.0 if condition != "" else 88.0) * k), String(card["gives"]),
 		40.0 * k, tint, HORIZONTAL_ALIGNMENT_LEFT, condition == "")

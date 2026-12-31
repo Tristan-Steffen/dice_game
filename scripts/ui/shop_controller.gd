@@ -50,6 +50,10 @@ const PATCH_WORD := "PATCH"
 const WAY_WORD := "AUSBAU"
 ## Der Platz eines Ausbaus, dessen Charm fort ist oder schon einen trägt.
 const LAPSED_TEXT := "LEER"
+## Der Platz einer Ware, die der Spieler für den Lauf ausgeschlossen hat.
+const IGNORED_TEXT := "IGNORIERT"
+const IGNORE_HINT := "Mittelklick ignoriert sie für den ganzen Lauf."
+const IGNORED_BODY := "Liegt in diesem Lauf nicht mehr aus. Mittelklick nimmt das zurück, bis zum nächsten Nachschub oder Besuch."
 const HOLD_HINT := "Rechtsklick sperrt sie für später."
 const HELD_HINT := "Gesperrt: bleibt bis zum Kauf liegen. Rechtsklick gibt sie frei."
 const SWAP_HINT := "Projektoren voll: ein Charm weicht für seinen Verkaufswert."
@@ -240,6 +244,20 @@ func toggle_hold(kind: String, index: int) -> bool:
 		return false
 	set_held(kind, index, not is_held(kind, index))
 	return true
+
+## Mittelklick auf einen Charm-Platz: ignorieren, auf dem leeren Platz zurücknehmen. false = dort geht beides nicht.
+func toggle_ignore(index: int) -> bool:
+	if run == null or spread == null or not selling:
+		return false
+	if not (ShopStock.unignore(run, spread, index) if is_ignored(index)
+			else _charm_lies(index) and ShopStock.ignore(run, spread, index)):
+		return false
+	_vitrine_grade = GRADE_STAND
+	_show()
+	return true
+
+func is_ignored(index: int) -> bool:
+	return spread != null and spread.ignored.has(index)
 
 func _wares() -> Array:
 	var out: Array = []
@@ -524,6 +542,8 @@ func charm_sign(index: int) -> Dictionary:
 		out.merge({"word": WAY_WORD if charm.way != "" else String(Lexikon.CHARM_RARITY_NAMES[charm.rarity]).to_upper(), "gem": shade,
 			"word_tint": JewelParts.INK if JewelParts.is_plain(shade) else shade.lerp(JewelParts.INK, 0.25),
 			"word_share": 0.64}, true)
+	elif selling and is_ignored(index):
+		out.merge({"state": IGNORED_TEXT, "price_color": ShopPlaceBody.GREY}, true)
 	elif selling and _way_fell(index):
 		out.merge({"state": LAPSED_TEXT, "price_color": ShopPlaceBody.GREY}, true)
 	return out
@@ -543,6 +563,8 @@ func charm_affordable(index: int) -> bool:
 func charm_tag_text(index: int) -> String:
 	if index < 0 or index >= charm_options.size():
 		return ""
+	if is_ignored(index):
+		return IGNORED_TEXT.to_lower()
 	if _way_fell(index):
 		return LAPSED_TEXT.to_lower()
 	if charm_bought[index]:
@@ -596,6 +618,10 @@ func pack_info(seat: int) -> Dictionary:
 
 ## Die Auskunft eines Charm-Platzes ({} = leer).
 func charm_info(index: int) -> Dictionary:
+	if is_ignored(index):
+		var out_of_run := charm_options[index]
+		return {"title": "%s%s · %s" % [out_of_run.display_name, " · " + WAY_WORD if out_of_run.way != "" else "", IGNORED_TEXT],
+			"body": IGNORED_BODY, "price": "", "price_color": CasinoStyle.MONEY, "net": null}
 	var stock := charm_stock()
 	if index < 0 or index >= stock.size() or stock[index] == null:
 		return {}
@@ -615,9 +641,11 @@ func charm_info(index: int) -> Dictionary:
 	out["body"] = PathText.with_hover(_with_hold_hint(body, index), ItemPath.charm(charm.id))
 	return out
 
-## Der Hinweis auf die Sperre weicht als erster, wenn der Text sonst unlesbar klein würde.
+## Die Hinweise weichen, wenn der Text sonst unlesbar klein würde: erst Ignorieren, dann die Sperre.
 func _with_hold_hint(body: String, index: int) -> String:
 	var whole := body + _hold_hint("charm", index)
+	if selling and SecretShopInfoView.fits(whole + " " + IGNORE_HINT):
+		return whole + " " + IGNORE_HINT
 	return whole if SecretShopInfoView.fits(whole) else body
 
 # --- Das PATCH-FELD -------------------------------------------------------------------
@@ -782,10 +810,7 @@ func idle_info() -> Dictionary:
 func status_line() -> String:
 	if run == null:
 		return ""
-	var number := run.stages_won + 1
-	var due := Stage.goal_index(number) * Stage.STAGES_PER_GOAL
-	var next := "%s Etappe %d: Level %d" % ["Jetzt das Ziel," if due == number else "Ziel in", due, run.goal_level()]
-	return "Geld %s · %s · Lager %d frei · Charms %d/%d" % [signed_money(run.money), next,
+	return "Geld %s · %s · Lager %d frei · Charms %d/%d" % [signed_money(run.money), StageText.shop_line(run.stage_state()),
 		run.store_free(), run.owned_charms.size(), run.charm_capacity()]
 
 ## „Kontostand −$23 · Rahmen −$50“ (samt Rabatt), solange Schulden stehen; sonst "".

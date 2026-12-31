@@ -8,6 +8,9 @@ const AHEAD := "ahead"
 const ON_TRACK := "on_track"
 const BEHIND := "behind"
 
+const OF_RUN := "run"
+const OF_QUARTER := "quarter"
+
 # --- Karten ---
 const ESSENCE := "essence"
 const PROJECTOR := "projector"
@@ -29,7 +32,7 @@ const TAKES_PROJECTOR: Array[String] = [SWAP_PROJECTOR_ESSENCE, RELIEF_PROJECTOR
 const TAKES_BLOCK: Array[String] = [SWAP_BLOCK_PROJECTOR, RELIEF_BLOCK]
 
 # --- Zahlen, alle ungemessen ---
-## Ab so vielen Leveln über dem erreichten Ziel gilt VORSPRUNG; die Hebung ist der Vorsprung durch RAISE_SHARE.
+## Ab so vielen Leveln über dem Viertelziel gilt VORSPRUNG; das LAUFZIEL steigt dann um den Vorsprung durch RAISE_SHARE.
 const AHEAD_FROM := 5
 const RAISE_SHARE := 2
 ## RÜCKSTAND: vor der Ziel-Etappe fehlt mehr als der BEHIND_FROM-te Teil des Abschnitts.
@@ -59,24 +62,25 @@ static func roll(run: GameRun, rng: RandomNumberGenerator = null) -> Dictionary:
 	out["cards"] = cards
 	return out if not cards.is_empty() else {}
 
-## Die Lage ohne Karten. Im Rückstand zählt lead gegen das kommende Ziel, sonst gegen das eben erreichte.
+## Die Lage ohne Karten. Im Rückstand zählt lead gegen das kommende Viertelziel, sonst gegen das eben erreichte. of nennt,
+## welches Ziel goal und goal_after meinen: OF_RUN das Laufziel, OF_QUARTER das des Viertels.
 static func situation_of(run: GameRun) -> Dictionary:
 	var stage := run.stage
-	if stage == null or stage.phase != Stage.Phase.WON:
+	if stage == null or stage.phase != Stage.Phase.WON or run.run_won():
 		return {}
 	var goal := run.goal_level()
 	if stage.goal_stage:
 		var lead := stage.level() - stage.target
 		if lead >= AHEAD_FROM:
-			return _situation(AHEAD, lead, lead / RAISE_SHARE, goal)
-		return _situation(ON_TRACK, lead, 0, goal)
-	var missing := goal - stage.level()
-	if Stage.is_goal_stage(stage.number + 1) and missing * BEHIND_FROM > goal - run.last_goal:
-		return _situation(BEHIND, -missing, -RELIEF, goal)
+			return _situation(run, AHEAD, lead, lead / RAISE_SHARE, run.run_goal(), OF_RUN)
+		return _situation(run, ON_TRACK, lead, 0, goal)
+	var missing := goal - (run.run_level() - run.quarter_base(run.current_quarter()))
+	if Stage.is_goal_stage(stage.number + 1) and missing * BEHIND_FROM > goal:
+		return _situation(run, BEHIND, -missing, -RELIEF, goal)
 	return {}
 
-static func _situation(kind: String, lead: int, shift: int, goal: int) -> Dictionary:
-	return {"kind": kind, "lead": lead, "shift": shift, "goal": goal, "goal_after": goal + shift}
+static func _situation(run: GameRun, kind: String, lead: int, shift: int, goal: int, of := OF_QUARTER) -> Dictionary:
+	return {"kind": kind, "of": of, "quarter": run.current_quarter(), "lead": lead, "shift": shift, "goal": goal, "goal_after": goal + shift}
 
 ## Läßt sich diese Karte gerade geben und bezahlen? Dieselbe Prüfung beim Auslegen und beim Buchen.
 static func can_fulfil(run: GameRun, id: String) -> bool:
@@ -127,7 +131,7 @@ static func _gives_text(id: String, essence: String, pack: Pack, situation: Dict
 			return "Prestige ×%s" % ScoreBreakdown.format_add(Prestige.DEAL_BONUS)
 		SWAP_ENERGY_STAMP:
 			return "Legendärer Stempel: %s" % pack.stamp.value_word()
-	return "Ziel %d → %d" % [situation["goal"], situation["goal_after"]]
+	return "%s %d → %d" % ["Laufziel" if situation["of"] == OF_RUN else "Viertelziel", situation["goal"], situation["goal_after"]]
 
 static func _takes_text(run: GameRun, id: String) -> String:
 	if TAKES_PROJECTOR.has(id):

@@ -346,6 +346,29 @@ func test_the_upgrade_info_says_now_then_and_never_again() -> void:
 	assert_eq(shop.way_target(0), 0)
 	assert_eq(shop.way_target(1), -1, "ein gewöhnlicher Charm meint keinen Projektor")
 
+func test_a_middle_click_ignores_and_takes_it_back() -> void:
+	_force_charm_options([Charm.rabbits_foot(), Charm.cash_discount()])
+	assert_string_contains(String(shop.charm_info(0)["body"]), ShopController.IGNORE_HINT)
+	assert_true(shop.toggle_ignore(0))
+	assert_null(shop.charm_stock()[0])
+	assert_eq(shop.charm_sign(0)["state"], ShopController.IGNORED_TEXT)
+	assert_eq(shop.charm_info(0)["title"], "Hasenpfote · IGNORIERT")
+	assert_false(shop.can_hold("charm", 0))
+	var money := run.money
+	shop.buy_charm(0)
+	assert_eq(run.money, money, "nicht mehr käuflich")
+	assert_true(shop.toggle_ignore(0))
+	assert_not_null(shop.charm_stock()[0])
+	assert_true(run.ignored.is_empty())
+	shop.buy_charm(1)
+	assert_false(shop.toggle_ignore(1), "Gekauftes läßt sich nicht ignorieren")
+	shop.toggle_ignore(0)
+	shop.restock()
+	assert_not_null(shop.charm_stock()[0], "der Nachschub füllt den Platz")
+	assert_false(shop.is_ignored(0))
+	shop.set_selling(false)
+	assert_false(shop.toggle_ignore(0), "nur bei offenem Laden")
+
 func test_a_plain_charm_names_both_ways() -> void:
 	_force_charm_options([Charm.house_joker(), Charm.ladybug()])
 	assert_string_contains(String(shop.charm_info(0)["body"]), PathText.ways_text(Charm.house_joker()))
@@ -650,6 +673,20 @@ func test_the_bet_notice_stands_while_nothing_is_hovered() -> void:
 	assert_string_contains(String(shop.idle_info()["status"]), "$100")
 	shop.set_selling(false)
 	assert_eq(shop.bet_notice, "", "mit der Etappe ist sie fort")
+
+## Auch die längste Stand-Zeile bleibt an der Theke lesbar.
+func test_the_status_names_quarter_and_run() -> void:
+	run.quarter_levels = [14] as Array[int]
+	run.stages_won = 3
+	run.stage_number = 4
+	shop.open()
+	assert_string_contains(shop.status_line(), "Viertel 2: Level 10 bis Etappe 6 · Lauf ")
+	run.quarter_levels = [18, 12, 13] as Array[int]
+	run.stage_number = 10
+	run.money = 12345
+	var info: SecretShopInfoView = add_child_autofree(SecretShopInfoView.new())
+	info.show_idle("THEKE", "", Color.WHITE, shop.status_line())
+	assert_gte(info._idle_status.get_theme_font_size("font_size"), SecretShopInfoView.READABLE_PX, shop.status_line())
 
 func test_a_new_tier_is_announced_once() -> void:
 	run.stages_won = 2

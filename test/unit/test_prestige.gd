@@ -38,6 +38,13 @@ func _run(level: int, stages_won: int, step := 0, deals := 0) -> GameRun:
 	run.prestige_deals = deals
 	return run
 
+## Ein Lauf, der alle vier Viertel geschafft hat.
+func _won(level: int, step := 0) -> GameRun:
+	var run := _run(level, Stage.LAST_STAGE, step)
+	run.stage.phase = Stage.Phase.WON
+	run.quarter_levels = [10, 10, 10, level - 30] as Array[int]
+	return run
+
 func _rich(points := 1.0e6) -> Prestige:
 	var prestige := Prestige.new()
 	prestige.points = points
@@ -115,20 +122,41 @@ func test_best_is_kept_per_step() -> void:
 	assert_false(prestige.book_run(_run(4, 3), false)["best"])
 	assert_eq(prestige.best, {0: 12, 1: 5})
 
+func test_a_win_stands_before_every_loss() -> void:
+	var prestige := Prestige.new()
+	prestige.book_run(_run(70, 11), false)
+	var receipt := prestige.book_run(_won(50), false)
+	assert_eq([receipt["best"], receipt["step_best"], receipt["step_won"], receipt["won"]], [true, 50, true, true], "ein Sieg mit weniger Leveln")
+	receipt = prestige.book_run(_run(90, 11), false)
+	assert_eq([receipt["best"], receipt["step_best"], receipt["step_won"], receipt["won"]], [false, 50, true, false], "keine Niederlage löst ihn ab")
+	assert_false(prestige.book_run(_won(50), false)["best"], "gleich ist kein Rekord")
+	receipt = prestige.book_run(_won(58), false)
+	assert_eq([receipt["best"], receipt["step_best"], receipt["quarters"], receipt["run_goal"]], [true, 58, [10, 10, 10, 28] as Array[int], 50])
+	prestige.book_run(_run(12, 3, 1), false)
+	assert_eq(prestige.records(), {0: {"level": 58, "won": true}, 1: {"level": 12, "won": false}})
+	assert_eq(prestige.record_of(2), {"level": 0, "won": false})
+
+func test_a_win_is_booked_once() -> void:
+	var prestige := Prestige.new()
+	var run := _won(50)
+	assert_true(prestige.book_run(run, false)["won"])
+	assert_eq(prestige.book_run(run, true), {}, "auch nicht beim Schließen des Fensters")
+	assert_eq([prestige.runs, prestige.wins], [1, {0: 50}])
+
 # --- Startkosten --------------------------------------------------------------------
 
-func test_a_step_opens_with_the_first_goal() -> void:
+func test_a_step_opens_with_a_win() -> void:
 	var prestige := Prestige.new()
 	assert_eq(prestige.open_steps(), 0)
-	prestige.book_run(_run(40, 2), false)
-	assert_eq(prestige.open_steps(), 0, "nur das Ziel zählt, nicht das Level")
-	prestige.book_run(_run(7, 3), true)
-	assert_eq(prestige.open_steps(), 1, "auch mit Nachlaß und aufgegeben")
+	prestige.book_run(_run(90, 11), false)
+	assert_eq(prestige.open_steps(), 0, "nur der Sieg zählt, weder Level noch Viertel")
+	prestige.book_run(_won(50), false)
+	assert_eq(prestige.open_steps(), 1)
 	assert_false(prestige.choose_step(2))
 	assert_false(prestige.choose_step(-1))
 	assert_true(prestige.choose_step(1))
 	assert_eq(prestige.step, 1)
-	prestige.book_run(_run(12, 3, 1), false)
+	prestige.book_run(_won(51, 1), false)
 	assert_eq(prestige.open_steps(), 2)
 	assert_eq(prestige.step, 1, "die letzte Wahl bleibt")
 
@@ -187,6 +215,7 @@ func _filled() -> Prestige:
 	prestige.paths = {"charm:house_joker": 2, "essence:krypton": 1}
 	prestige.promised = ["charm:house_joker"]
 	prestige.best = {0: 33, 2: 12}
+	prestige.wins = {0: 31}
 	prestige.cleared = {0: true, 1: true}
 	prestige.step = 2
 	prestige.runs = 7
@@ -202,6 +231,7 @@ func test_a_state_survives_the_file() -> void:
 	assert_eq(read.paths, {"charm:house_joker": 2, "essence:krypton": 1})
 	assert_eq(read.promised, ["charm:house_joker"] as Array[String])
 	assert_eq(read.best, {0: 33, 2: 12})
+	assert_eq(read.wins, {0: 31})
 	assert_eq(read.open_steps(), 2)
 	assert_eq(read.step, 2)
 	assert_eq(read.runs, 7)
@@ -226,6 +256,7 @@ func test_version_one_is_refunded_and_taken_over() -> void:
 	assert_eq(read.levels, {})
 	assert_eq(read.refund_all(), 0.0)
 	assert_eq([read.best, read.cleared, read.step, read.runs], [{0: 33}, {0: true}, 1, 9])
+	assert_eq([read.wins, read.open_steps(), read.record_of(0)], [{}, 1, {"level": 33, "won": false}], "ohne Siege, die freie Stufe bleibt")
 	assert_true(read.save(PATH))
 	assert_eq(Prestige.load_saved(PATH).points, 944.0, "nur einmal")
 
@@ -277,7 +308,7 @@ func test_everything_read_is_checked() -> void:
 		+ "paid={\"projector\": inf, \"restock\": 9.0, \"fremd\": 5.0}\nstart_set=\"even\"\n"
 		+ "paths={\"charm:house_joker\": 99, \"charm:fremd\": 2, \"part:relay\": -1, 4: 1}\npromised=[\"charm:fremd\", 3, \"part:relay\", \"part:relay\"]\n"
 		+ "choice_seed=\"x\"\nremixed=5\nchoice_level=-3\nchoice_points=nan\n"
-		+ "step=50\nbest={0: 12, -1: 5, \"x\": 3, 1: inf, 2: \"y\"}\ncleared=[0, -4, \"z\", 1.5]\nruns=-2\n")
+		+ "step=50\nbest={0: 12, -1: 5, \"x\": 3, 1: inf, 2: \"y\"}\nwins={0: 51, -1: 5, \"x\": 3, 1: 0, 2: nan, 3: \"y\"}\ncleared=[0, -4, \"z\", 1.5]\nruns=-2\n")
 	var read := Prestige.load_saved(PATH)
 	assert_eq(read.points, 0.0)
 	assert_eq(read.levels, {Upgrade.PROJECTOR: 3})
@@ -289,11 +320,12 @@ func test_everything_read_is_checked() -> void:
 	assert_eq(read.step, 1, "höchstens die offene Stufe")
 	assert_eq(read.best[0], 12)
 	assert_false(read.best.has(-1) or read.best.has("x") or read.best.has(2))
+	assert_eq(read.wins, {0: 51})
 	assert_eq(read.cleared, {0: true})
 	assert_eq(read.runs, 0)
 	assert_true(is_finite(read.refund_all()))
 	for version in [1, 2]:
-		_write(PATH, "[prestige]\nversion=%d\npoints=inf\nlevels=[1]\npaid=2\npaths=[]\nchoices={}\npromised=1\nbest=3\ncleared=\"a\"\nruns=1\n" % version)
+		_write(PATH, "[prestige]\nversion=%d\npoints=inf\nlevels=[1]\npaid=2\npaths=[]\nchoices={}\npromised=1\nbest=3\nwins=[2]\ncleared=\"a\"\nruns=1\n" % version)
 		read = Prestige.load_saved(PATH)
 		assert_true(is_finite(read.points))
 		assert_eq(read.levels, {})

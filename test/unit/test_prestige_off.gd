@@ -5,7 +5,7 @@ extends GutTest
 const Drive := preload("res://test/stage_drive.gd")
 const PATH := "user://test_prestige_off_unit.cfg"
 ## Was ein Lauf ohne Prestige noch schreiben darf.
-const WRITTEN := ["best", "cleared", "runs", "way_stats"]
+const WRITTEN := ["best", "wins", "cleared", "runs", "way_stats"]
 
 func before_each() -> void:
 	Prestige.ENABLED = false
@@ -97,10 +97,11 @@ func test_wiping_keeps_what_the_player_cannot_see() -> void:
 	var prestige := _rich()
 	prestige.way_stats = {CharmWay.JOKER_MULT: [3, 1]}
 	prestige.step = 1
+	prestige.wins = {0: 55}
 	var points := prestige.points
 	prestige.wipe()
-	assert_eq([prestige.best, prestige.cleared, prestige.runs, prestige.step, prestige.start_set, prestige.way_stats],
-		[{}, {}, 0, 0, StartSet.NORMAL, {}])
+	assert_eq([prestige.best, prestige.wins, prestige.cleared, prestige.runs, prestige.step, prestige.start_set, prestige.way_stats],
+		[{}, {}, {}, 0, 0, StartSet.NORMAL, {}])
 	assert_eq(prestige.points, points)
 	assert_false(prestige.levels.is_empty())
 	assert_false(prestige.choices.is_empty())
@@ -135,13 +136,17 @@ func test_every_start_set_is_free() -> void:
 func test_the_end_pays_nothing_but_keeps_the_record() -> void:
 	var prestige := Prestige.new()
 	assert_eq(Prestige.worth_of(_run(30, 6), false), 0.0)
-	var receipt := prestige.book_run(_run(12, 3), false)
-	assert_eq([receipt["level"], receipt["step"], receipt["goals"], receipt["step_best"], receipt["best"], receipt["total"], receipt["choices"]],
-		[12, 0, 1, 12, true, 0.0, 0])
+	var first := _run(12, 3)
+	first.quarter_levels = [11] as Array[int]
+	var receipt := prestige.book_run(first, false)
+	assert_eq([receipt["level"], receipt["step"], receipt["quarters"], receipt["step_best"], receipt["best"], receipt["won"], receipt["total"], receipt["choices"]],
+		[12, 0, [11] as Array[int], 12, true, false, 0.0, 0])
+	first.quarter_levels.append(7)
+	assert_eq(receipt["quarters"], [11] as Array[int], "der Beleg überlebt den Lauf")
 	assert_eq([prestige.points, prestige.choices.size(), prestige.runs], [0.0, 0, 1])
-	assert_eq(prestige.open_steps(), 1, "die nächste Stufe öffnet weiter mit dem ersten Ziel")
+	assert_eq(prestige.open_steps(), 0, "die nächste Stufe öffnet erst ein Sieg")
 	receipt = prestige.book_run(_run(8, 7), true)
-	assert_eq([receipt["best"], receipt["step_best"], receipt["goals"], receipt["given_up"]], [false, 12, 2, true])
+	assert_eq([receipt["best"], receipt["step_best"], receipt["given_up"]], [false, 12, true])
 	var run := _run(3, 0)
 	assert_false(prestige.book_run(run, false).is_empty())
 	assert_eq(prestige.book_run(run, false), {}, "jeder Lauf einmal")
@@ -213,17 +218,22 @@ func test_broken_way_stats_are_dropped() -> void:
 
 # --- Was zu lesen ist -------------------------------------------------------------------
 
+## Ein Eintrag von Prestige.records ohne Sieg.
+func _lost(level: int) -> Dictionary:
+	return {"level": level, "won": false}
+
 func test_the_hub_knows_a_record_instead_of_prestige() -> void:
 	var run := _run(12, 3)
 	var state := run.stage_state()
 	assert_eq([StageText.prestige_card(state), StageText.peek_prestige(state), StageText.choice_marks(state), StageText.peek_choices(state)],
 		[{}, {}, [] as Array[Dictionary], {}])
-	assert_eq(StageText.record_card(state, {0: 29, 1: 40}), {"value": "29", "note": "auf Stufe 1", "tone": StageText.TONE_CALM})
-	assert_eq(StageText.record_card(state, {0: 9})["value"], "12", "der Lauf ist vorbeigezogen")
-	assert_eq(StageText.record_card(state, {0: 9})["tone"], StageText.TONE_GOOD)
+	assert_eq(StageText.record_card(state, {0: _lost(29), 1: _lost(40)}), {"value": "29", "note": "auf Stufe 1", "tone": StageText.TONE_CALM})
+	assert_eq(StageText.record_card(state, {0: _lost(9)})["value"], "12", "der Lauf ist vorbeigezogen")
+	assert_eq(StageText.record_card(state, {0: {"level": 9, "won": true}})["value"], "9", "ein geschaffter steht davor")
+	assert_eq(StageText.record_card(state, {0: _lost(9)})["tone"], StageText.TONE_GOOD)
 	assert_eq(StageText.record_card(GameRun.new_run().stage_state(), {})["value"], "–")
 	Prestige.ENABLED = true
-	assert_eq(StageText.record_card(state, {0: 29}), {})
+	assert_eq(StageText.record_card(state, {0: _lost(29)}), {})
 	assert_eq(StageText.choice_marks(state).size(), RunChoices.MARKS.size())
 
 const DEAD_WORDS := ["Prestige", "Freiwurf", "Versicherung", "Zugabe", "Zweiter Druck", "Zusage", "Wahlen"]

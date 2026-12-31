@@ -262,8 +262,9 @@ static func state_of(prestige: Prestige, unsaved := false) -> Dictionary:
 			out["affordable"][each] += int(entry["can_buy"])
 			out["can_refund"] = bool(out["can_refund"]) or int(entry["level"]) > 0
 	for step in prestige.open_steps() + 2:
+		var record := prestige.record_of(step)
 		out["steps"].append({"step": step, "bonus": Prestige.step_bonus(step), "cost": Stage.COST_START * Prestige.start_scale(step),
-			"best": int(prestige.best.get(step, 0)), "open": step <= prestige.open_steps()})
+			"best": record["level"], "won": record["won"], "open": step <= prestige.open_steps()})
 	return out
 
 ## {id, name, text, now, next, price (< 0 = fertig), level, max, can_buy}; eine Kombination trägt now als [Basis, Mult], ein Krit locked.
@@ -420,14 +421,14 @@ func _write_steps() -> void:
 	if not now.is_empty():
 		write(cost_label, BigNumber.short(float(now["cost"])))
 		write(bonus_label, "Stufe %d · %s" % [_step() + 1, bonus_text(float(now["bonus"]))])
-		write(best_label, best_text(int(now["best"])))
+		write(best_label, best_text(int(now["best"]), bool(now["won"])))
 	_next_panel.visible = not next.is_empty()
 	if next.is_empty():
 		return
 	next_lock.visible = not bool(next["open"])
 	write(next_cost_label, "%s · %s" % [BigNumber.short(float(next["cost"])), bonus_text(float(next["bonus"]))])
-	write(next_note_label, "Stufe %d: %s" % [_step() + 2, best_text(int(next["best"])) if bool(next["open"]) \
-		else "erreiche Ziel 1 auf Stufe %d" % (_step() + 1)])
+	write(next_note_label, "Stufe %d: %s" % [_step() + 2, best_text(int(next["best"]), bool(next["won"])) if bool(next["open"]) \
+		else "erst Sieg auf Stufe %d" % (_step() + 1)])
 
 static func unsaved_text() -> String:
 	return UNSAVED_TEXT if Prestige.ENABLED else UNSAVED_PLAIN
@@ -435,7 +436,10 @@ static func unsaved_text() -> String:
 static func bonus_text(bonus: float) -> String:
 	return BigNumber.factor(bonus, 2 if bonus < 10.0 else 1)
 
-static func best_text(best: int) -> String:
+## Der Bestwert einer Stufe; ein gewonnener steht vor jedem verlorenen, auch mit weniger Leveln.
+static func best_text(best: int, won: bool) -> String:
+	if won:
+		return "Sieg mit Level %d" % best
 	return "bestes Level %d" % best if best > 0 else "noch kein Lauf"
 
 static func _ldr(color: Color) -> Color:

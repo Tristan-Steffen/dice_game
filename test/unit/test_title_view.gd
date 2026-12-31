@@ -58,7 +58,7 @@ func _lost() -> Dictionary:
 
 func _payout(level: int, more := {}) -> Dictionary:
 	var out := {"level": level, "step": 0, "deals": 0, "base": level * level / 10.0, "step_bonus": 1.0, "deal_bonus": 1.0,
-		"total": ceilf(level * level / 10.0), "best": false, "given_up": false, "first": false, "choices": 0}
+		"total": ceilf(level * level / 10.0), "best": false, "given_up": false, "first": false, "choices": 0, "won": false, "quarters": [] as Array[int]}
 	out.merge(more, true)
 	return out
 
@@ -71,7 +71,7 @@ func test_a_lost_run_shows_the_result() -> void:
 	view.show_game_over(state, 1234.0, _payout(29, {"best": true}))
 	assert_true(view._cards[TitleView.Card.GAME_OVER].visible)
 	assert_eq(_visible_cards(), 1)
-	assert_eq(view.game_over_heading.text, TitleView.LOST_HEADING)
+	assert_eq(view.game_over_heading.text, "VIERTEL 1 VERFEHLT")
 	assert_eq(view.game_over_level.text, "LEVEL 29")
 	assert_true(view.game_over_best.visible)
 	assert_eq(view.game_over_result.text, StageText.lost_text(Stage.LOST_NO_GOAL, state))

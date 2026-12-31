@@ -28,12 +28,12 @@ func test_the_foot_shows_the_record() -> void:
 	var run := GameRun.new_run()
 	Drive.begin(run, 600, false)
 	hub.set_stage_state(run.stage_state())
-	hub.set_records({0: 29})
+	hub.set_records({0: {"level": 29, "won": false}})
 	await wait_frames(2)
 	var plan := StageHomeView.layout(hub.home.size)
 	var origin := hub.home.get_global_rect().position
 	hub.point_at(origin + (plan["worth"] as Rect2).get_center())
-	assert_eq(hub.home.lines(), StageText.peek_record(run.stage_state(), {0: 29}))
+	assert_eq(hub.home.lines(), StageText.peek_record(run.stage_state(), {0: {"level": 29, "won": false}}))
 	assert_eq(hub.home.spot, StageHomeView.SPOT_RECORD)
 	hub.point_at(origin + (plan["marks"] as Rect2).get_center())
 	assert_eq(hub.home.spot, "")
@@ -75,14 +75,49 @@ func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
 	assert_ne(hub.home.hand_log()["need"], StageText.log_card(run.stage_state())["need"], "eine Hand weniger verlangt mehr von jeder")
 	assert_string_contains(hub.home.lines()["hint"], "100 Punkte verfallen")
 
-## Vorsprung und Fälligkeit teilen sich eine Zeile, ohne zu schrumpfen.
-func test_the_lead_fits_its_line() -> void:
+## Stand und Rest des Laufs teilen sich eine Zeile, ohne zu schrumpfen.
+func test_the_run_fits_its_line() -> void:
 	var hub := _hub()
 	var font := hub.home.get_theme_default_font()
 	var k := hub.home.size.x / StageHomeView.DRAW_WIDE
 	var room: float = StageHomeView.layout(hub.home.size)["line"].size.x
-	for text: String in [StageText.lead_text(-188), StageText.lead_text(0), "Ziel in dieser Etappe", "Ziel in Etappe 120"]:
-		assert_lte(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(StageHomeView.LINE_FONT * k)).x, room * 0.48, text)
+	for text: String in ["LAUF 188/154", "noch 150", "erreicht"]:
+		assert_lte(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(StageHomeView.LINE_FONT * k)).x, room * 0.4, text)
+
+## Nach dem Kassieren wechselt das Viertel: der Stand ist sofort der neue, die Tafeln fahren nur den Weg.
+func test_the_quarter_turns_once_and_ends_at_the_new_state() -> void:
+	var hub := _hub()
+	var run := GameRun.new_run()
+	Drive.skip_to(run, Stage.STAGES_PER_GOAL)
+	hub.set_stage_state(run.stage_state())
+	assert_false(hub.quarter_turning(), "der erste Stand steht")
+	Drive.begin(run, 600)
+	Drive.win(run, 14)
+	hub.set_stage_state(run.stage_state(true))
+	assert_false(hub.quarter_turning(), "bis zum Kassieren bleibt das alte")
+	hub.set_stage_state(run.stage_state())
+	assert_true(hub.quarter_turning())
+	assert_eq(StageText.goal_card(hub.home.state())["goal"], "0/10", "Endzustand zuerst")
+	hub.set_stage_state(run.stage_state(), {}, -1, {"line": "x", "hint": "", "tone": StageText.TONE_ASK})
+	assert_true(hub.quarter_turning(), "derselbe Stand bricht ihn nicht ab")
+	await wait_seconds(StageHomeView.QUARTER_TURN + 0.2)
+	assert_false(hub.quarter_turning())
+
+func test_the_quarter_turn_settles_and_skips_jumps() -> void:
+	var hub := _hub()
+	var run := GameRun.new_run()
+	hub.set_stage_state(run.stage_state())
+	Drive.skip_to(run, 9)
+	hub.set_stage_state(run.stage_state())
+	assert_false(hub.quarter_turning(), "zwei Viertel auf einmal fahren nicht")
+	Drive.skip_to(run, 12)
+	hub.set_stage_state(run.stage_state())
+	assert_true(hub.quarter_turning())
+	for n in 2:
+		hub.settle_quarter()
+		assert_false(hub.quarter_turning())
+	hub.set_stage_state(GameRun.new_run().stage_state())
+	assert_false(hub.quarter_turning(), "ein neuer Lauf fährt nicht zurück")
 
 func test_the_header_carries_money_and_energy() -> void:
 	var hub := _hub()
@@ -101,7 +136,11 @@ func test_the_parts_never_overlap_and_stay_inside() -> void:
 		assert_true(area.grow(0.5).encloses(rects[i]), "Teil %d liegt auf der Seite" % i)
 		for j in range(i + 1, rects.size()):
 			assert_false(rects[i].intersects(rects[j]), "%d überdeckt %d" % [i, j])
-	assert_true((plan["path"] as Rect2).grow(0.5).encloses(plan["goal"]))
+	for quarter in range(1, Stage.QUARTERS + 1):
+		var plate: Rect2 = StageHomeView.layout(hub.home.size, quarter)["goal"]
+		assert_true((plan["path"] as Rect2).grow(0.5).encloses(plate))
+		assert_almost_eq(plate.get_center().x, StageHomeView.stops(plan["path"], Stage.QUARTERS, plate.size.x * 0.5)[quarter - 1].x, 0.5)
+	assert_true((plan["line"] as Rect2).grow(0.5).encloses(plan["run"]))
 	assert_true((plan["foot"] as Rect2).grow(0.5).encloses(plan["worth"]))
 	assert_lt((plan["worth"] as Rect2).end.x, (plan["marks"] as Rect2).position.x)
 	assert_lt((plan["marks"] as Rect2).end.x, hub.settings_button.get_global_rect().position.x - hub.global_position.x, "neben dem Menü")

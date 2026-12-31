@@ -97,12 +97,12 @@ func _escape() -> void:
 
 # --- Bausteine -------------------------------------------------------------------
 
-## Gewinnt drei Etappen; die Mitte steht danach auf near, near, last.
+## Gewinnt ein Viertel; die Mitte steht nach seinen Etappen auf near, near, last (Level des Viertels).
 func _to_goal(near: int, last: int) -> void:
 	for n in Stage.STAGES_PER_GOAL:
 		await _begin_stage()
 		var offered: bool = await _win_stage(near if n < 2 else last)
-		_check("Etappe %d, Level %d, nächstes Ziel %d, Angebot %s" % [run.stage.number, run.stage.level(), run.goal_level(), offered], offered == (n == 2))
+		_check("Etappe %d, Level %d im Viertel, %d im Lauf, Angebot %s" % [run.stage.number, run.stage.level(), run.run_level(), offered], offered == (n == 2))
 		if not offered:
 			await _until("laden", func() -> bool: return _phase() == SHOP)
 
@@ -128,21 +128,21 @@ func _play_vorsprung() -> void:
 	var i := _card_of(RunOffer.ESSENCE)
 	await _press_on(offer.take_buttons[i])
 	await _shop_again()
-	_check("Essenz im Lager, Ziel jetzt %d" % run.goal_level(), run.goal_level() == 23 and run.owned_packs.any(func(p: Pack) -> bool: return p.targets_die() and p.rarity == Pack.RARITY_LEGENDARY))
-	await _overview("02_ziel_23")
+	_check("Essenz im Lager, Laufziel jetzt %d" % run.run_goal(), run.run_goal() == 53 and run.goal_level() == 10 and run.owned_packs.any(func(p: Pack) -> bool: return p.targets_die() and p.rarity == Pack.RARITY_LEGENDARY))
+	await _overview("02_laufziel_53")
 	await _begin_stage()
 	await _zoom(CameraRig.Mode.PIT)
-	await _shot("03_ziel_23_grube")
-	await _win_stage(19)
+	await _shot("03_viertel_2_grube")
+	await _win_stage(3)
 	await _shop_again()
 	await _begin_stage()
-	_check("kein Rückstand bei 20 von 23", not await _win_stage(20))
+	_check("kein Rückstand bei 7 von 10", not await _win_stage(7))
 	await _shop_again()
 	await _begin_stage()
-	_check("Ziel der Etappe %d" % run.stage.target, run.stage.target == 23)
+	_check("Ziel der Etappe %d" % run.stage.target, run.stage.target == 10)
 	await _zoom(CameraRig.Mode.PIT)
-	await _shot("03_ziel_23_ziel_etappe")
-	_check("Vorsprung 2", await _win_stage(29))
+	await _shot("03_viertel_2_ziel_etappe")
+	_check("Vorsprung 2", await _win_stage(16))
 	_offer_line("Vorsprung 2")
 	await _offer_shot("04_projektor")
 	var ports := run.projectors
@@ -150,23 +150,22 @@ func _play_vorsprung() -> void:
 	await _wait(1.0)
 	await _shot("05_projektor_kommt")
 	await _shop_again()
-	_check("ein Projektor mehr, Ziel %d" % run.goal_level(), run.projectors == ports + 1 and run.goal_level() == 36
+	_check("ein Projektor mehr, Laufziel %d" % run.run_goal(), run.projectors == ports + 1 and run.run_goal() == 56
 		and (game.get("charm_row") as CharmRowView).projector_count() == ports + 1)
-	await _to_goal(33, 42)
+	await _to_goal(8, 16)
 	_offer_line("Vorsprung 3")
 	await _offer_shot("06_prestige")
 	var worth := Prestige.worth_of(run, true)
 	await _press_on(offer.take_buttons[_card_of(RunOffer.PRESTIGE)])
 	await _shop_again()
-	_check("wartet nur: Ziel %d, Wert %.0f" % [run.goal_level(), Prestige.worth_of(run, true)],
-		run.prestige_pending and run.prestige_deals == 0 and run.goal_level() == 49 and Prestige.worth_of(run, true) == worth)
+	_check("wartet nur: Laufziel %d, Viertel 4 verlangt %d, Wert %.0f" % [run.run_goal(), run.goal_level(), Prestige.worth_of(run, true)],
+		run.prestige_pending and run.prestige_deals == 0 and run.run_goal() == 59 and run.goal_level() == 11 and Prestige.worth_of(run, true) == worth)
 	await _overview("07_prestige_wartet")
-	await _to_goal(46, 49)
-	_check("jetzt zahlt es: Wert %.0f" % Prestige.worth_of(run, true), run.prestige_deals == 1 and not run.prestige_pending
-		and Prestige.worth_of(run, true) == Prestige.payout(49, 0, 1))
-	await _press_on(offer.decline_button)
+	# Viertel 4 bleibt offen: sein Ende schlösse den Lauf, hier soll das Aufgeben zahlen.
+	await _begin_stage()
+	_check("keine Karte in Etappe 10", not await _win_stage(8))
 	await _shop_again()
-	await _overview("08_prestige_erfuellt")
+	await _overview("08_viertel_4")
 	# Kein Ordner, keine Datei: das Ende steht trotzdem.
 	Root.prestige_path = "user://gibt_es_nicht/prestige.cfg"
 	var prestige := game.get("prestige") as Prestige
@@ -218,7 +217,7 @@ func _play_plan() -> void:
 		if not run.charms_full():
 			run.call("_grant_charm", charm)
 	run.add_energy(12)
-	await _to_goal(18, 20)
+	await _to_goal(8, 10)
 	_offer_line("im Plan 2")
 	await _offer_shot("05_karten")
 	var waiting := run.store_waiting.size()
@@ -236,7 +235,7 @@ func _play_plan() -> void:
 	run.call("_admit_waiting")
 	run.packs_changed.emit()
 	_check("er rückt nach, wenn Platz ist", run.owned_packs.has(last) and run.store_waiting.is_empty())
-	await _to_goal(28, 30)
+	await _to_goal(8, 10)
 	_offer_line("im Plan 3")
 	await _offer_shot("08_karten")
 	await _leaving_charm()

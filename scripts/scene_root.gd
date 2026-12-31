@@ -1802,8 +1802,8 @@ func _update_charm_badges() -> void:
 			Charm.PROTECTION_MONEY:
 				texts[slot] = _switch_word(slot)
 			Charm.ALTIMETER:
-				if run.stage != null and run.stage.level() > 0:
-					texts[slot] = "+%d" % (run.stage.level() * CharmEffects.ALTIMETER_MULT)
+				if run.run_level() > 0:
+					texts[slot] = "+%d" % (run.run_level() * CharmEffects.ALTIMETER_MULT)
 	charm_row.set_badges(texts)
 	_show_pendulum_swing(ids, ctx)
 
@@ -2055,6 +2055,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_assign_skip = true
 	if phase == Phase.GAME_OVER and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_lost_skip = true
+	if phase == Phase.PAYOUT and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and table_screen.hub.quarter_turning():
+		table_screen.hub.settle_quarter()
 
 	if tray_drag_index != -1:
 		_handle_tray_drag_input(event)
@@ -2211,6 +2214,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera_rig.zoom_workshop_wide()
 			return
 		camera_rig.zoom_out()
+		return
+
+	if event.button_index == MOUSE_BUTTON_MIDDLE:
+		_try_shop_ignore_click()
 		return
 
 	if event.button_index != MOUSE_BUTTON_LEFT:
@@ -6658,6 +6665,14 @@ func _try_shop_hold_click() -> bool:
 	_sfx(&"card_drop")
 	return true
 
+## Mittelklick auf einen Charm oder Ausbau im Regal, nur an der Theke: für den Lauf ignorieren oder das zurücknehmen.
+func _try_shop_ignore_click() -> void:
+	if camera_rig.mode != CameraRig.Mode.SHOP or camera_rig.is_animating or not _shop_selling():
+		return
+	var item := _shop_item_under_pointer()
+	if String(item.get("kind", "")) == "charm" and charm_shop.toggle_ignore(int(item["index"])):
+		_sfx(&"card_drop")
+
 # --- Disketten im LADEN und im SCHWARZMARKT ---------------------------------
 
 ## Das Regal meldet: gleich bucht GameRun den Charm dieses Platzes - seine Diskette
@@ -10346,7 +10361,7 @@ func _show_prestige_state() -> void:
 		title_view.prestige_view.set_state(PrestigeView.state_of(prestige, _prestige_unsaved))
 		title_view.set_choices_open(prestige.choices_open())
 	if table_screen != null and table_screen.hub != null:
-		table_screen.hub.set_records(prestige.best)
+		table_screen.hub.set_records(prestige.records())
 	if Lexikon.set_paths(prestige.paths) and lexikon_pit != null and is_instance_valid(lexikon_pit):
 		lexikon_pit.refresh()
 
@@ -11146,7 +11161,8 @@ func _close_lexikon() -> void:
 func _show_game_over(state: Dictionary, best_hand: float) -> void:
 	phase = Phase.GAME_OVER
 	_set_gameplay_ui_visible(false)
-	_sfx(&"game_over")
+	if not bool(_run_receipt.get("won", false)):
+		_sfx(&"game_over")
 	if title_view == null:
 		game_over_label.text = "%s\n%s" % [StageText.LOST_WORD, StageText.lost_text(String(state["lost_reason"]), state)]
 		game_over_panel.visible = true
@@ -11191,7 +11207,13 @@ func _setup_block_picker(dock: Rect2) -> void:
 func _shown_stage() -> Dictionary:
 	if run == null:
 		return {}
-	return _stage_held if not _stage_held.is_empty() else run.stage_state()
+	return _stage_held if not _stage_held.is_empty() else run.stage_state(phase != Phase.SHOP and _quarter_due())
+
+## So viele geschlossene Viertel hat der Tisch schon gezeigt; bis zum Halt nach dem Kassieren steht das alte.
+var _quarter_shown := 0
+
+func _quarter_due() -> bool:
+	return run.quarter_levels.size() > _quarter_shown
 
 ## Je Bild: Balken, Vorschau, Gruben-Karte, Hub-Seite und Block-Wähler; geschrieben wird nur der Wechsel.
 func _sync_stage() -> void:
@@ -11340,6 +11362,16 @@ func _can_finish() -> bool:
 ## Früher zählt der zweite Druck auf BEENDEN nicht: ein Doppelklick soll keine Etappe kosten.
 const FINISH_ARM_MS := 450
 var _finish_asked_ms := 0
+
+## Der Wechsel des Viertels im Hub, zwischen Kassieren und Angebot; ein Klick springt ans Ende.
+func _quarter_hold(launched: GameRun) -> void:
+	if not _quarter_due():
+		return
+	_quarter_shown = run.quarter_levels.size()
+	_sync_stage()
+	_sfx(&"round_commit")
+	while _payout_alive(launched) and table_screen.hub.quarter_turning():
+		await get_tree().process_frame
 
 ## BEENDEN: sind noch Hände übrig, beendet erst der zweite Druck.
 func _press_finish() -> void:
@@ -11640,9 +11672,12 @@ func _on_run_lost() -> void:
 	phase = Phase.GAME_OVER
 	_book_run_end(false)
 	_sync_editing_lock()
+	await _end_hold(LOST_HOLD)
+
+## Das Ende steht eine Weile auf dem Tisch, ein Klick kürzt ab.
+func _end_hold(left: float) -> void:
 	var launched := run
 	_lost_skip = false
-	var left := LOST_HOLD
 	while left > 0.0 and not _lost_skip and run == launched:
 		await get_tree().process_frame
 		left -= get_process_delta_time()
@@ -11652,6 +11687,7 @@ func _on_run_lost() -> void:
 ## Der harte Weg der Etappe (Laufwechsel): kein Licht, keine Frage, alles auf dem gebuchten Stand.
 func _stage_hard() -> void:
 	_stage_held = {}
+	_quarter_shown = run.quarter_levels.size() if run != null else 0
 	_stage_seen = {}
 	_offer_seen = []
 	_hub_seen = []
@@ -11673,8 +11709,23 @@ func _stage_hard() -> void:
 	if block_picker != null:
 		block_picker.settle_hard()
 
+const WON_HOLD := 2.6
+
+## Das letzte Viertel ist geschafft: gebucht wird sofort, der Tisch feiert, dann kommt die Ende-Karte. Nichts zahlt mehr.
+func _on_run_won() -> void:
+	phase = Phase.GAME_OVER
+	_book_run_end(false)
+	_sync_editing_lock()
+	_sfx(&"round_won")
+	if table_body != null:
+		table_body.celebrate(1.0)
+	await _end_hold(WON_HOLD)
+
 ## Die Etappe ist gewonnen (gebucht): erst zahlen die Charms, dann wird die Beute genommen und kassiert. Reihenfolge wie RoundEngine.finish.
 func _on_stage_won(win: Dictionary) -> void:
+	if bool(win["run_won"]):
+		_on_run_won()
+		return
 	phase = Phase.PAYOUT
 	var launched := run
 	_sfx(&"round_won")
@@ -11724,6 +11775,9 @@ func _on_stage_won(win: Dictionary) -> void:
 	if not _payout_alive(launched):
 		return
 	await _cash_out(launched)
+	if not _payout_alive(launched):
+		return
+	await _quarter_hold(launched)
 	if not _payout_alive(launched):
 		return
 	if ExpansionRig.ENABLED:
@@ -11885,6 +11939,7 @@ func _open_shop(travel := CameraRig.ZOOM_DURATION, ease_mode := Tween.EASE_IN_OU
 	# Sind alle Würfel daheim, hebt die Plattform den Träger heraus.
 	_play_tray_return()
 	camera_rig.zoom_to(CameraRig.Mode.SHOP, travel, ease_mode)
+	_quarter_shown = run.quarter_levels.size()
 	_open_side_bet_betting()
 	charm_shop.open()
 

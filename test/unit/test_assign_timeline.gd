@@ -60,16 +60,20 @@ func test_the_word_for_the_goal_comes_once() -> void:
 		assert_eq(_of(plan, AssignTimeline.GOAL).size(), 1)
 	assert_eq(_of(AssignTimeline.plan([Drive.assign(_run(), Stage.CENTER, 1.0e5)]), AssignTimeline.GOAL).size(), 0, "freie Etappen rufen nichts")
 
-## Das Ziel steht im Beleg, auch wenn es kein Vielfaches von zehn ist.
-func test_a_shifted_goal_calls_at_its_own_level() -> void:
-	var run := GameRun.new_run()
-	run.goal_shift = 3
-	Drive.skip_to(run, 3)
-	Drive.begin(run, 0, false)
-	var receipt := Drive.assign(run, Stage.CENTER, 1.0e12)
-	assert_eq(int(receipt["target"]), 13)
-	var steps := AssignTimeline.steps_of([receipt]).filter(func(step: Dictionary) -> bool: return step["goal"])
-	assert_eq(steps.map(func(step: Dictionary) -> int: return step["level"]), [12])
+## Das Ziel steht im Beleg, in Leveln des Laufs: mit Nachlaß kein Vielfaches von zehn, später über den früheren Vierteln.
+func test_the_goal_calls_at_its_own_level() -> void:
+	for before: int in [0, 14]:
+		var run := GameRun.new_run()
+		run.goal_relief = 3
+		Drive.skip_to(run, 3 if before == 0 else 6)
+		if before > 0:
+			run.quarter_levels.assign([before])
+		Drive.begin(run, 0, false)
+		run.stage.bars[Stage.CENTER]["runs"] = before
+		var receipt := Drive.assign(run, Stage.CENTER, 1.0e12)
+		assert_eq(int(receipt["target"]), before + 7)
+		var steps := AssignTimeline.steps_of([receipt]).filter(func(step: Dictionary) -> bool: return step["goal"])
+		assert_eq(steps.map(func(step: Dictionary) -> int: return step["level"]), [before + 6])
 
 func test_the_raised_pieces_split_off_their_base() -> void:
 	var run := _run()

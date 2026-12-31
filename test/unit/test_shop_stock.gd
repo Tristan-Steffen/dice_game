@@ -277,6 +277,48 @@ func test_the_bought_upgrade_itself_does_not_lapse() -> void:
 	assert_true(run.install_way(spread.charm_options[0], 10))
 	assert_false(ShopStock.way_lapsed(run, spread.charm_options[0]), "es steckt im Dock")
 
+func test_an_ignored_charm_never_lies_out_again() -> void:
+	var spread := ShopStock.roll(run)
+	var id := spread.charm_options[0].id
+	spread.charm_held[0] = true
+	assert_true(ShopStock.ignore(run, spread, 0))
+	assert_false(ShopStock.ignore(run, spread, 0), "nur einmal")
+	assert_eq([spread.charm_bought[0], spread.charm_held[0]], [true, false], "leer und nicht mehr gesperrt")
+	assert_false(run.offerable_charms().any(func(c: Charm) -> bool: return c.id == id), "auch nicht im Schwarzmarkt")
+	for i in 60:
+		spread = ShopStock.roll(run, spread, i % 3 != 0)
+		assert_eq(spread.charm_options.size(), run.shop_charm_slots())
+		assert_false(spread.charm_options.any(func(c: Charm) -> bool: return c.id == id))
+	assert_true(GameRun.new_run().ignored.is_empty(), "der nächste Lauf beginnt frisch")
+
+func test_an_ignored_way_leaves_its_sister() -> void:
+	_with_bars(20)
+	_own([Charm.house_joker()])
+	var spread := ShopStock.roll(run)
+	ShopStock.lay_way(run, spread, 0, CharmWay.JOKER_CRIT)
+	assert_true(ShopStock.ignore(run, spread, 0))
+	assert_true(ShopStock.open_ways(run, Pack.RARITY_EPIC).is_empty())
+	assert_eq(ShopStock.open_ways(run, Pack.RARITY_RARE), [CharmWay.JOKER_MULT] as Array[String])
+	assert_true(run.offerable_charms().any(func(c: Charm) -> bool: return c.id == Charm.HOUSE_JOKER), "der Charm selbst bleibt")
+
+func test_ignoring_is_taken_back_while_the_place_is_empty() -> void:
+	_own([Charm.house_joker()])
+	var spread := ShopStock.roll(run)
+	ShopStock.lay_way(run, spread, 0, CharmWay.JOKER_CRIT)
+	ShopStock.ignore(run, spread, 0)
+	assert_true(ShopStock.unignore(run, spread, 0))
+	assert_eq([run.ignored.size(), spread.charm_bought[0]], [0, false])
+	ShopStock.ignore(run, spread, 0)
+	run.sell_charm(0)
+	assert_true(ShopStock.unignore(run, spread, 0))
+	assert_true(spread.lapsed.has(0), "ohne seinen Charm bleibt der Platz leer")
+	assert_false(ShopStock.unignore(run, spread, 0))
+	var plain := spread.charm_options[1]
+	ShopStock.ignore(run, spread, 1)
+	run.owned_charms.append(plain)
+	ShopStock.unignore(run, spread, 1)
+	assert_true(spread.charm_bought[1] and spread.lapsed.has(1), "was man besitzt, kommt nicht zurück")
+
 ## Ohne ausbaubaren Charm ist jeder Zug derselbe wie vor dem Ausbau: Seltenheit, Charm, Preis je Platz.
 func test_without_an_upgradeable_charm_the_same_seed_keeps_its_shelf() -> void:
 	_own([Charm.with_way(CharmWay.JOKER_CRIT), Charm.cash_discount()])

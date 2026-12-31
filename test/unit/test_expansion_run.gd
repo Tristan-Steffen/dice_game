@@ -367,10 +367,10 @@ func test_loop_counter_fires_the_whole_hand_on_a_hot_swap() -> void:
 
 # --- Ein ganzer Lauf ---
 
-func test_a_long_run_goes_on_past_every_goal() -> void:
+func test_a_whole_run_ends_with_its_twelfth_stage() -> void:
 	seed(31)
-	_fixed_pool(600)
-	for n in 10:
+	for n in Stage.LAST_STAGE:
+		_fixed_pool(600 * int(pow(100, n / Stage.STAGES_PER_GOAL)))  # jedes Viertel verlangt mehr
 		assert_true(engine.begin_stage(), "Etappe %d" % (n + 1))
 		Drive.strip(run)
 		if run.call_pending():
@@ -382,7 +382,7 @@ func test_a_long_run_goes_on_past_every_goal() -> void:
 			guard += 1
 			if run.stage.goal_stage and engine.finish_stage():
 				break
-			_hand(Stage.CENTER)
+			_hand(Stage.CENTER if run.stage.goal_stage else Stage.AMOUNT)
 		var finished := engine.finish()
 		assert_true(finished.get("won", false), "Etappe %d geschafft" % (n + 1))
 		if not finished.get("won", false):
@@ -398,6 +398,7 @@ func test_a_long_run_goes_on_past_every_goal() -> void:
 			var target := run.rig.get_expansion(run.firmware_offers[pick].expansion)
 			assert_true(run.take_firmware(pick, 0 if target.is_full() else -1))
 		engine.take_pot()
-	assert_eq(run.stages_won, 10)
-	assert_true(engine.begin_stage(), "kein Sieg hält ihn an")
+	assert_eq(run.stages_won, Stage.LAST_STAGE)
+	assert_true(run.run_won())
+	assert_false(engine.begin_stage(), "nach dem vierten Viertel kommt nichts mehr")
 	assert_eq(run.rig.owned.size(), ExpansionRig.MAX_OWNED)

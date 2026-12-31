@@ -38,7 +38,9 @@ const ABSCHNITT := "abschnitt"
 const MENGE := "menge"
 const AUFSTIEG := "aufstieg"
 const LEVEL := "level"
+## Das VIERTEL; die alte id hält „Ziel-Etappe“ und ihre Verweise.
 const ZIEL := "ziel"
+const LAUFZIEL := "laufziel"
 const ANGEBOT := "angebot"
 const PRESTIGE := "prestige"
 const STARTKOSTEN := "startkosten"
@@ -82,7 +84,7 @@ const ENTLADEN := "entladen"
 ## Alle Konzept-ids - test_lexikon hält Liste und _build_concepts() im Gleichschritt.
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, GELD, AUSLOESUNG,
 	GRAVUR, MATERIAL, STUFE, POINTER, ESSENZ, CHARM, KOMBINATION,
-	BALKEN, ABSCHNITT, MENGE, AUFSTIEG, REGEL, LEVEL, ZIEL, ANGEBOT, AUSBAU, PRESTIGE, STARTKOSTEN, STARTSATZ, FREIWURF, VERSICHERUNG, ZUGABE, BLOCK, ABLAGE, FUMBLE, BEENDEN, NEBENWETTE, LAGER, VERSCHMELZER,
+	BALKEN, ABSCHNITT, MENGE, AUFSTIEG, REGEL, LEVEL, ZIEL, LAUFZIEL, ANGEBOT, AUSBAU, PRESTIGE, STARTKOSTEN, STARTSATZ, FREIWURF, VERSICHERUNG, ZUGABE, BLOCK, ABLAGE, FUMBLE, BEENDEN, NEBENWETTE, LAGER, VERSCHMELZER,
 	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, REIHE, VERSCHMELZEN, RAMPENLICHT,
 	KARTE, PAKET, OPTION, ETAPPE, BEUTE, TRESOR, EXPANSION, PATCH,
 	FIRMWARE, SELTENHEIT, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]
@@ -97,7 +99,7 @@ const PRESTIGE_CONCEPTS: Array[String] = [PRESTIGE, FREIWURF, VERSICHERUNG, ZUGA
 const CONCEPT_GROUPS := [
 	["Wertung", [BASISPUNKTE, MULT, KRIT, AUSLOESUNG, KOMBINATION, REIHE, STECKPLATZ, VERSCHMELZEN, RAMPENLICHT]],
 	["Etappe", [ETAPPE, BLOCK, ABLAGE, BALKEN, ABSCHNITT, LEVEL, MENGE, AUFSTIEG, BEUTE, FUMBLE, BEENDEN, REGEL]],
-	["Lauf", [ZIEL, ANGEBOT, PRESTIGE, STARTKOSTEN, STARTSATZ, FREIWURF, VERSICHERUNG, ZUGABE]],
+	["Lauf", [ZIEL, LAUFZIEL, ANGEBOT, PRESTIGE, STARTKOSTEN, STARTSATZ, FREIWURF, VERSICHERUNG, ZUGABE]],
 	["Würfel", [MATERIAL, STUFE, ESSENZ, GRAVUR, KARTE, PRAEGENETZ, SERIE, POINTER, LAGER, VERSCHMELZER, PRESSE]],
 	["Laden", [GELD, ENERGIE, LADEN, PAKET, OPTION, SELTENHEIT, CHARM, AUSBAU, SCHWARZMARKT, TRESOR]],
 	["Geparkt", [NEBENWETTE, EXPANSION, PATCH, FIRMWARE, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]],
@@ -145,7 +147,8 @@ const EXTRA_SURFACES := {
 	"Fumbles": FUMBLE,
 	"Regeln": REGEL,
 	"Etappen": ETAPPE,
-	"Ziele": ZIEL, "Zielen": ZIEL, "Ziels": ZIEL, "Ziel-Etappe": ZIEL, "Ziel-Etappen": ZIEL, "Vorsprung": ZIEL, "Rückstand": ZIEL,
+	"Viertels": ZIEL, "Vierteln": ZIEL, "Viertelziel": ZIEL, "Viertelziele": ZIEL, "Viertelziels": ZIEL, "Ziel-Etappe": ZIEL, "Ziel-Etappen": ZIEL,
+	"Ziel": ZIEL, "Laufziels": LAUFZIEL, "Vorsprung": ANGEBOT, "Rückstand": ANGEBOT,
 	"Angebote": ANGEBOT, "Angebots": ANGEBOT, "Angeboten": ANGEBOT,
 	"Ausbauten": AUSBAU, "ausgebaut": AUSBAU, "ausgebauten": AUSBAU, "Richtung": AUSBAU, "Richtungen": AUSBAU, "Wahlen": AUSBAU, "Startsätze": STARTSATZ, "Freiwürfe": FREIWURF,
 	"Expansions": EXPANSION, "Patches": PATCH, "Firmwares": FIRMWARE,
@@ -189,8 +192,9 @@ const SUMMARIES := {
 	BLOCK: "Sechs Würfel, die zusammen eine Hand spielen, je Etappe höchstens zweimal.",
 	ABLAGE: "Alle Würfel der Blöcke, die in dieser Etappe schon gespielt haben, jeder einmal.",
 	FUMBLE: "Ein Neuwurf ohne Verbesserung: die Hand verfällt, und Beute geht verloren, mit jedem Fumble der Etappe mehr.",
-	LEVEL: "Wie oft der mittlere Balken schon voll war, über den ganzen Lauf.",
-	ZIEL: "Das Level, das die Mitte bis zum Ende der Ziel-Etappe erreichen muß, sonst endet der Lauf.",
+	LEVEL: "Wie oft der mittlere Balken in diesem Viertel schon voll war; das Level des Laufs zählt alle Viertel zusammen.",
+	ZIEL: "Ein Teil des Laufs aus mehreren Etappen: die letzte verlangt ein Level der Mitte, sonst endet der Lauf.",
+	LAUFZIEL: "Die Level, die alle Viertel zusammen bringen müssen; geprüft wird erst am Ende des letzten.",
 	ANGEBOT: "Ein Handel zwischen zwei Etappen: höchstens eine Karte, ABLEHNEN geht immer.",
 	PRESTIGE: "Was jeder beendete Lauf zahlt; damit kaufst du Aufwertungen für alle späteren.",
 	STARTKOSTEN: "Die Schwierigkeit eines Laufs: teurere Balken, dafür mehr Prestige.",
@@ -217,9 +221,9 @@ const SUMMARIES := {
 	KARTE: "Ein Riegel mit Form und Ladungen, den die Prägebank auf die Würfel eines Blocks prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
-	ETAPPE: "Eine feste Zahl Hände für die drei Balken; jede dritte ist eine Ziel-Etappe.",
+	ETAPPE: "Eine feste Zahl Hände für die drei Balken; die letzte jedes Viertels ist eine Ziel-Etappe.",
 	BEUTE: "Verdiente Stücke in der Grube; nach der gewonnenen Etappe gehören sie dir.",
-	TRESOR: "Das dritte Fach des Schwarzmarkts, offen nach dem ersten erreichten Ziel.",
+	TRESOR: "Das dritte Fach des Schwarzmarkts, offen nach dem ersten Viertel.",
 	EXPANSION: "Eine Maschine am Rand der Grube, die eine Regel des Spiels ändert.",
 	PATCH: "Ein Steckteil für eine Expansion, nur im Patch-Feld des Ladens.",
 	FIRMWARE: "Der legendäre Patch, der das Verhalten seiner Expansion grundlegend ändert.",
@@ -438,6 +442,10 @@ static func _add(id: String, title: String, body: String, category: String, meta
 		return
 	_entries[id] = {"id": id, "title": title, "body": body, "category": category, "meta": meta, "rarity": rarity}
 
+## Um so viel verteuert ein Level das nächste, Viertel für Viertel.
+static func quarter_factors() -> String:
+	return ", ".join(Stage.QUARTER_FACTOR.map(func(factor: float) -> String: return BigNumber.factor(factor, 2)))
+
 ## Handgeschriebene Begriffe - mit Absicht voller Querverweis-Wörter, denn die
 ## Verlinkung fällt aus dem Matcher, nie aus Markup im Text.
 static func _build_concepts() -> void:
@@ -482,15 +490,16 @@ static func _build_concepts() -> void:
 		"Die gewertete Hand eines Wurfs: Pasch, Straße, Full House und Verwandte. Was physisch liegt, gewinnt - die höchste Kategorie zählt, nie die punktreichste. Je drei Kombinationen bilden eine Reihe und teilen sich deren Module; Punkte und Mult hat jede für sich.",
 		CAT_BEGRIFFE)
 	_add(BALKEN, "Balken",
-		"Drei Balken liegen über der Grube, und sie bleiben den ganzen Lauf: ihre Punkte, ihre Kosten und was sie geben. Jede genommene Hand geht ganz an EINEN von ihnen. Was sie wert ist, zeigt erst die Zählung nach dem NEHMEN; dann wählst du ihren Balken, zurück geht es nicht mehr. Die Mitte zahlt Beute und bringt Level; sie läuft über, eine Hand kann viele Level füllen. Links wächst die Menge, rechts der Aufstieg, beide erst, wenn der Balken ganz voll ist; je Hand werden sie höchstens einmal voll, der Rest verfällt. Alle beginnen bei %s Punkten, jeder volle kostet beim nächsten Mal mehr, und das immer schneller." % BigNumber.grouped(int(Stage.COST_START)),
+		"Drei Balken liegen über der Grube, und sie bleiben den ganzen Lauf: ihre Punkte, ihre Kosten und was sie geben. Jede genommene Hand geht ganz an EINEN von ihnen. Was sie wert ist, zeigt erst die Zählung nach dem NEHMEN; dann wählst du ihren Balken, zurück geht es nicht mehr. Die Mitte zahlt Beute und bringt Level; sie läuft über, eine Hand kann viele Level füllen. Links wächst die Menge, rechts der Aufstieg, beide erst, wenn der Balken ganz voll ist; je Hand werden sie höchstens einmal voll, der Rest verfällt. Alle beginnen bei %s Punkten, und jeder volle kostet beim nächsten Mal mehr: an den Seiten immer schneller, in der Mitte um den festen Faktor des Viertels (%s)." % [
+			BigNumber.grouped(int(Stage.COST_START)), quarter_factors()],
 		CAT_BEGRIFFE)
 	_add(ABSCHNITT, "Abschnitt",
-		"Die Teile des mittleren Balkens: erst %d, alle %d Level einer mehr, höchstens %d. Sie teilen ihn nur, seine Kosten ändern sie nicht. Unter jedem liegt sein Stück als Rohling, dem man nur die Art ansieht. Ist der Abschnitt voll, fällt es in die Grube und zeigt dort, was es ist und wie selten. Der letzte zahlt %d Stücke seiner Art, jedes für sich gewürfelt. Steht ×3 darin, zahlt er drei. Die Balken links und rechts haben keine Abschnitte." % [
+		"Die Teile des mittleren Balkens: erst %d, alle %d Level des Laufs einer mehr, höchstens %d. Sie teilen ihn nur, seine Kosten ändern sie nicht. Unter jedem liegt sein Stück als Rohling, dem man nur die Art ansieht. Ist der Abschnitt voll, fällt es in die Grube und zeigt dort, was es ist und wie selten. Der letzte zahlt %d Stücke seiner Art, jedes für sich gewürfelt. Steht ×3 darin, zahlt er drei. Die Balken links und rechts haben keine Abschnitte." % [
 			Stage.START_SECTIONS, Stage.LEVELS_PER_SECTION, Stage.MAX_SECTIONS, StageRewards.BIG_COUNT],
 		CAT_BEGRIFFE)
 	_add(LEVEL, "Level",
-		"So oft war der mittlere Balken schon voll. Das Level bleibt den ganzen Lauf; mit jedem kostet das nächste mehr. %s" % (
-			"An ihm hängen die Ziele und das Prestige." if Prestige.ENABLED else "An ihm hängen die Ziele, und dein bestes Level ist dein Bestwert."),
+		"So oft war der mittlere Balken in diesem Viertel schon voll. Das nächste Viertel zählt wieder ab 0, doch der Preis läuft weiter: jedes Level macht das nächste teurer. Das Level des Laufs zählt alle Viertel zusammen und fällt nie; daran hängen das Laufziel, die Zahl der Abschnitte, Charms wie der Höhenmesser und %s." % (
+			"das Prestige" if Prestige.ENABLED else "dein Bestwert"),
 		CAT_BEGRIFFE)
 	_add(BLOCK, "Block",
 		"%d Würfel des Vorrats, die zusammen in die Grube gehen; %d Blöcke hast du. Vor jeder Hand wählst du einen, auch mehrmals hintereinander denselben. Je Etappe spielt er höchstens %d Hände: die Lampen an seiner Taste zeigen die übrigen Einsätze, und auch ein Fumble kostet einen. Gibst du einen Block für ein Angebot her, spielt und prägt er den ganzen Lauf nicht mehr und steht dunkel im Vorrat. Manche Wirkungen zählen nur Hände und Fumbles desselben Blocks." % [
@@ -512,26 +521,30 @@ static func _build_concepts() -> void:
 	_add(FUMBLE, "Fumble",
 		"Ein Neuwurf muß eine höhere Kombination bringen - oder eine Kombination mit mehr Punkten, auch eine tiefere. Sonst verfällt die Hand, und ihr Einsatz ist verbraucht; die Balken behalten ihre Punkte. Beim ersten Fumble der Etappe fällt 1 Stück Beute durch den Abfluß, beim zweiten sind es 2 und so fort. Fünf Lampen auf dem Rahmen der Grube zählen mit. Jeder echte Fumble zählt im Lauf mit: Charms wie Zerbrochener Spiegel oder Schwarze Katze lesen ihn.",
 		CAT_BEGRIFFE)
-	_add(ZIEL, "Ziel",
-		"Jede dritte Etappe ist eine Ziel-Etappe: bis zu ihrer letzten Hand muß die Mitte das Ziel erreichen, Level %d in Etappe %d, %d in Etappe %d, %d in Etappe %d und so weiter ohne Ende. Sonst endet der Lauf%s. Wer das Level schon mitbringt, ist sicher. Der Hub zeigt, wie viele Level du voraus oder zurück bist. Manche Angebote heben oder senken das Ziel." % [
-			Stage.LEVELS_PER_GOAL, Stage.STAGES_PER_GOAL, Stage.LEVELS_PER_GOAL * 2, Stage.STAGES_PER_GOAL * 2, Stage.LEVELS_PER_GOAL * 3, Stage.STAGES_PER_GOAL * 3,
-			" und zahlt Prestige" if Prestige.ENABLED else ""],
+	_add(ZIEL, "Viertel",
+		"Ein Lauf hat %d Viertel zu je %d Etappen; die letzte jedes Viertels ist seine Ziel-Etappe. Bis zu ihrer letzten Hand muß die Mitte Level %d erreichen, sonst endet der Lauf%s. Danach zählt das Level wieder ab 0. Alles andere läuft weiter: der Preis des nächsten Levels, der angefangene Balken und die Rohlinge darunter. In jedem Viertel macht ein Level das nächste stärker teurer: %s. Das letzte Viertel verlangt auch, was zum Laufziel noch fehlt." % [
+			Stage.QUARTERS, Stage.STAGES_PER_GOAL, Stage.LEVELS_PER_GOAL, " und zahlt Prestige" if Prestige.ENABLED else "", quarter_factors()],
+		CAT_BEGRIFFE)
+	_add(LAUFZIEL, "Laufziel",
+		"%d Level muß der ganze Lauf bringen, die %d Viertel allein verlangen nur %d. Wann du die übrigen holst, entscheidest du: frühe Level sind billig, machen aber jedes spätere Viertel teurer. Geprüft wird erst am Ende von Viertel %d; es verlangt das Größere, Level %d oder was zum Laufziel noch fehlt. Mit ihm ist der Lauf gewonnen und zu Ende, gewertet wird das Level des Laufs. Manche Angebote heben oder senken das Laufziel." % [
+			Stage.RUN_GOAL, Stage.QUARTERS, Stage.QUARTERS * Stage.LEVELS_PER_GOAL, Stage.QUARTERS, Stage.LEVELS_PER_GOAL],
 		CAT_BEGRIFFE)
 	_add(ANGEBOT, "Angebot",
-		"Nach manchen Etappen macht das Haus ein Angebot, ehe der Laden öffnet: du nimmst höchstens eine Karte, ABLEHNEN geht immer. Mit Vorsprung nach der Ziel-Etappe gibt es etwas geschenkt, dafür steigen alle späteren Ziele. Im Plan tauschst du: Projektor, Block oder Energie gegen Besseres. Mit Rückstand vor der Ziel-Etappe kaufst du dir Nachlaß auf dieses eine Ziel." \
-			+ (" Ein Prestige-Angebot zählt erst, wenn das nächste Ziel erreicht ist." if Prestige.ENABLED else ""),
+		"Nach manchen Etappen macht das Haus ein Angebot, ehe der Laden öffnet: du nimmst höchstens eine Karte, ABLEHNEN geht immer. VORSPRUNG, ab %d Leveln über dem Viertelziel: es gibt etwas geschenkt, dafür steigt das Laufziel um die Hälfte des Vorsprungs. IM PLAN, nach jeder anderen Ziel-Etappe: du tauschst Projektor, Block oder Energie gegen Besseres. RÜCKSTAND, vor einer Ziel-Etappe, wenn noch viel fehlt: für einen Projektor oder Block sinkt dieses eine Viertelziel um %d, im letzten Viertel auch das Laufziel. Nach dem letzten Viertel kommt keines mehr." % [
+			RunOffer.AHEAD_FROM, RunOffer.RELIEF] \
+			+ (" Ein Prestige-Angebot zählt erst, wenn das nächste Viertel geschafft ist." if Prestige.ENABLED else ""),
 		CAT_BEGRIFFE)
 	_add(PRESTIGE, "Prestige",
-		"Jeder beendete Lauf zahlt Level mal Level durch %d, aufgerundet: Level 10 gibt %s, Level 20 gibt %s, Level 30 gibt %s. Höhere Startkosten und jedes erfüllte Prestige-Angebot (%s) machen es mehr. AUFGEBEN im Menü zahlt dasselbe, aber erst ab dem ersten erreichten Ziel, vorher nichts; auch ein neues Spiel und das Schließen geben den Lauf auf. Damit kaufst du zwischen den Läufen Aufwertungen; alles zurückgeben erstattet, was du gezahlt hast." % [
+		"Jeder beendete Lauf zahlt Level mal Level durch %d, aufgerundet: Level 10 gibt %s, Level 20 gibt %s, Level 30 gibt %s. Höhere Startkosten und jedes erfüllte Prestige-Angebot (%s) machen es mehr. AUFGEBEN im Menü zahlt dasselbe, aber erst ab dem ersten geschafften Viertel, vorher nichts; auch ein neues Spiel und das Schließen geben den Lauf auf. Damit kaufst du zwischen den Läufen Aufwertungen; alles zurückgeben erstattet, was du gezahlt hast." % [
 			int(Prestige.LEVEL_DIVISOR), BigNumber.short(Prestige.payout(10, 0, 0)), BigNumber.short(Prestige.payout(20, 0, 0)),
 			BigNumber.short(Prestige.payout(30, 0, 0)), BigNumber.factor(Prestige.deal_bonus(1))],
 		CAT_BEGRIFFE)
 	_add(STARTKOSTEN, "Startkosten",
-		"Vor jedem Lauf wählst du ihre Stufe. Auf Stufe 1 kostet der erste volle Balken %s Punkte; jede weitere macht alle drei Balken von Anfang an %s so teuer. %s Die nächste Stufe öffnet, wer auf der höchsten offenen das erste Ziel erreicht; nach oben gibt es keine Grenze." % [
+		"Vor jedem Lauf wählst du ihre Stufe. Auf Stufe 1 kostet der erste volle Balken %s Punkte; jede weitere macht alle drei Balken von Anfang an %s so teuer. %s Die nächste Stufe öffnet, wer auf der höchsten offenen einen Lauf gewinnt; nach oben gibt es keine Grenze." % [
 			BigNumber.grouped(int(Stage.COST_START)), BigNumber.factor(Prestige.start_scale(1)),
 			"Dafür zahlt der Lauf mehr Prestige: %s auf Stufe 2, %s auf Stufe 3 und so weiter." % [BigNumber.factor(Prestige.step_bonus(1)),
 				BigNumber.factor(Prestige.step_bonus(2))] if Prestige.ENABLED \
-				else "Sie ist allein die Schwierigkeit, mehr Beute gibt es dafür nicht; gemerkt wird dein bestes Level je Stufe."],
+				else "Sie ist allein die Schwierigkeit, mehr Beute gibt es dafür nicht; gemerkt wird je Stufe dein Bestwert: ein gewonnener Lauf steht vor jedem verlorenen, danach zählt das Level des Laufs."],
 		CAT_BEGRIFFE)
 	_add(AUSBAU, "Ausbau", AUSBAU_BODY if not Prestige.ENABLED else
 		"Nach einem Lauf stehen Wahlen offen: je eine für Level %d, %d und %d, die Hub und Grube als Lampen zeigen; der allererste Lauf bringt immer eine. Jede legt drei Karten in die Grube, eine nimmst du. Sie macht ihren Charm, ihr Modul oder ihre Essenz für alle späteren Läufe stärker, Schritt für Schritt bis zum Meister ◆. Was sich ausbauen läßt, trägt seine Schritte als Marken: ▮ geschafft, ▯ noch offen, ◇ der Meister. Der erste Ausbau zählt meist doppelt, und das Ding liegt im nächsten Eröffnungsladen. Zurückgeben geht nicht." % RunChoices.MARKS,
@@ -551,7 +564,7 @@ static func _build_concepts() -> void:
 		"Eine Aufwertung für Prestige: nach der letzten Hand der Etappe spielst du noch eine, mit einem Block deiner Wahl, auch in der Ziel-Etappe. Beim BEENDEN gibt sie keine ⚡.",
 		CAT_BEGRIFFE)
 	_add(BEENDEN, "Beenden",
-		"Zwischen zwei Händen heißt die Taste NEHMEN BEENDEN: in freien Etappen jederzeit, in der Ziel-Etappe, sobald das Ziel erreicht ist. Du nimmst die Beute, und jede ungespielte Hand gibt 1 ⚡; was nicht in den Speicher paßt, verfällt. Mit der letzten Hand endet die Etappe von selbst.",
+		"Zwischen zwei Händen heißt die Taste NEHMEN BEENDEN: in freien Etappen jederzeit, in der Ziel-Etappe, sobald das Viertelziel erreicht ist. Du nimmst die Beute, und jede ungespielte Hand gibt 1 ⚡; was nicht in den Speicher paßt, verfällt. Mit der letzten Hand endet die Etappe von selbst. In der letzten Ziel-Etappe ist damit der Lauf gewonnen; Beute und ⚡ zählen dann nicht mehr.",
 		CAT_BEGRIFFE)
 	_add(NEBENWETTE, "Nebenwette",
 		"Eine Wette auf eine Bedingung der Etappe, ihre Werte wachsen mit den Balken. Der Einsatz ist ein Stück deiner Beute; je Besseres dort liegt, desto Besseres bieten die Wetten. Der Gewinn fällt als Beute in die Grube; bis zum Ende der Etappe kann ein Fumble ihn nehmen.",
@@ -572,10 +585,10 @@ static func _build_concepts() -> void:
 		"Ein Stempel, der eine Seite rechnet statt sie zu belegen. Gelegte Stempel wirken in Planfolge nacheinander. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), der Vervierfacher nimmt sie ×4, der Zwilling verdoppelt zwei benachbarte Seiten; der Spiegel kopiert sie auf die Gegenseite - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus.",
 		CAT_BEGRIFFE)
 	_add(SCHWARZMARKT, "Schwarzmarkt",
-		"Unter der Theke, wie der Laden nur zwischen zwei Etappen offen. Zwei Schubfächer, nach dem ersten erreichten Ziel ein drittes, der Tresor, der mit einem Projektor öffnet; bezahlt in Energie statt Geld: Charms ab selten, Projektoren, Powerbanks, Essenz-Pakete und Sonderbestand. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes; verkaufte Fächer füllt der Händler nach jeder Etappe gratis auf. Geheime Essenzen gibt es nur hier.",
+		"Unter der Theke, wie der Laden nur zwischen zwei Etappen offen. Zwei Schubfächer, nach dem ersten Viertel ein drittes, der Tresor, der mit einem Projektor öffnet; bezahlt in Energie statt Geld: Charms ab selten, Projektoren, Powerbanks, Essenz-Pakete und Sonderbestand. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes; verkaufte Fächer füllt der Händler nach jeder Etappe gratis auf. Geheime Essenzen gibt es nur hier.",
 		CAT_BEGRIFFE)
 	_add(LADEN, "Laden",
-		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: vier Charms und vier Pakete auf festen Bahnen - Zahlen, Material oder Sonder, Essenzen, Module. Vor der ersten Etappe und nach jeder gewonnenen Etappe öffnen die Rolltore; während der Etappe ist alles zu. Wie selten die Ware ist, sagt die Chancentafel: jeder volle rechte Balken macht auch den Laden besser. Jeder Preis schwankt um bis zu 20 %. Nachschub füllt es neu: der erste je Besuch ist frei, dann ab $4, jedes Mal $1 mehr. Ein Rechtsklick sperrt eine Ware: sie bleibt liegen, bis du sie kaufst; das Schloß sperrt alles. Sind alle Projektoren belegt, tauschst du einen Charm: sein Verkaufswert geht vom Preis ab. Fertig fährt weiter an die Werkstatt oder die Grube, ein Rechtsklick neben die Ware in die Übersicht. Du kannst jederzeit zurückkommen: der Laden schließt erst, wenn du an der Grube die Etappe beginnst. Darunter liegt der Schwarzmarkt.",
+		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: vier Charms und vier Pakete auf festen Bahnen - Zahlen, Material oder Sonder, Essenzen, Module. Vor der ersten Etappe und nach jeder gewonnenen Etappe öffnen die Rolltore; während der Etappe ist alles zu. Wie selten die Ware ist, sagt die Chancentafel: jeder volle rechte Balken macht auch den Laden besser. Jeder Preis schwankt um bis zu 20 %. Nachschub füllt es neu: der erste je Besuch ist frei, dann ab $4, jedes Mal $1 mehr. Ein Rechtsklick sperrt eine Ware: sie bleibt liegen, bis du sie kaufst; das Schloß sperrt alles. Ein Mittelklick ignoriert einen Charm oder Ausbau: er kommt in diesem Lauf nicht wieder; auf dem leeren Platz nimmt er es zurück, bis zum nächsten Nachschub. Sind alle Projektoren belegt, tauschst du einen Charm: sein Verkaufswert geht vom Preis ab. Fertig fährt weiter an die Werkstatt oder die Grube, ein Rechtsklick neben die Ware in die Übersicht. Du kannst jederzeit zurückkommen: der Laden schließt erst, wenn du an der Grube die Etappe beginnst. Darunter liegt der Schwarzmarkt.",
 		CAT_BEGRIFFE)
 	_add(STECKPLATZ, "Steckplatz",
 		"Platz für ein Modul: Punkte, Mult, zusätzliche Auslösungen und mehr. Jede der vier Reihen hat fünf Steckplätze. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Ein freier Platz nimmt immer; belegte nehmen nur im Laden und vor dem ersten Wurf der Etappe, dann tauscht, ersetzt oder verschmilzt das neue Modul. Umgesteckt wird in derselben Zeit.",
@@ -601,14 +614,14 @@ static func _build_concepts() -> void:
 			"; ausgebaut zahlt er mehr, am Meisterschritt pulsen zwei Kombinationen" if Prestige.ENABLED else ""],
 		CAT_BEGRIFFE)
 	_add(ETAPPE, "Etappe",
-		"%d Blöcke, jeder höchstens %s: %d Hände für drei Balken. Zwei freie Etappen, die nicht zu verlieren sind, dann eine Ziel-Etappe, und das ohne Ende: ein Lauf geht so weit, wie er kommt. Nach jeder Etappe gehört die Beute dir, und Laden und Werkstatt öffnen." % [
-			GameRun.BLOCK_COUNT, StageText.times(GameRun.USES_PER_BLOCK), StageText.stage_hands()],
+		"%d Blöcke, jeder höchstens %s: %d Hände für drei Balken. Jedes Viertel hat erst %d freie Etappen, die nicht zu verlieren sind, dann eine Ziel-Etappe; nach Etappe %d ist der Lauf zu Ende. Nach jeder anderen gehört die Beute dir, und Laden und Werkstatt öffnen." % [
+			GameRun.BLOCK_COUNT, StageText.times(GameRun.USES_PER_BLOCK), StageText.stage_hands(), Stage.STAGES_PER_GOAL - 1, Stage.LAST_STAGE],
 		CAT_BEGRIFFE)
 	_add(BEUTE, "Beute",
 		"Verdiente Stücke, sichtbar in der Grube: jeder volle Abschnitt der Mitte legt seines dazu, der letzte zwei, die Menge legt mehr dazu: Chips, Energie, Stempel, Module und Essenzen. Was noch unter dem Balken liegt, ist sicher. Ein Fumble zerstört zufällige davon: das erste Mal 1, dann 2 und so fort; ein verziehener nimmt nichts, eine verlorene Etappe alles. Nach der gewonnenen Etappe gehört dir alles: Stempel und Essenzen fliegen ins Lager, Charms in einen freien Projektor, Module bleiben zum Stecken in der Grube, Chips werden Geld, Energie lädt den Speicher. Was keinen Platz mehr findet, zahlt seinen Ladenpreis.",
 		CAT_BEGRIFFE)
 	_add(TRESOR, "Tresor",
-		"Das dritte Fach des Schwarzmarkts. Nach dem ersten erreichten Ziel öffnet er mit einem Projektor, danach würfelt er seine Ware wie die beiden anderen.",
+		"Das dritte Fach des Schwarzmarkts. Nach dem ersten Viertel öffnet er mit einem Projektor, danach würfelt er seine Ware wie die beiden anderen.",
 		CAT_BEGRIFFE)
 	_add(EXPANSION, "Expansion",
 		"Eine kleine Maschine am Rand der Grube, die eine Regel des Spiels ändert. Höchstens zwei je Lauf: nach Etappe 1 und 2 liegen bis zu drei zur Wahl, eine steckst du ein. Jede hat fünf Steckplätze für Patches. Alle zehn stehen unter Expansions im Index.",

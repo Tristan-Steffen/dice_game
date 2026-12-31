@@ -78,6 +78,9 @@ func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -
 			ended = String(result.get("lost_reason", ""))
 			break
 		reached = run.stage_number
+		if run.run_won():
+			ended = "won"
+			break
 		if not _take_pot() or not _check():
 			break
 		if not _answer_offer() or not _check():
@@ -194,7 +197,7 @@ func _apply_grants() -> void:
 # --- Etappen-Protokoll ------------------------------------------------------------------
 
 ## Die Schlüssel lesen report.py und ablate.py: "round" ist die Nummer der Etappe, "blind" die Kosten der
-## sichtbaren Mitte am Ende, "level" ihr Level, "target" das Ziel, "centre_runs" die in dieser Etappe gewonnenen.
+## sichtbaren Mitte am Ende, "level" das Level des Laufs, "target" das Viertelziel, "centre_runs" die in dieser Etappe gewonnenen.
 func _open_stage_log() -> void:
 	cur = {"round": run.stage_number, "fumbles": 0, "rerolls": 0,
 		"forgiven": {}, "dep": {}, "shattered": {}, "pot": {}, "money": {}, "energy": {},
@@ -203,7 +206,7 @@ func _open_stage_log() -> void:
 func _close_stage_log(result: Dictionary) -> void:
 	cur["blind"] = float(run.stage.bars[Stage.CENTER]["goal"])
 	cur["points"] = snappedf(run.stage_points, 0.1)
-	cur["level"] = run.stage.level()
+	cur["level"] = run.run_level()
 	cur["target"] = run.stage.target
 	cur["goal_stage"] = run.stage.goal_stage
 	cur["centre_runs"] = run.stage.levels_won()

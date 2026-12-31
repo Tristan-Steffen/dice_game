@@ -132,7 +132,7 @@ func _write_tile(i: int) -> void:
 	write(parts["word"], "STUFE %d" % (step + 1))
 	write(parts["cost"], BigNumber.short(float(card.get("cost", Stage.COST_START * Prestige.start_scale(step)))))
 	var best := int(card.get("best", 0))
-	write(parts["best"], best_text(best) if open else "erst Ziel 1\nauf Stufe %d" % step)
+	write(parts["best"], best_text(best, bool(card.get("won", false))) if open else "erst Sieg\nauf Stufe %d" % step)
 	parts["best"].modulate = CasinoStyle.GOLD if best > 0 else MUTED
 	parts["cost"].modulate = INK if open else MUTED
 	parts["lock"].visible = not open

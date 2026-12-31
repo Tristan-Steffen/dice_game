@@ -629,12 +629,20 @@ func set_loot(loot: Array, fumble: String) -> void:
 	if _built:
 		home.set_loot(loot, fumble)
 
-## Das beste Level je Stufe der Startkosten (Prestige.best).
+## Der Bestwert je Stufe der Startkosten (Prestige.records).
 func set_records(records: Dictionary) -> void:
 	if _built:
 		home.set_records(records)
 
-## Der Zeiger in Display-Pixeln: über Ziel, Beute und Bestwert (oder Prestige) zeigt die Seite die Einzelheiten.
+## Schließt sich gerade ein Viertel und öffnet das nächste? Der Stand ist schon der neue; settle_quarter springt ans Ende.
+func quarter_turning() -> bool:
+	return _built and home.turning()
+
+func settle_quarter() -> void:
+	if _built:
+		home.settle_hard()
+
+## Der Zeiger in Display-Pixeln: über Viertel, Beute und Bestwert (oder Prestige) zeigt die Seite die Einzelheiten.
 func point_at(pixel: Vector2) -> void:
 	if not _built:
 		return

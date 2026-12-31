@@ -1,7 +1,7 @@
 class_name StageHomeView
 extends Control
-## Die HEIMSEITE des Hubs, Bilder und Zahlen statt Sätzen. Von oben: Geld, Energie (HubView) und Hände; der WEG zum
-## ZIEL als Sechseck, dessen Rand sich mit den Leveln füllt; EINE Zeile, der Vorsprung und wann es fällig ist; die
+## Die HEIMSEITE des Hubs, Bilder und Zahlen statt Sätzen. Von oben: Geld, Energie (HubView) und Hände; der WEG:
+## vier VIERTEL, das laufende ein Sechseck, dessen Rand sich mit den Leveln füllt, darin seine Etappen; EINE Zeile, der ganze LAUF; die
 ## HANDLEISTE, je Hand der Etappe eine Säule gegen die Linie, die jede bis zum Ziel schaffen muß; die BEUTE und was ein
 ## Fumble davon nimmt (im Laden die Blöcke, die noch eine Prägung annehmen); im Fuß der BESTWERT, mit Prestige.ENABLED statt
 ## dessen, was der Lauf an PRESTIGE wert ist, und die MARKEN, die nach ihm eine Wahl bringen.
@@ -20,11 +20,19 @@ const STAGE_TOP := 112.0
 const STAGE_END := 1134.0
 const PATH_Y := 116.0
 const PATH_HIGH := 120.0
-const STOP := 46.0
+## Halbmesser der ruhenden Viertel und des laufenden.
+const STOP := 54.0
 const STOP_GOAL := 68.0
-const STOP_FONT := 44
+const STOP_FONT := 40
 const GOAL_FONT := 42
+## Die drei Etappen im Sechseck, unter der Zahl.
+const DOT := 7.0
+const DOT_STEP := 26.0
+const DOT_Y := 32.0
 const LINE_Y := 270.0
+## Der schmale Balken des Laufs unter seiner Zeile.
+const RUN_Y := 286.0
+const RUN_HIGH := 14.0
 const LINE_FONT := 40
 const HINT_FONT := 34
 const HINT_STEP := 40.0
@@ -58,6 +66,9 @@ const SPOT_WORTH := "worth"
 const SPOT_MARKS := "marks"
 const SPOT_RECORD := "record"
 
+## So lange wechselt das Viertel: die laufende Tafel schließt sich, die nächste geht auf.
+const QUARTER_TURN := 1.5
+
 const RIM := Color(0.3, 0.32, 0.5)
 const PAGE := Color(0.04, 0.035, 0.09)
 
@@ -86,6 +97,10 @@ var _preview: Dictionary = {}
 var _hovered := -1
 var _peek: Dictionary = {}
 var _records: Dictionary = {}
+## Fortschritt des Wechsels (1 = steht) und die Karte des Viertels, das sich dabei schließt.
+var _turn := 1.0
+var _turn_card: Dictionary = {}
+var _turn_tween: Tween
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -95,10 +110,39 @@ func _init() -> void:
 func set_state(state: Dictionary, preview := {}, hovered := -1, peek := {}) -> void:
 	if state == _state and preview == _preview and hovered == _hovered and peek == _peek:
 		return
+	var was := _state
 	_peek = peek
 	_state = state
 	_preview = preview
 	_hovered = hovered
+	if not was.is_empty() and not StageText.goal_of(was).is_empty():
+		var step := StageText.quarter_of(state) - StageText.quarter_of(was)
+		if step == 1:
+			_begin_turn(StageText.goal_card(was))
+		elif step != 0:
+			settle_hard()
+	queue_redraw()
+
+func _begin_turn(card: Dictionary) -> void:
+	settle_hard()
+	if not is_inside_tree():
+		return
+	_turn_card = card
+	_turn = 0.0
+	_turn_tween = create_tween()
+	_turn_tween.tween_method(func(t: float) -> void:
+		_turn = t
+		queue_redraw(), 0.0, 1.0, QUARTER_TURN)
+
+## Wechselt gerade das Viertel? Der Stand ist schon der neue.
+func turning() -> bool:
+	return _turn_tween != null and _turn_tween.is_valid() and _turn < 1.0
+
+func settle_hard() -> void:
+	if _turn_tween != null and _turn_tween.is_valid():
+		_turn_tween.kill()
+	_turn = 1.0
+	_turn_card = {}
 	queue_redraw()
 
 ## Die enthüllten Stücke in der Grube und was der nächste Fumble kostet (RerollPanelView.fumble_line).
@@ -109,7 +153,7 @@ func set_loot(loot: Array, fumble: String) -> void:
 	_fumble = fumble
 	queue_redraw()
 
-## Stufe der Startkosten -> bestes Level.
+## Stufe der Startkosten -> {level, won} (Prestige.records).
 func set_records(records: Dictionary) -> void:
 	if records == _records:
 		return
@@ -119,7 +163,7 @@ func set_records(records: Dictionary) -> void:
 func state() -> Dictionary:
 	return _state
 
-## Die Auskunft unter dem Zeiger, {} = keine: dann steht dort der Vorsprung.
+## Die Auskunft unter dem Zeiger, {} = keine: dann steht dort der Lauf.
 func lines() -> Dictionary:
 	if not _peek.is_empty():
 		return _peek
@@ -149,8 +193,8 @@ func shows_matrix() -> bool:
 func spot_at(at: Vector2) -> String:
 	if veiled or _state.is_empty():
 		return ""
-	var plan := layout(size)
-	if (plan["goal"] as Rect2).has_point(at) and not StageText.goal_card(_state).is_empty():
+	var plan := layout(size, StageText.quarter_of(_state))
+	if ((plan["goal"] as Rect2).has_point(at) or (plan["run"] as Rect2).has_point(at)) and not StageText.goal_card(_state).is_empty():
 		return SPOT_GOAL
 	if (plan["worth"] as Rect2).has_point(at) and not StageText.prestige_card(_state).is_empty():
 		return SPOT_WORTH
@@ -160,16 +204,18 @@ func spot_at(at: Vector2) -> String:
 		return SPOT_RECORD
 	return SPOT_STAKE if StageText.running(_state) and (plan["stake"] as Rect2).has_point(at) else ""
 
-## Rechtecke in eigenen Pixeln: head (Geld und Energie), hands, stage (alles unter dem Kopf), path (der Weg zum Ziel),
-## darin goal, line, log (die Handleiste oder die Matrix), stake, foot, darin links worth (Bestwert oder Prestige), daneben marks.
-static func layout(area: Vector2) -> Dictionary:
+## Rechtecke in eigenen Pixeln: head (Geld und Energie), hands, stage (alles unter dem Kopf), path (die vier Viertel),
+## darin goal (das laufende), line, darin run (der Lauf), log (die Handleiste oder die Matrix), stake, foot, darin links worth (Bestwert oder Prestige), daneben marks.
+static func layout(area: Vector2, quarter := 1) -> Dictionary:
 	var k := area.x / DRAW_WIDE
 	var wide := DRAW_WIDE - SIDE * 2.0
 	var out := {"head": _rect(SIDE, HEAD_Y, wide - HANDS_WIDE, HEAD_HIGH, k),
 		"hands": _rect(DRAW_WIDE - SIDE - HANDS_WIDE, HEAD_Y, HANDS_WIDE, HEAD_HIGH, k),
 		"stage": _rect(SIDE, STAGE_TOP, wide, STAGE_END - STAGE_TOP, k),
 		"path": _rect(SIDE, PATH_Y, wide, PATH_HIGH, k),
-		"goal": _rect(DRAW_WIDE - SIDE - STOP_GOAL * 2.0, PATH_Y, STOP_GOAL * 2.0, PATH_HIGH, k),
+		"goal": _rect(SIDE + (wide - STOP_GOAL * 2.0) * float(clampi(quarter, 1, Stage.QUARTERS) - 1) / float(Stage.QUARTERS - 1), PATH_Y,
+			STOP_GOAL * 2.0, PATH_HIGH, k),
+		"run": _rect(SIDE, PATH_Y + PATH_HIGH, wide, RUN_Y + RUN_HIGH - PATH_Y - PATH_HIGH, k),
 		"line": _rect(SIDE, PATH_Y + PATH_HIGH, wide, LOG_Y - PATH_Y - PATH_HIGH, k),
 		"log": _rect(SIDE, LOG_Y, wide, LOG_HIGH, k),
 		"stake": _rect(SIDE, STAKE_Y, wide, STAKE_HIGH, k),
@@ -181,12 +227,12 @@ static func layout(area: Vector2) -> Dictionary:
 static func _rect(x: float, y: float, w: float, h: float, k: float) -> Rect2:
 	return Rect2(x * k, y * k, w * k, h * k)
 
-## Mitten von count Stationen auf einer Linie; links hat die runde, rechts das Sechseck Platz.
-static func stops(box: Rect2, count: int, y: float, left: float, right: float) -> PackedVector2Array:
+## Mitten von count Tafeln auf einer Linie, am Rand je pad Luft.
+static func stops(box: Rect2, count: int, pad: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	var step := (box.size.x - left - right) / maxf(float(count - 1), 1.0)
+	var step := (box.size.x - pad * 2.0) / maxf(float(count - 1), 1.0)
 	for i in count:
-		out.append(Vector2(box.position.x + left + step * float(i), y))
+		out.append(Vector2(box.position.x + pad + step * float(i), box.get_center().y))
 	return out
 
 func _draw() -> void:
@@ -198,12 +244,12 @@ func _draw() -> void:
 	if veiled:
 		return
 	var card := StageText.goal_card(_state, _preview)
-	_way(rects["path"], StageText.path(_state), card, k)
+	_way(rects["path"], StageText.quarters(_state), card, k)
 	var said := lines()
 	if not said.is_empty():
 		_say(rects["line"], said, k)
-	elif not card.is_empty():
-		_lead(rects["line"], card, k)
+	else:
+		_run_line(rects["run"], StageText.run_card(_state, _preview), k)
 	if not shows_matrix():
 		_log(rects["log"], hand_log(), k)
 	_stake(rects["stake"], stake(), k)
@@ -220,36 +266,58 @@ func _hands(box: Rect2, k: float) -> void:
 	var word := _text(Vector2(box.end.x, base), said[1], HANDS_WORD_FONT * k, StageBarsView.MUTED, 2, box.size.x * 0.68)
 	_text(Vector2(box.end.x - word - 14.0 * k, base), said[0], HANDS_FONT * k, StageText.tone_color(said[2]), 2)
 
-## Der Weg zum Ziel: Gespieltes gefüllt, die laufende Etappe golden, im Sechseck das Level der Mitte und das verlangte.
+## Die vier Viertel: geschaffte gefüllt mit ihren Leveln, das laufende golden mit Level und Pflicht, kommende matt mit
+## ihrem Faktor. Beim Wechsel schrumpft das alte zur Tafel, dann wächst das neue.
 func _way(box: Rect2, row: Array, card: Dictionary, k: float) -> void:
-	var at := stops(box, row.size(), box.get_center().y, STOP * k, STOP_GOAL * k)
+	var at := stops(box, row.size(), STOP_GOAL * k)
+	var closes := smoothstep(0.0, 0.5, _turn)
+	var opens := smoothstep(0.5, 1.0, _turn)
+	var now := StageText.quarter_of(_state) - 1
 	for i in at.size() - 1:
-		draw_line(at[i], at[i + 1], StageBarsView.CYAN if row[i]["state"] == "done" else RIM, 7.0 * k)
+		draw_line(at[i], at[i + 1], RIM, 7.0 * k)
+		if row[i]["state"] == "done":
+			draw_line(at[i], at[i].lerp(at[i + 1], opens if i == now - 1 else 1.0), StageBarsView.CYAN, 7.0 * k)
 	for i in at.size():
-		var stop: Dictionary = row[i]
-		if bool(stop["goal"]):
-			_goal(at[i], stop, card, k)
-			continue
-		var done: bool = stop["state"] == "done"
-		var tint := StageBarsView.CYAN if done else (StageBarsView.GOLD if stop["state"] == "now" else StageBarsView.MUTED)
-		draw_circle(at[i], STOP * k, tint, true, -1.0, true)
-		if not done:
-			draw_circle(at[i], (STOP - 6.0) * k, PAGE, true, -1.0, true)
-		_text(at[i] + Vector2(0.0, 16.0 * k), str(stop["number"]), STOP_FONT * k, PAGE if done else tint, 1)
+		var plate: Dictionary = row[i]
+		var levels := "+%d" % int(plate["levels"])
+		var factor := "×%s" % BigNumber.decimal(float(plate["factor"]), 2)
+		if i == now - 1 and closes < 1.0:
+			_plate(at[i], lerpf(STOP_GOAL, STOP, closes) * k, PAGE.lerp(StageBarsView.CYAN, closes), StageBarsView.GOLD.lerp(StageBarsView.CYAN, closes),
+				String(_turn_card["goal"]) if closes < 0.3 else levels, StageBarsView.GOLD if closes < 0.3 else PAGE, k)
+		elif plate["state"] == "done":
+			_plate(at[i], STOP * k, StageBarsView.CYAN, StageBarsView.CYAN, levels, PAGE, k)
+		elif plate["state"] == "now" and opens >= 1.0:
+			_goal(at[i], card, k)
+		elif plate["state"] == "now":
+			var tint := StageBarsView.MUTED.lerp(StageBarsView.GOLD, opens)
+			_plate(at[i], lerpf(STOP, STOP_GOAL, opens) * k, PAGE, RIM.lerp(StageBarsView.GOLD.darkened(0.55), opens),
+				factor if opens < 0.5 else String(card["goal"]), tint, k)
+		else:
+			_plate(at[i], STOP * k, PAGE, RIM, factor, StageBarsView.MUTED, k)
 
-func _goal(at: Vector2, stop: Dictionary, card: Dictionary, k: float) -> void:
-	var tint := StageBarsView.ORANGE
-	if stop["state"] == "now":
-		tint = StageBarsView.GOLD
-	if card.get("tone", "") == StageText.TONE_GOOD:
-		tint = StageBarsView.GREEN
+func _plate(at: Vector2, radius: float, fill: Color, rim: Color, text: String, ink: Color, k: float) -> void:
+	draw_colored_polygon(_hexagon(at, radius), fill)
+	_rim(at, radius - 3.0 * k, 0.0, 1.0, rim, 6.0 * k)
+	_text(at + Vector2(0.0, 14.0 * k), text, STOP_FONT * k, ink, 1, radius * 1.7)
+
+func _goal(at: Vector2, card: Dictionary, k: float) -> void:
+	var tint := StageText.tone_color(String(card["tone"]))
 	var radius := (STOP_GOAL - 5.0) * k
 	draw_colored_polygon(_hexagon(at, radius), PAGE)
 	_rim(at, radius, 0.0, 1.0, StageBarsView.ORANGE.darkened(0.55), 9.0 * k)
 	var way := StageText.progress(_state, _preview)
 	_rim(at, radius, float(way["now"]), float(way["after"]), Color(StageBarsView.GOLD, 0.5), 9.0 * k)
 	_rim(at, radius, 0.0, float(way["now"]), StageBarsView.GREEN if float(way["now"]) >= 1.0 else StageBarsView.GOLD, 9.0 * k)
-	_text(at + Vector2(0.0, 15.0 * k), String(card.get("goal", str(stop["target"]))), GOAL_FONT * k, tint, 1, radius * 1.6)
+	_text(at + Vector2(0.0, 10.0 * k), String(card["goal"]), GOAL_FONT * k, tint, 1, radius * 1.5)
+	var stages := StageText.path(_state)
+	for i in stages.size():
+		var dot := at + Vector2((float(i) - float(stages.size() - 1) * 0.5) * DOT_STEP, DOT_Y) * k
+		if stages[i]["state"] == "done":
+			draw_circle(dot, DOT * k, StageBarsView.CYAN, true, -1.0, true)
+		elif stages[i]["state"] == "now":
+			draw_circle(dot, DOT * k, StageBarsView.GOLD, true, -1.0, true)
+		else:
+			draw_arc(dot, (DOT - 1.5) * k, 0.0, TAU, 20, StageBarsView.MUTED, 3.0 * k, true)
 
 static func _hexagon(at: Vector2, radius: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
@@ -274,10 +342,19 @@ static func _along(corners: PackedVector2Array, share: float) -> Vector2:
 	var i := mini(int(way), 5)
 	return corners[i].lerp(corners[(i + 1) % 6], way - float(i))
 
-## Links der Vorsprung, rechts, wann das Ziel fällig ist.
-func _lead(box: Rect2, card: Dictionary, k: float) -> void:
-	_text(Vector2(box.position.x, LINE_Y * k), String(card["lead"]), LINE_FONT * k, StageText.tone_color(String(card["lead_tone"])), 0, box.size.x * 0.5)
-	_text(Vector2(box.end.x, LINE_Y * k), String(card["due"]), LINE_FONT * k, StageBarsView.MUTED, 2, box.size.x * 0.48)
+## „LAUF 18/50“ und „noch 32“ über einem schmalen Balken.
+func _run_line(box: Rect2, card: Dictionary, k: float) -> void:
+	if card.is_empty():
+		return
+	var tint := StageText.tone_color(String(card["tone"]))
+	_text(Vector2(box.position.x, LINE_Y * k), String(card["title"]), LINE_FONT * k, tint, 0, box.size.x * 0.55)
+	_text(Vector2(box.end.x, LINE_Y * k), String(card["side"]), LINE_FONT * k,
+		StageBarsView.MUTED if card["tone"] == StageText.TONE_CALM else tint, 2, box.size.x * 0.4)
+	var bar := Rect2(box.position.x, RUN_Y * k, box.size.x, RUN_HIGH * k)
+	draw_rect(bar, RIM.darkened(0.45))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(card["after"]), bar.size.y)), Color(StageBarsView.GOLD, 0.5))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(card["now"]), bar.size.y)),
+		StageBarsView.CYAN if card["tone"] == StageText.TONE_CALM else tint)
 
 func _say(box: Rect2, said: Dictionary, k: float) -> void:
 	_text(Vector2(SIDE, LINE_Y) * k, String(said["line"]), LINE_FONT * k, StageText.tone_color(String(said["tone"])), 0, box.size.x)

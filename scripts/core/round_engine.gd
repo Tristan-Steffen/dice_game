@@ -790,6 +790,8 @@ func finish() -> Dictionary:
 	_finished = true
 	if run.run_lost():
 		return {"won": false, "lost_reason": run.stage.lost_reason(run.hands_left())}
+	if run.run_won():
+		return {"won": true, "run_won": true, "win": run.last_win, "money": 0, "energy": 0, "cleared_income": {}}
 	var money_before := run.money
 	var energy_before := run.energy
 	if not run.active_side_bets.is_empty():
@@ -802,7 +804,7 @@ func finish() -> Dictionary:
 	if ids.has(Charm.OLD_PENNY):
 		run.old_penny_payouts += 1
 	var cleared_income := run.round_cleared_income()
-	return {"won": true, "win": run.last_win, "money": run.money - money_before, "energy": run.energy - energy_before,
+	return {"won": true, "run_won": false, "win": run.last_win, "money": run.money - money_before, "energy": run.energy - energy_before,
 		"cleared_income": cleared_income}
 
 ## _play_round_end_charm_ceremony: strikt in Dock-Reihenfolge, Beträge einmal vorab.

@@ -20,11 +20,11 @@ func _rng(seed_value := 3) -> RandomNumberGenerator:
 	rng.seed = seed_value
 	return rng
 
-## Gewinnt Etappe number mit genau diesem Level der Mitte, ohne Beute; das Angebot liegt danach aus.
+## Gewinnt Etappe number mit genau diesem Level des Viertels, ohne Beute; das Angebot liegt danach aus.
 func _win_at(number: int, level: int, take := true) -> void:
 	Drive.skip_to(run, number)
 	Drive.begin(run)
-	run.stage.bars[Stage.CENTER]["runs"] = level
+	run.stage.bars[Stage.CENTER]["runs"] = run.stage.base + level
 	assert_false(run.finish_stage(_rng()).is_empty(), "Etappe %d mit Level %d" % [number, level])
 	if take:
 		run.take_pot(_rng())
@@ -49,7 +49,7 @@ func _own_essences(ids: Array[String]) -> void:
 
 func _snapshot() -> Array:
 	return [run.money, run.energy, run.projectors, run.projectors_gained, run.owned_charms.duplicate(), run.owned_packs.duplicate(),
-		run.store_waiting.duplicate(), run.retired_blocks.duplicate(), run.goal_shift, run.goal_relief, run.prestige_pending,
+		run.store_waiting.duplicate(), run.retired_blocks.duplicate(), run.run_goal_shift, run.goal_relief, run.prestige_pending,
 		run.prestige_deals, run.pack_serial, run.offer.duplicate(true), run.bench_block, run.secret_stock.duplicate(true)]
 
 func _assert_refused(index: int, charm := -1, block := -1, why := "") -> void:
@@ -70,7 +70,9 @@ func test_the_lead_decides_between_ahead_and_on_track() -> void:
 		run.energy = 10
 		_win_at(3, row[0])
 		assert_eq([run.offer["kind"], run.offer["lead"], run.offer["shift"]], row.slice(1), "Level %d" % row[0])
-		assert_eq([run.offer["goal"], run.offer["goal_after"]], [20, 20 + int(row[3])])
+		var ahead: bool = row[1] == RunOffer.AHEAD
+		assert_eq([run.offer["of"], run.offer["goal"], run.offer["goal_after"]],
+			[RunOffer.OF_RUN, 50, 50 + int(row[3])] if ahead else [RunOffer.OF_QUARTER, 10, 10], "gehoben wird nur das Laufziel")
 		assert_eq(_ids(), RunOffer.CARDS[row[1]])
 
 func test_behind_means_a_third_of_the_section_is_missing() -> void:
@@ -82,20 +84,44 @@ func test_behind_means_a_third_of_the_section_is_missing() -> void:
 	_win_at(2, 6)
 	assert_eq([run.offer["lead"], run.offer["shift"], run.offer["goal"], run.offer["goal_after"]], [-4, -3, 10, 7])
 	assert_eq(_ids(), [RunOffer.RELIEF_PROJECTOR, RunOffer.RELIEF_BLOCK])
-	assert_eq(_card(RunOffer.RELIEF_BLOCK)["gives"], "Ziel 10 → 7")
+	assert_eq(_card(RunOffer.RELIEF_BLOCK)["gives"], "Viertelziel 10 → 7")
 
-func test_the_pace_starts_at_the_goal_really_reached() -> void:
-	# Abschnitt 10..20: zwei Drittel sind 16,7; nach einem Ziel bei 7 reicht er von 7 bis 20: 15,7.
-	for row: Array in [[10, 16, true], [10, 17, false], [7, 15, true], [7, 16, false]]:
+func test_the_pace_counts_only_this_quarter() -> void:
+	for row: Array in [[10, 6, true], [10, 7, false], [25, 6, true], [25, 7, false]]:
 		before_each()
-		run.last_goal = row[0]
+		run.quarter_levels = [row[0]] as Array[int]
 		_win_at(5, row[1])
 		assert_eq(run.offer.get("kind", "") == RunOffer.BEHIND, row[2], str(row))
 
-func test_a_won_goal_stage_remembers_its_target() -> void:
+func test_the_last_quarter_measures_against_what_the_run_lacks() -> void:
+	# Nach 36 verlangt Viertel 4 vierzehn: ein Drittel davon sind 4,7.
+	for row: Array in [[36, 9, true], [36, 10, false], [45, 6, true], [45, 7, false]]:
+		before_each()
+		run.quarter_levels = [row[0], 0, 0] as Array[int]
+		_win_at(11, row[1])
+		assert_eq(run.offer.get("kind", "") == RunOffer.BEHIND, row[2], str(row))
+
+func test_the_relief_of_the_last_quarter_lowers_both_goals() -> void:
+	for row: Array in [[36, 14, 11], [40, 10, 7], [45, 10, 7]]:
+		before_each()
+		run.quarter_levels = [row[0], 0, 0] as Array[int]
+		_win_at(11, 0)
+		assert_eq([run.offer["goal"], run.offer["goal_after"]], [row[1], row[2]])
+		_book(RunOffer.RELIEF_BLOCK, -1, 2)
+		assert_eq([run.goal_level(), run.run_goal()], [row[2], 47], "nach %d Leveln" % row[0])
+		run.begin_stage(_rng())
+		assert_eq(run.stage.target, row[2], "die Karte versprach nichts Leeres")
+
+func test_a_won_last_quarter_offers_nothing() -> void:
+	run.quarter_levels = [10, 10, 10] as Array[int]
+	_win_at(12, 40)
+	assert_true(run.run_won())
+	assert_eq([run.offer, RunOffer.roll(run)], [{}, {}])
+
+func test_the_lead_counts_against_the_lowered_target() -> void:
 	run.goal_relief = 3
 	_win_at(3, 8)
-	assert_eq([run.last_goal, run.offer["lead"]], [7, 1])
+	assert_eq(run.offer["lead"], 1)
 
 func test_the_other_stages_offer_nothing() -> void:
 	for number in [1, 4, 7]:
@@ -209,7 +235,7 @@ func test_a_pot_that_fills_the_last_port_drops_the_projector_card() -> void:
 
 # --- Buchen ---
 
-func test_every_ahead_card_raises_all_later_goals() -> void:
+func test_every_ahead_card_raises_the_goal_of_the_run() -> void:
 	Prestige.ENABLED = true
 	for id: String in RunOffer.CARDS[RunOffer.AHEAD]:
 		before_each()
@@ -218,10 +244,9 @@ func test_every_ahead_card_raises_all_later_goals() -> void:
 		watch_signals(run)
 		var receipt := _book(id)
 		assert_eq([receipt["id"], receipt["kind"], receipt["shift"]], [id, RunOffer.AHEAD, 3])
-		assert_eq([run.goal_shift, run.goal_level(), after, run.offer], [3, 23, 23, {}])
-		assert_eq(run._goal_at(5), 53, "auch die danach")
+		assert_eq([run.run_goal_shift, run.run_goal(), after, run.goal_level(), run.offer], [3, 53, 53, 10, {}], "das Viertelziel bleibt")
 		assert_signal_emitted(run, "stage_changed")
-		assert_eq(run.stage_state()["goal"]["target"], 23)
+		assert_eq(run.stage_state()["goal"]["run"], {"level": 17, "goal": 53, "left": 36})
 
 func test_the_essence_card_lays_the_shown_essence_into_the_store() -> void:
 	_win_at(3, 15)
@@ -252,7 +277,7 @@ func test_a_block_buys_a_projector() -> void:
 	run.chosen_block = 2
 	var receipt := _book(RunOffer.SWAP_BLOCK_PROJECTOR, -1, 2)
 	assert_eq([receipt["block"], receipt["projector"], receipt["shift"]], [2, 1, 0])
-	assert_eq([run.retired_blocks, run.projectors, run.goal_shift], [[2] as Array[int], GameRun.START_PROJECTORS + 1, 0])
+	assert_eq([run.retired_blocks, run.projectors, run.run_goal_shift], [[2] as Array[int], GameRun.START_PROJECTORS + 1, 0])
 	assert_ne(run.bench_block, 2)
 	assert_eq([run.chosen_block, run.uses_left(2)], [-1, 0])
 	assert_false(run.block_pressable(2) or run.block_givable(2))
@@ -306,13 +331,13 @@ func test_a_given_projector_makes_none_cheaper() -> void:
 func test_the_relief_lowers_only_the_next_goal() -> void:
 	_win_at(2, 0)
 	var receipt := _book(RunOffer.RELIEF_BLOCK, -1, 2)
-	assert_eq([receipt["shift"], run.goal_relief, run.goal_shift, run.goal_level(), run._goal_at(2)], [-3, 3, 0, 7, 20])
+	assert_eq([receipt["shift"], run.goal_relief, run.run_goal_shift, run.goal_level(), run.run_goal()], [-3, 3, 0, 7, 50], "das Laufziel bleibt")
 	run.begin_stage(_rng())
 	assert_eq(run.stage.target, 7)
 	run.stage.bars[Stage.CENTER]["runs"] = 7
 	run.finish_stage(_rng())
 	run.take_pot(_rng())
-	assert_eq([run.goal_relief, run.goal_level(), run.last_goal], [0, 20, 7])
+	assert_eq([run.goal_relief, run.goal_level(), run.quarter_levels], [0, 10, [7] as Array[int]])
 	assert_eq([run.offer["kind"], run.offer["lead"]], [RunOffer.ON_TRACK, 0], "der Vorsprung zählt gegen das gesenkte Ziel")
 
 func test_a_relieved_goal_can_still_be_missed() -> void:
@@ -330,27 +355,27 @@ func test_a_relieved_goal_can_still_be_missed() -> void:
 	assert_eq(run.offer, {})
 	assert_eq(run.take_pot(), {}, "eine Niederlage legt nichts aus")
 
-func test_prestige_counts_only_at_the_raised_goal_and_multiplies() -> void:
+func test_prestige_counts_only_at_the_next_goal_and_multiplies() -> void:
 	Prestige.ENABLED = true
 	_win_at(3, 16)
 	_book(RunOffer.PRESTIGE)
 	assert_eq([run.prestige_pending, run.prestige_deals], [true, 0])
-	_win_at(4, 16)
-	_win_at(5, 22)
+	_win_at(4, 1)
+	_win_at(5, 7)
 	assert_eq([run.prestige_pending, run.prestige_deals], [true, 0], "freie Etappen erfüllen nichts")
 	Drive.begin(run)
-	run.stage.bars[Stage.CENTER]["runs"] = 22
-	assert_eq(run.finish_stage(), {}, "20 reicht nicht mehr, verlangt sind 23")
-	run.stage.bars[Stage.CENTER]["runs"] = 30
+	run.stage.bars[Stage.CENTER]["runs"] = 16 + 9
+	assert_eq(run.finish_stage(), {}, "die 16 des ersten Viertels zählen hier nicht")
+	run.stage.bars[Stage.CENTER]["runs"] = 16 + 17
 	run.finish_stage(_rng())
 	assert_eq([run.prestige_pending, run.prestige_deals], [false, 1])
 	run.take_pot(_rng())
 	assert_eq(run.offer["shift"], 3)
 	_book(RunOffer.PRESTIGE)
-	assert_eq([run.goal_shift, run.goal_level()], [6, 36])
-	_win_at(9, 36)
+	assert_eq([run.run_goal_shift, run.run_goal(), run.goal_level()], [6, 56, 10])
+	_win_at(9, 11)
 	assert_eq(run.prestige_deals, 2)
-	assert_eq(run.stage_state()["prestige"]["worth"], Prestige.payout(36, 0, 2))
+	assert_eq(run.stage_state()["prestige"]["worth"], Prestige.payout(44, 0, 2))
 
 # --- Ablehnen und Verweigern ---
 
@@ -369,7 +394,7 @@ func test_declining_changes_nothing_else() -> void:
 func test_the_next_stage_declines() -> void:
 	_win_at(3, 15)
 	run.begin_stage(_rng())
-	assert_eq([run.offer, run.goal_shift, run.stage.target], [{}, 0, 20])
+	assert_eq([run.offer, run.run_goal_shift, run.stage.target], [{}, 0, 10])
 	before_each()
 	_win_at(3, 15, false)
 	run.begin_stage(_rng())
@@ -415,7 +440,7 @@ func test_a_listener_cannot_book_the_same_offer_twice() -> void:
 	run.packs_changed.connect(func() -> void: second.append(run.book_offer(0)))
 	_book(RunOffer.ESSENCE)
 	assert_eq(second, [{}])
-	assert_eq(run.goal_shift, 2)
+	assert_eq(run.run_goal_shift, 2)
 
 # --- Der Projektor im Schwarzmarkt ---
 

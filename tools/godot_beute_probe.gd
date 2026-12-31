@@ -184,7 +184,7 @@ func _play() -> void:
 	await _next_stage()
 	print("PROBE etappe 2: rohlinge %s" % [_blanks()])
 	await _ready_for_hand()
-	game.call("_book_hand", run.stage.points_to(run.stage.level() + 3), "", Stage.CENTER)
+	game.call("_book_hand", run.stage.points_to(run.stage.run_level() + 3), "", Stage.CENTER)
 	await _wait(2.6)
 	_shot("vor_klick")
 	game.set("_assign_skip", true)

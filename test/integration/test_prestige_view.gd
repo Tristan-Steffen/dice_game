@@ -77,7 +77,7 @@ func test_a_poor_page_dims_what_it_cannot_do() -> void:
 	assert_true(view.refund_button.disabled, "nichts gekauft")
 	assert_true(view.less_button.disabled)
 	assert_true(view.more_button.disabled, "Stufe 2 ist gesperrt")
-	assert_eq(view.next_note_label.text, "Stufe 2: erreiche Ziel 1 auf Stufe 1")
+	assert_eq(view.next_note_label.text, "Stufe 2: erst Sieg auf Stufe 1")
 	assert_true(view.next_lock.visible)
 	assert_false(view.start_button.disabled)
 
@@ -147,6 +147,11 @@ func test_the_steps_show_cost_bonus_and_best() -> void:
 	assert_eq(view.bonus_label.text, "Stufe 2 · ×1,4")
 	assert_eq(view.best_label.text, "noch kein Lauf")
 	assert_eq(view.next_cost_label.text, "4.500 · ×1,8")
+	prestige.best[1] = 70
+	prestige.wins[1] = 52
+	view.set_state(PrestigeView.state_of(prestige))
+	assert_eq(view.best_label.text, "Sieg mit Level 52")
+	assert_nothing_clipped(view, "Sieg")
 
 func test_sentences_wait_for_the_pointer() -> void:
 	view.set_state(PrestigeView.state_of(_prestige(0.0, {Upgrade.INSURANCE: 1})))

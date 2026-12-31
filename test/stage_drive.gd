@@ -20,8 +20,11 @@ static func set_goal(run: GameRun, goal: float) -> void:
 	for bar in run.stage.bars:
 		bar["goal"] = goal
 
-## Springt an die Etappe dieser Nummer: die davor gelten als gewonnen. Beginnt sie nicht.
+## Springt an die Etappe dieser Nummer: die davor gelten als gewonnen, ihre Viertel ohne Level.
+## Beginnt sie nicht.
 static func skip_to(run: GameRun, number: int) -> void:
+	while run.quarter_levels.size() < Stage.goal_index(number) - 1:
+		run.quarter_levels.append(0)
 	run.stage_number = number
 	run.stages_won = number - 1
 

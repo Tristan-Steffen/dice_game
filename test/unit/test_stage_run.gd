@@ -87,7 +87,7 @@ func test_a_big_hand_pays_every_level() -> void:
 	run.begin_stage(_rng())
 	var energy := run.energy
 	var first: Array = run.stage_state()["bars"][1]["kinds"].map(func(slot: Dictionary) -> String: return slot["kind"])
-	var receipt: Dictionary = _hand(500.0 + 550.0 + 610.0 + 250.0, Stage.CENTER)["assignment"]
+	var receipt: Dictionary = _hand(500.0 + 575.0 + 660.0 + 260.0, Stage.CENTER)["assignment"]
 	var pieces: Array = receipt["pieces"]
 	assert_eq(pieces.map(func(p: Dictionary) -> Array: return [p["step"], p["section"]]),
 		[[0, 0], [0, 1], [0, 1], [1, 0], [1, 1], [1, 1], [2, 0], [2, 1], [2, 1], [3, 0]])
@@ -102,10 +102,10 @@ func test_every_step_shows_the_bar_at_its_end() -> void:
 	run.begin_stage(_rng())
 	_hand(260.0, Stage.CENTER)
 	run.pot.loot.clear()
-	var steps: Array = _hand(240.0 + 550.0 + 310.0, Stage.CENTER)["assignment"]["steps"]
+	var steps: Array = _hand(240.0 + 575.0 + 340.0, Stage.CENTER)["assignment"]["steps"]
 	var views: Array = steps.map(func(step: Dictionary) -> Dictionary: return step["view"])
 	assert_eq(views.map(func(v: Dictionary) -> int: return v["runs"]), [0, 1, 2])
-	assert_eq(views.map(func(v: Dictionary) -> float: return v["points"]), [500.0, 550.0, 310.0])
+	assert_eq(views.map(func(v: Dictionary) -> float: return v["points"]), [500.0, 575.0, 340.0])
 	assert_eq(views.map(func(v: Dictionary) -> int: return v["filled"]), [2, 2, 1])
 	assert_eq(views[1]["kinds"].map(func(slot: Dictionary) -> int: return slot["earned"].size()), [1, 2])
 	assert_true(views[0]["kinds"][0]["earned"][0]["shattered"], "die frühere Hand verlor es")
@@ -125,7 +125,7 @@ func test_the_amount_adds_a_piece_to_the_visible_bar_only() -> void:
 	run.take_pot()
 	run.begin_stage(_rng())
 	assert_eq(run.stage_state()["bars"][1]["kinds"][1]["count"], 4, "sie überlebt das Etappenende")
-	var pieces: Array = _hand(250.0 + 550.0, Stage.CENTER)["assignment"]["pieces"]
+	var pieces: Array = _hand(250.0 + 575.0, Stage.CENTER)["assignment"]["pieces"]
 	assert_eq(pieces.map(func(p: Dictionary) -> bool: return p["extra"]), [false, false, true, true, false, false, false])
 
 func test_pieces_taken_home_are_not_shattered() -> void:
@@ -160,7 +160,7 @@ func test_earned_pieces_stay_with_their_section() -> void:
 	_hand(250.0, Stage.CENTER)
 	var earned: Array = run.stage.bars[Stage.CENTER]["earned"]
 	assert_eq(earned, [[], []], "der zweite Abschnitt machte den Balken voll")
-	_hand(275.0, Stage.CENTER, 1)
+	_hand(290.0, Stage.CENTER, 1)
 	assert_eq(run.stage.bars[Stage.CENTER]["earned"].map(func(pieces: Array) -> int: return pieces.size()), [1, 0])
 	assert_same(run.stage.bars[Stage.CENTER]["earned"][0][0]["item"], run.pot.loot[3])
 
@@ -186,7 +186,7 @@ func test_high_flyer_pays_per_level_and_copy() -> void:
 	Drive.begin(run)
 	run.owned_charms.append(Charm.high_flyer())
 	run.owned_charms.append(Charm.high_flyer())
-	var flyer: Array = _hand(500.0 + 550.0 + 300.0, Stage.CENTER)["assignment"]["flyer"]
+	var flyer: Array = _hand(500.0 + 575.0 + 300.0, Stage.CENTER)["assignment"]["flyer"]
 	assert_eq(run.money, 2 * 2 * CharmEffects.HIGH_FLYER_PER_LEVEL)
 	assert_eq(flyer.size(), 2)
 	assert_true((_hand(10.0, Stage.CENTER)["assignment"]["flyer"] as Array).is_empty(), "ein Abschnitt zahlt nichts")
@@ -240,43 +240,46 @@ func _goal_stage(number := 3) -> void:
 func _next_goal() -> Dictionary:
 	return run.stage_state()["goal"]
 
-func test_the_goals_go_on_without_end() -> void:
-	for number in range(1, 14):
-		assert_eq([run.goal_level(), _next_goal()["target"]], [10 * Stage.goal_index(number), run.goal_level()], "Etappe %d" % number)
-		assert_eq(run.lead(), (run.stage.level() if run.stage != null else 0) - run.goal_level())
+func test_the_run_ends_with_its_fourth_quarter() -> void:
+	for number in range(1, 13):
+		var want := 20 if number > 9 else 10
+		assert_eq([run.goal_level(), _next_goal()["target"], run.current_quarter()], [want, want, Stage.goal_index(number)], "Etappe %d" % number)
+		assert_false(run.run_won())
 		assert_true(run.begin_stage(_rng()))
-		assert_eq([run.stage_number, run.stage.goal_stage, run.stage.target], [number, number % 3 == 0, run.goal_level()])
+		assert_eq([run.stage_number, run.stage.goal_stage, run.stage.target], [number, number % 3 == 0, want])
 		var win := Drive.win(run)
-		assert_eq([win["goal_stage"], win["target"]], [number % 3 == 0, run.stage.target])
-		assert_false(win.has("boss") or win.has("run_won"))
-		assert_true(run.pot_payout_pending)
+		assert_eq([win["goal_stage"], win["target"], win["quarter"], win["run_won"]], [number % 3 == 0, want, Stage.goal_index(number), number == 12])
+		assert_eq([win["run_level"], win["run_goal"]], [run.run_level(), 50])
+		assert_eq(run.pot_payout_pending, number < 12)
 		assert_false(run.run_lost())
-	assert_eq([run.stages_won, run.stage.level()], [13, 41])
+	assert_eq([run.stages_won, run.quarter_levels, run.run_level()], [12, [10, 10, 10, 20] as Array[int], 50])
+	assert_false(run.begin_stage(_rng()), "danach kommt keine Etappe mehr")
 
 func test_shift_and_relief_move_the_target() -> void:
-	run.goal_shift = 4
+	run.run_goal_shift = 4
 	run.goal_relief = 3
-	assert_eq([run.goal_level(), run._goal_at(2)], [11, 24], "der Nachlaß gilt nur dem nächsten Ziel")
-	assert_eq(float(run.stage_state()["points_needed"]), Stage.new().points_to(11))
+	assert_eq([run.goal_level(), run.run_goal()], [7, 54], "die Hebung meint nur den Lauf, der Nachlaß nur das Viertel")
+	assert_eq(float(run.stage_state()["points_needed"]), Stage.new().points_to(7))
 	_goal_stage()
-	assert_eq([run.stage.target, run.goal_level(), run.lead()], [11, 11, -11])
-	run.stage.bars[Stage.CENTER]["runs"] = 10
+	assert_eq([run.stage.target, run.goal_level(), _next_goal()["lead"]], [7, 7, -7])
+	run.stage.bars[Stage.CENTER]["runs"] = 6
 	assert_eq(run.finish_stage(), {})
 	run.choose_block(0)
 	run.hand_open = true
 	var cost := float(run.stage.bars[Stage.CENTER]["goal"])
 	assert_eq(run.preview_assign(Stage.CENTER, cost)["receipt"]["secures"], true)
 	var receipt: Dictionary = run.book_hand(cost, DiceScoring.TWO_KIND, Stage.CENTER, {}, _rng())["assignment"]
-	assert_eq([receipt["secures"], receipt["target"]], [true, 11])
-	assert_eq(run.finish_stage()["target"], 11)
-	assert_eq([run.goal_relief, run.goal_shift, run.goal_level(), run.lead()], [0, 4, 24, -13], "der Nachlaß ist verbraucht, die Hebung bleibt")
+	assert_eq([receipt["secures"], receipt["target"]], [true, 7])
+	assert_eq(run.finish_stage()["target"], 7)
+	assert_eq([run.goal_relief, run.run_goal_shift, run.goal_level(), run.run_goal()], [0, 4, 10, 54], "der Nachlaß ist verbraucht, die Hebung bleibt")
 
 func test_a_free_stage_keeps_the_relief() -> void:
 	run.goal_relief = 3
 	Drive.win(run)
 	assert_eq([run.goal_relief, run.goal_level()], [3, 7])
 
-func test_the_last_hand_previews_the_goal_after_the_next() -> void:
+## Der Tisch zeigt nach dem Sieg erst das geschlossene Viertel, die Vorschau also auch.
+func test_the_last_hand_previews_the_quarter_it_closes() -> void:
 	run.goal_relief = 3
 	_goal_stage()
 	run.stage.bars[Stage.CENTER]["runs"] = 7
@@ -285,8 +288,10 @@ func test_the_last_hand_previews_the_goal_after_the_next() -> void:
 	run.hand_open = true
 	var shown: Dictionary = run.preview_assign(0, 1.0)["state"]["goal"]
 	run.book_hand(1.0, DiceScoring.TWO_KIND, 0, {}, _rng())
-	assert_eq(shown, _next_goal())
-	assert_eq([shown["target"], shown["index"], shown["away"]], [20, 2, 3])
+	assert_eq(shown, run.stage_state(true)["goal"])
+	assert_eq([shown["quarter"], shown["level"], shown["target"], shown["away"]], [1, 7, 7, 0])
+	var next := _next_goal()
+	assert_eq([next["quarter"], next["level"], next["target"], next["away"]], [2, 0, 10, 3])
 
 func test_only_a_reached_goal_fulfils_the_prestige_deal() -> void:
 	run.prestige_pending = true
@@ -537,9 +542,14 @@ func test_the_state_names_what_the_run_would_pay() -> void:
 func test_the_state_before_the_first_stage_is_the_shop() -> void:
 	var s := run.stage_state()
 	assert_eq([s["phase"], s["number"], s["bars"], s["level"]], ["shop", 1, [], 0])
-	assert_eq(s["goal"], {"active": false, "number": 3, "index": 1, "away": 3, "target": 10, "lead": -10})
+	var goal: Dictionary = s["goal"].duplicate()
+	assert_eq(goal["quarters"].map(func(q: Dictionary) -> Array: return [q["state"], q["levels"], q["factor"]]),
+		[["now", 0, 1.15], ["ahead", 0, 1.2], ["ahead", 0, 1.3], ["ahead", 0, 1.4]])
+	goal.erase("quarters")
+	assert_eq(goal, {"active": false, "number": 3, "quarter": 1, "away": 3, "level": 0, "target": 10, "due": 10, "lead": -10, "base": 0, "factor": 1.15,
+		"run": {"level": 0, "goal": 50, "left": 50}})
 	assert_eq([s["hands_per_stage"], s["retired"]], [6, []])
-	for key in ["count", "act", "endless", "victory", "boss"]:
+	for key in ["count", "act", "endless", "victory", "boss", "index"]:
 		assert_false(s.has(key), key)
 	assert_eq(float(s["points_needed"]), Stage.new().points_to(10))
 	assert_false(s["secured"] or s["can_finish"])
@@ -581,7 +591,7 @@ func test_the_goal_counts_down() -> void:
 
 func test_earned_pieces_show_their_rarity_and_whether_they_broke() -> void:
 	run.begin_stage(_rng())
-	_hand(500.0 + 550.0 + 610.0 + 500.0, Stage.CENTER)
+	_hand(500.0 + 575.0 + 660.0 + 510.0, Stage.CENTER)
 	run.pot.loot.remove_at(run.pot.loot.size() - 1)
 	var kinds: Array = run.stage_state()["bars"][Stage.CENTER]["kinds"]
 	assert_eq(kinds.map(func(slot: Dictionary) -> bool: return slot["paid"]), [true, true, false])

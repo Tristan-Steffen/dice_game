@@ -53,7 +53,7 @@ func test_the_model_carries_state_and_preview() -> void:
 	var state := run.stage_state()
 	var m := StageBarsView.bar_model(state, 1, run.preview_assign(1, 250.0))
 	assert_eq(m["mode"], StageBarsView.MODE_BAR)
-	assert_eq(m["title"], "LEVEL 0")
+	assert_eq(m["title"], "LEVEL 0 / 10")
 	assert_eq(m["number"], "200 / 600")
 	assert_eq(m["parts"], 2)
 	assert_eq(m["gain"], 250.0)
@@ -64,6 +64,48 @@ func test_the_model_carries_state_and_preview() -> void:
 		assert_eq(StageBarsView.bar_model(state, i)["side"], "Level 0")
 	assert_eq(StageBarsView.bar_model(state, Stage.AMOUNT)["growth"], "Kosten ×1,2")
 	assert_eq(StageBarsView.bar_model(state, Stage.RARITY)["growth"], "Kosten ×1,5")
+	assert_eq(StageBarsView.bar_model(state, Stage.CENTER)["growth"], "Kosten ×1,15")
+
+## Der Wechsel des Viertels: der Faktor springt und blitzt, Preis und Füllung stehen still.
+func test_the_price_stands_still_when_the_quarter_turns() -> void:
+	var run := GameRun.new_run()
+	Drive.skip_to(run, Stage.STAGES_PER_GOAL)
+	Drive.begin(run, 600)
+	Drive.fill_center(run, 12)
+	Drive.assign(run, Stage.CENTER, 200.0)
+	run.hand_open = false
+	run.finish_stage()
+	var view := _view()
+	view.seat(run.stage_state(true), true)
+	var before := view.model(1)
+	assert_eq([before["title"], before["growth"]], ["LEVEL 12 / 10", "Kosten ×1,15"])
+	var drawn := view._drawn[1]
+	view.seat(run.stage_state())
+	var after := view.model(1)
+	assert_eq([after["title"], after["growth"]], ["LEVEL 0 / 10", "Kosten ×1,2"])
+	assert_eq([after["number"], after["points"], after["parts"]], [before["number"], before["points"], before["parts"]])
+	assert_false(view.filling())
+	await wait_seconds(0.2)
+	assert_eq(view._drawn[1], drawn)
+	assert_gt(view._growth_flash, 0.0)
+	await wait_seconds(StageBarsView.GROWTH_FLASH)
+	assert_eq(view._growth_flash, 0.0)
+
+## Jeder Schritt einer Buchung zählt im Viertel, nicht im Lauf.
+func test_the_steps_of_a_later_quarter_count_from_its_base() -> void:
+	var run := GameRun.new_run()
+	Drive.skip_to(run, 4)
+	run.quarter_levels.assign([14])
+	Drive.begin(run, 600)
+	run.stage.bars[1]["runs"] = 14
+	var view := _view()
+	view.seat(run.stage_state(), true)
+	var receipt := Drive.assign(run, 1, 700.0)
+	view.seat(run.stage_state())
+	view.play_step(1, receipt["steps"][0]["view"], 0.0)
+	assert_eq(view.model(1)["title"], "LEVEL 0 / 10")
+	view.settle_hard()
+	assert_eq(view.model(1)["title"], "LEVEL 1 / 10")
 
 ## Die Wanne liegt unter den Abschnitten und faßt je Platz einen liegenden Riegel oder ein Modul (Welt).
 func test_the_well_holds_a_piece_below_every_section() -> void:
@@ -162,13 +204,13 @@ func test_a_full_run_fills_up_before_the_fresh_bar_stands() -> void:
 	Drive.assign(run, 1, 700.0)
 	view.seat(run.stage_state())
 	assert_true(view.passing(1))
-	assert_eq(view.model(1)["title"], "LEVEL 0")
+	assert_eq(view.model(1)["title"], "LEVEL 0 / 10")
 	await wait_seconds(StageBarsView.FILL_TIME + 0.1)
 	assert_true(view.passing(1), "voll bleibt er kurz stehen")
 	assert_almost_eq(view._drawn[1], 600.0, 0.5)
 	await wait_seconds(StageBarsView.FULL_HOLD + StageBarsView.FILL_TIME + 0.2)
 	assert_false(view.passing(1))
-	assert_eq(view.model(1)["title"], "LEVEL 1")
+	assert_eq(view.model(1)["title"], "LEVEL 1 / 10")
 	assert_almost_eq(view._drawn[1], 100.0, 0.01, "was überlief, steht im neuen")
 
 ## Viele Level ohne einzelne Schritte: der alte füllt sich, dann steht der Endstand.
@@ -216,7 +258,7 @@ func test_the_steps_show_every_level() -> void:
 	assert_almost_eq(view._drawn[1], 600.0, 0.01)
 	view.play_step(1, receipt["steps"][1]["view"], 0.2)
 	assert_eq(view._drawn[1], 0.0, "der nächste beginnt leer")
-	assert_eq(view.model(1)["title"], "LEVEL 1")
+	assert_eq(view.model(1)["title"], "LEVEL 1 / 10")
 	view.seat(run.stage_state())
 	await wait_seconds(StageBarsView.FILL_TIME + StageBarsView.FULL_HOLD + 0.2)
 	assert_true(view.passing(1), "er wartet auf den nächsten Schritt")

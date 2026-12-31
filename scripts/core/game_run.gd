@@ -78,11 +78,11 @@ var stage: Stage = null
 var stage_number := 1
 var stages_won := 0
 # --- Ziele, Angebote, Prestige (docs/plan_ziele_angebote_prestige.md) ---
-## Summe der angenommenen Hebungen aller späteren Ziele; Nachlaß nur für das nächste.
-var goal_shift := 0
+## Level je abgeschlossenem Viertel, gebucht mit dem Sieg seiner Ziel-Etappe; der Zähler beginnt danach bei 0.
+var quarter_levels: Array[int] = []
+## Angenommene Änderungen des Laufziels; Nachlaß nur für das anstehende Viertel.
+var run_goal_shift := 0
 var goal_relief := 0
-## Das zuletzt erreichte Ziel mit seiner Hebung und seinem Nachlaß (0 = noch keines).
-var last_goal := 0
 ## Das offene Angebot (RunOffer.roll), {} = keines. Es liegt ab take_pot aus.
 var offer: Dictionary = {}
 ## Hergegebene Blöcke: sie spielen und prägen in diesem Lauf nicht mehr.
@@ -1740,31 +1740,40 @@ func at_goal(bar: int) -> bool:
 
 ## Laden, Schwarzmarkt und Werkstatt: offen nur zwischen den Etappen.
 func shop_open() -> bool:
-	return stage == null or stage.phase == Stage.Phase.WON
+	return stage == null or (stage.phase == Stage.Phase.WON and not run_won())
+
+## Das letzte Viertel ist geschafft: der Lauf ist zu Ende, danach bucht nichts mehr.
+func run_won() -> bool:
+	return stage != null and stage.phase == Stage.Phase.WON and quarter_levels.size() >= Stage.QUARTERS
 
 func run_lost() -> bool:
 	return stage != null and stage.phase == Stage.Phase.LOST
 
 # --- Ziele ---
 
-## Level, das die laufende bzw. nächste Ziel-Etappe verlangt.
+## Das Viertel, das läuft oder als nächstes beginnt.
+func current_quarter() -> int:
+	return mini(quarter_levels.size() + 1, Stage.QUARTERS)
+
+## Level des Laufs, bei dem Viertel quarter begann.
+func quarter_base(quarter: int) -> int:
+	var sum := 0
+	for n in mini(quarter - 1, quarter_levels.size()):
+		sum += quarter_levels[n]
+	return sum
+
+func run_level() -> int:
+	return stage.run_level() if stage != null else 0
+
+## Level, die der ganze Lauf verlangt; geprüft wird es erst mit dem letzten Viertel.
+func run_goal() -> int:
+	return Stage.RUN_GOAL + run_goal_shift
+
+## Level, die das laufende bzw. nächste Viertel verlangt; das letzte auch alles, was zum Laufziel noch fehlt.
 func goal_level() -> int:
-	return _goal_at(Stage.goal_index(_next_number(stage)))
-
-## Level über (positiv) oder unter (negativ) dem laufenden bzw. nächsten Ziel.
-func lead() -> int:
-	return (stage.level() if stage != null else 0) - goal_level()
-
-## Ziel Nummer index (1..). Der Nachlaß gilt nur dem, das gerade ansteht.
-func _goal_at(index: int) -> int:
-	var relief := goal_relief if index == Stage.goal_index(_next_number(stage)) else 0
-	return Stage.LEVELS_PER_GOAL * index + goal_shift - relief
-
-## Die Etappe, die läuft oder als nächste beginnt.
-func _next_number(shown: Stage) -> int:
-	if shown == null:
-		return stage_number
-	return shown.number + (1 if shown.phase == Stage.Phase.WON else 0)
+	var due := Stage.LEVELS_PER_GOAL - goal_relief
+	var quarter := current_quarter()
+	return maxi(due, run_goal() - quarter_base(quarter)) if quarter == Stage.QUARTERS else due
 
 func _roll_offer(rng: RandomNumberGenerator) -> void:
 	offer = RunOffer.roll(self, rng)
@@ -1792,9 +1801,12 @@ func book_offer(index: int, charm := -1, block := -1, _rng: RandomNumberGenerato
 	offer = {}  # vor dem ersten Signal: ein Hörer bucht nicht noch einmal
 	match kind:
 		RunOffer.AHEAD:
-			goal_shift += shift
+			run_goal_shift += shift
 		RunOffer.BEHIND:
 			goal_relief = -shift
+			# Im letzten Viertel zählt meist das Laufziel: ohne dies wäre der Nachlaß leer.
+			if current_quarter() == Stage.QUARTERS:
+				run_goal_shift += shift
 	if RunOffer.TAKES_PROJECTOR.has(id):
 		if sells:
 			out["money"] = charm_sell_value(charm)
@@ -1889,7 +1901,7 @@ func begin_stage(rng: RandomNumberGenerator = null) -> bool:
 	bench_block = clampi(bench_block, 0, maxi(0, block_count() - 1))
 	reset_stage_charms()
 	_begin_rig_round()
-	stage = Stage.new(stage_number, from, _goal_at(Stage.goal_index(stage_number)), cost_scale())
+	stage = Stage.new(stage_number, from, goal_level(), cost_scale(), quarter_base(current_quarter()))
 	if BarRule.ENABLED and stage.goal_stage:
 		_lay_rule(rng)
 	if (stage.bars[Stage.CENTER]["kinds"] as Array).is_empty():
@@ -2185,7 +2197,7 @@ func _conclude(rng: RandomNumberGenerator) -> String:
 	return reason
 
 ## Die Etappe endet gewonnen (Buchung vor dem Licht): der Schwarzmarkt füllt sich nach, der Topf wartet aufs Nehmen
-## (pot_payout_pending), ein erreichtes Ziel erfüllt das Prestige-Angebot und verbraucht den Nachlaß. spare, energy_got:
+## (pot_payout_pending), ein geschafftes Viertel wird gebucht, erfüllt das Prestige-Angebot und verbraucht den Nachlaß. spare, energy_got:
 ## ungespielte Hände und was sie brachten; mended im Beleg: Dock-Plätze mit einer Ladung mehr (Flickenteppich).
 func _win_stage(rng: RandomNumberGenerator, spare := 0, energy_got := 0) -> void:
 	stages_won += 1
@@ -2194,16 +2206,18 @@ func _win_stage(rng: RandomNumberGenerator, spare := 0, energy_got := 0) -> void
 			prestige_deals += 1
 		prestige_pending = false
 		goal_relief = 0
-		last_goal = stage.target
+		quarter_levels.append(stage.level())
+	var over := run_won()
 	priced_fumbles = 0  # die Etappe ist gewonnen, die Lampen gehen sofort aus
 	restock_sold_secret_offers()
 	_open_vault()
 	rig.new_leg()
 	_roll_rig_offers(rng)
-	pot_payout_pending = true
+	pot_payout_pending = not over  # nach dem letzten Viertel nützt die Beute nichts mehr
 	pot_changed.emit()
 	press_changed.emit()
 	last_win = {"number": stage.number, "goal_stage": stage.goal_stage, "target": stage.target, "level": stage.level(),
+		"quarter": stage.quarter, "run_level": stage.run_level(), "run_goal": run_goal(), "run_won": over,
 		"levels": stage.levels_won(), "hands": spare, "energy": energy_got, "loot": pot.loot.duplicate(),
 		"mended": _mend_patchwork()}
 
@@ -2247,8 +2261,9 @@ static func margin_of(average: float, need: float) -> String:
 	return MARGIN_TIGHT if average >= need else MARGIN_SHORT
 
 ## Die Etappe für alle Ansichten als reine Werte (Aufbau in scripts/core/CLAUDE.md).
-func stage_state() -> Dictionary:
-	return _state_of(stage, block_uses, encore_open, hand_open)
+## closing: nach dem Sieg der Ziel-Etappe noch das eben geschlossene Viertel; so lange zeigt es der Tisch.
+func stage_state(closing := false) -> Dictionary:
+	return _state_of(stage, block_uses, encore_open, hand_open, closing)
 
 ## Der Stand, wenn die liegende Hand mit points an Balken i geht, ohne zu buchen: {receipt (dazu won), flows (was Charms
 ## weiterleiten), refunded_by, state, lost_reason}. facts {combo} nennt die gewertete Kombination; Stücke, Ansichten und neue Arten zeigt er nicht.
@@ -2275,23 +2290,24 @@ const BAR_KINDS: Array[String] = ["amount", "center", "rarity"]
 const ENCORE_AHEAD := "ahead"
 const ENCORE_OPEN := "open"
 
-func _state_of(shown: Stage, uses: Array[int], encore: bool, open: bool) -> Dictionary:
+func _state_of(shown: Stage, uses: Array[int], encore: bool, open: bool, closing := false) -> Dictionary:
 	var left := _hands_in(uses, encore)
 	var ahead := perk(Upgrade.ENCORE) > 0 and not encore and (shown == null or (shown.is_running() and left > 0))
 	var bars: Array[Dictionary] = []
 	if shown != null:
 		for i in shown.bars.size():
 			bars.append(_bar_view(shown.bars[i], i))
-	var level := shown.level() if shown != null else 0
-	var goal := _goal_view(shown, level)
-	var need := (shown if shown != null else Stage.new(1, null, -1, cost_scale())).points_to(int(goal["target"]))
-	# Bis zum Ziel zählen auch die Hände der Etappen dazwischen.
+	var goal := _goal_view(shown, closing)
+	var level := int(goal["level"])
+	var need := (shown if shown != null else Stage.new(1, null, -1, cost_scale())).points_to(
+		int(goal["base"]) + int(goal["target"]), int(goal["quarter"]))
+	# Bis zum Viertelziel zählen auch die Hände der Etappen dazwischen.
 	var hands := int(goal["away"]) * hands_per_stage() \
 		+ (left + int(ahead) if shown != null and shown.phase != Stage.Phase.WON else 0)
 	var per_hand := need / maxi(1, hands)
 	var finishable := shown != null and shown.can_finish()
 	return {"phase": PHASE_SHOP if shown == null else PHASE_NAMES[shown.phase],
-		"number": stage_number, "goal": goal, "prestige": _prestige_view(level), "bars": bars,
+		"number": stage_number, "goal": goal, "prestige": _prestige_view(int(goal["run"]["level"])), "bars": bars,
 		"uses_left": uses.duplicate(), "uses_per_block": USES_PER_BLOCK, "chosen_block": chosen_block,
 		"hands_per_stage": hands_per_stage(), "retired": retired_blocks.duplicate(),
 		"hands_left": left, "hands_taken": hands_taken, "hand_log": hand_log.duplicate(), "hand_open": open,
@@ -2306,15 +2322,27 @@ func _state_of(shown: Stage, uses: Array[int], encore: bool, open: bool) -> Dict
 		"lost_reason": shown.lost_reason(left) if shown != null else "",
 		"presses_left": presses_left(), "pressable": range(block_count()).map(block_pressable)}
 
-## Das laufende, sonst das nächste Ziel. away zählt die Etappen, die bis dahin noch beginnen, die Ziel-Etappe
-## eingeschlossen (0 = sie läuft).
-func _goal_view(shown: Stage, level: int) -> Dictionary:
+## Das laufende, sonst das nächste Viertel. away zählt die Etappen, die bis zu seiner Ziel-Etappe noch beginnen, sie
+## eingeschlossen (0 = sie läuft). level und target sind Level des Viertels, due dessen Pflicht ohne das Laufziel, base zählt der Lauf davor; run der ganze
+## Lauf; quarters je Viertel {state ("done", "now", "ahead"), levels, factor}.
+func _goal_view(shown: Stage, closing: bool) -> Dictionary:
 	var begun := 0 if shown == null else shown.number
-	var index := Stage.goal_index(_next_number(shown))
-	var number := index * Stage.STAGES_PER_GOAL
-	var target := _goal_at(index)
-	return {"active": number == begun, "number": number, "index": index, "away": number - begun, "target": target,
-		"lead": level - target}
+	# Ein gebuchtes Viertel zählt noch als das laufende, solange der Tisch es zeigt; das letzte bleibt stehen.
+	var held := shown != null and shown.phase == Stage.Phase.WON and shown.goal_stage and (closing or run_won())
+	var quarter := shown.quarter if held else current_quarter()
+	var number := quarter * Stage.STAGES_PER_GOAL
+	var target := shown.target if held else goal_level()
+	var base := quarter_base(quarter)
+	var total := shown.run_level() if shown != null else 0
+	var level := total - base
+	var quarters: Array[Dictionary] = []
+	for n in range(1, Stage.QUARTERS + 1):
+		quarters.append({"state": "done" if n < quarter or (n == quarter and run_won()) else ("now" if n == quarter else "ahead"),
+			"levels": quarter_levels[n - 1] if n < quarter and n <= quarter_levels.size() else (level if n == quarter else 0),
+			"factor": Stage.growth_of(Stage.CENTER, 0, n)})
+	return {"active": number == begun, "number": number, "quarter": quarter, "away": maxi(0, number - begun), "level": level, "target": target,
+		"due": mini(target, Stage.LEVELS_PER_GOAL - (0 if held else goal_relief)), "lead": level - target, "base": base, "factor": Stage.growth_of(Stage.CENTER, 0, quarter), "quarters": quarters,
+		"run": {"level": total, "goal": run_goal(), "left": maxi(0, run_goal() - total)}}
 
 ## now: was der Lauf zahlte, gäbe man jetzt auf; worth: der Wert des Levels selbst.
 func _prestige_view(level: int) -> Dictionary:
@@ -2747,10 +2775,15 @@ func pool_essence_ids() -> Array[String]:
 			ids.append(die.essence_id)
 	return ids
 
+## Vom Spieler IGNORIERT: ids von Charms und Richtungen (CharmWay), die in diesem Lauf nicht mehr ausliegen.
+var ignored: Array[String] = []
+
 ## Was ausliegen darf: die EINE Quelle für Regal, Schwarzmarkt, Topf und Etappen-Löhne. Der Meisterschritt des Kryptons
 ## IST die Tarnkappe, sie liegt dann nicht mehr aus.
 func offerable_charms() -> Array[Charm]:
 	var pool := Charm.offerable(Charm.all(), pool_essence_ids())
+	if not ignored.is_empty():
+		pool = pool.filter(func(charm: Charm) -> bool: return not ignored.has(charm.id))
 	if not ItemPath.mastered(paths, ItemPath.essence(Essence.KRYPTON)):
 		return pool
 	return pool.filter(func(charm: Charm) -> bool: return charm.id != Charm.CAMOUFLAGE)
@@ -2941,7 +2974,7 @@ const START_ENERGY_ROWS := 4
 
 ## Zwei gleichwertige Schubfächer; jedes würfelt aus demselben Bestand.
 const SECRET_BAYS := 2
-## Dazu der TRESOR: er öffnet nach dem ersten erreichten Ziel, zuerst mit einem Projektor.
+## Dazu der TRESOR: er öffnet nach dem ersten Viertel, zuerst mit einem Projektor.
 const SECRET_BAYS_MAX := SECRET_BAYS + 1
 ## ⚡-Preis eines Schwarzmarkt-Charms je Seltenheit; jeder paßt in den Speicher des Laufbeginns.
 const SECRET_CHARM_PRICES := {Charm.RARITY_RARE: 5, Charm.RARITY_EPIC: 8, Charm.RARITY_LEGENDARY: 12}
@@ -3117,7 +3150,7 @@ func _renew_projector_offer() -> void:
 func secret_bays() -> int:
 	return SECRET_BAYS_MAX if stages_won >= Stage.STAGES_PER_GOAL else SECRET_BAYS
 
-## Das erste erreichte Ziel öffnet den Tresor. Darin liegt ein Projektor, außer ein anderes Fach
+## Das erste geschaffte Viertel öffnet den Tresor. Darin liegt ein Projektor, außer ein anderes Fach
 ## führt ihn schon oder alle Ports sind belegt; danach ist es ein Fach wie jedes.
 func _open_vault() -> void:
 	if secret_stock.size() >= secret_bays():
@@ -3364,12 +3397,15 @@ func clear_all_materials() -> void:
 ## Debug: eine gewonnene Etappe mehr, ohne Beute, Auszahlung und Angebot; eine laufende wird dabei zur nächsten. Ein Ziel
 ## gilt als erreicht, dafür steigt die Mitte notfalls auf sein Level.
 func debug_add_stage(rng: RandomNumberGenerator = null) -> void:
+	# Das Ende des Laufs gibt es nur durch Spielen.
+	if stages_won + 1 >= Stage.LAST_STAGE:
+		return
 	_debug_open_stage()
 	var number := stages_won + 1
 	if Stage.is_goal_stage(number):
-		var target := _goal_at(Stage.goal_index(number))
-		stage.debug_add_levels(maxi(0, target - stage.level()))
-		last_goal = target
+		var base := quarter_base(current_quarter())
+		stage.debug_add_levels(maxi(0, base + goal_level() - stage.run_level()))
+		quarter_levels.append(stage.run_level() - base)
 		goal_relief = 0
 		prestige_deals += int(prestige_pending)
 		prestige_pending = false
@@ -3377,7 +3413,9 @@ func debug_add_stage(rng: RandomNumberGenerator = null) -> void:
 	stage.number += 1
 	stage_number = stage.number
 	stage.goal_stage = Stage.is_goal_stage(stage.number)
-	stage.target = _goal_at(Stage.goal_index(stage.number))
+	stage.quarter = Stage.goal_index(stage.number)
+	stage.base = quarter_base(stage.quarter)
+	stage.target = goal_level()
 	if stages_won >= Stage.STAGES_PER_GOAL:
 		_open_vault()
 	_debug_stage_done(rng)
@@ -3508,7 +3546,7 @@ func _check_wraparound() -> void:
 ## Hand-Zustand, den dieser Lauf für die Charms führt (hand-weit, keine Plätze).
 func charm_score_ctx() -> Dictionary:
 	return {CharmEffects.CTX_CALLED: called_combo, CharmEffects.CTX_BOOT_MULT: boot_mult,
-		CharmEffects.CTX_REROLLED_EYES: rerolled_eyes, CharmEffects.CTX_LEVEL: stage.level() if stage != null else 0,
+		CharmEffects.CTX_REROLLED_EYES: rerolled_eyes, CharmEffects.CTX_LEVEL: run_level(),
 		CharmEffects.CTX_STAGE_DICE: stage_dice_base, CharmEffects.CTX_SPENT_BLOCKS: spent_blocks(),
 		DiceScoring.CTX_PATHS: paths, DiceScoring.CTX_ROW_CRITS: _row_crits(), CharmEffects.CTX_PATH_PAID: path_paid}
 

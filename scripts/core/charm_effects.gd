@@ -115,7 +115,7 @@ const CTX_FARKLE_STACKS := "farkle_stacks"
 const CTX_LATE_SLOTS := "late_slots"
 const CTX_SPOTLIGHT := "spotlight_combos"
 ## Kristallkugel: angesagte Kombination; Urlader: gespeicherter Mult (float); Drehtür: Augen, die Würfel dieser Hand
-## beim Neuwurf abgaben; Höhenmesser: Level der Mitte.
+## beim Neuwurf abgaben; Höhenmesser: Level des Laufs.
 const CTX_CALLED := "called_combo"
 const CTX_BOOT_MULT := "boot_mult"
 const CTX_REROLLED_EYES := "rerolled_eyes"

@@ -20,20 +20,20 @@ static func card(id: String, gives: String, takes := "", more := {}) -> Dictiona
 	return out
 
 func _ahead() -> Dictionary:
-	return {"kind": RunOffer.AHEAD, "lead": 8, "shift": 4, "goal": 20, "goal_after": 24, "cards": [
+	return {"kind": RunOffer.AHEAD, "of": RunOffer.OF_RUN, "quarter": 2, "lead": 8, "shift": 4, "goal": 50, "goal_after": 54, "cards": [
 		card(RunOffer.ESSENCE, "Legendäre Essenz: Antimaterie", "", {"essence": Essence.ANTIMATTER}),
 		card(RunOffer.PROJECTOR, "1 Projektor"), card(RunOffer.PRESTIGE, "Prestige ×1,5")]}
 
 func _on_track() -> Dictionary:
-	return {"kind": RunOffer.ON_TRACK, "lead": 3, "shift": 0, "goal": 20, "goal_after": 20, "cards": [
+	return {"kind": RunOffer.ON_TRACK, "of": RunOffer.OF_QUARTER, "quarter": 2, "lead": 3, "shift": 0, "goal": 10, "goal_after": 10, "cards": [
 		card(RunOffer.SWAP_PROJECTOR_ESSENCE, "Legendäre Essenz: Strahlungsdruck", "1 Projektor", {"essence": Essence.QUINTESSENCE, "needs_charm": true}),
 		card(RunOffer.SWAP_BLOCK_PROJECTOR, "1 Projektor", "1 Block", {"needs_block": true}),
 		card(RunOffer.SWAP_ENERGY_STAMP, "Legendärer Material-Stempel", "Die ganze Energie (14)", {"pack": Pack.essence_card(Essence.AURORA)})]}
 
-func _behind() -> Dictionary:
-	return {"kind": RunOffer.BEHIND, "lead": -4, "shift": -3, "goal": 20, "goal_after": 17, "cards": [
-		card(RunOffer.RELIEF_PROJECTOR, "Ziel 20 → 17", "1 Projektor", {"needs_charm": true}),
-		card(RunOffer.RELIEF_BLOCK, "Ziel 20 → 17", "1 Block", {"needs_block": true})]}
+func _behind(quarter := 2) -> Dictionary:
+	return {"kind": RunOffer.BEHIND, "of": RunOffer.OF_QUARTER, "quarter": quarter, "lead": -4, "shift": -3, "goal": 10, "goal_after": 7, "cards": [
+		card(RunOffer.RELIEF_PROJECTOR, "Viertelziel 10 → 7", "1 Projektor", {"needs_charm": true}),
+		card(RunOffer.RELIEF_BLOCK, "Viertelziel 10 → 7", "1 Block", {"needs_block": true})]}
 
 func _open(offer: Dictionary, blocks := [true, false, true]) -> void:
 	view.set_offer(offer, {"blocks": blocks})
@@ -45,9 +45,11 @@ func test_ahead_shows_the_lead_and_the_raise_on_every_card() -> void:
 	_open(_ahead())
 	assert_eq(view.title_label.text, "VORSPRUNG")
 	assert_eq(view.lead_label.text, "8 Level voraus")
-	assert_eq(view.goal_label.text, "20 → 24")
-	assert_eq(_texts().count("Jedes spätere Ziel +4 Level"), 3)
-	assert_string_contains(_texts(), "Zählt erst ab Level 24")
+	assert_eq(view.goal_label.text, "50 → 54")
+	assert_eq(_texts().count("Laufziel +4 Level"), 3)
+	assert_string_contains(_texts(), "Zählt nach dem nächsten Viertel")
+	assert_has(_texts().split("\n"), OfferView.RUN_WORD)
+	assert_eq(view.goal_note.text, OfferView.RAISE_NOTE)
 	view.take_buttons[2].pressed.emit()
 	assert_eq(seen, [[2, -1]])
 
@@ -62,9 +64,30 @@ func test_behind_names_the_distance_and_the_relief() -> void:
 	_open(_behind())
 	assert_eq(view.title_label.text, "RÜCKSTAND")
 	assert_eq(view.lead_label.text, "4 Level zurück")
-	assert_eq(view.goal_label.text, "20 → 17")
+	assert_eq(view.goal_label.text, "10 → 7")
 	assert_eq(view.goal_note.text, OfferView.RELIEF_NOTE)
+	assert_has(_texts().split("\n"), OfferView.QUARTER_WORD)
 	assert_eq(view.take_buttons.size(), 2)
+
+## Im letzten Viertel sinkt das Laufziel mit; der echte Handel und die Seite sagen dasselbe.
+func test_the_last_quarter_lowers_both_goals() -> void:
+	var run := GameRun.new_run()
+	run.quarter_levels = [10, 11, 12] as Array[int]
+	run.stages_won = Stage.LAST_STAGE - 2
+	run.stage_number = Stage.LAST_STAGE - 1
+	run.begin_stage()
+	run.stage.bars[Stage.CENTER]["runs"] = 34
+	run.finish_stage()
+	run.offer = RunOffer.roll(run)
+	assert_eq(run.offer["kind"], RunOffer.BEHIND)
+	_open(run.offer)
+	assert_eq(view.goal_label.text, "17 → 14")
+	assert_eq(view.goal_note.text, OfferView.RELIEF_BOTH_NOTE)
+	var ids: Array = run.offer["cards"].map(func(each: Dictionary) -> String: return each["id"])
+	view.point_at(view._cards[ids.find(RunOffer.RELIEF_BLOCK)].position + Vector2(4, 4))
+	assert_string_contains(view.hint_label.text, "Viertelziel und Laufziel sinken um 3.")
+	run.book_offer(ids.find(RunOffer.RELIEF_BLOCK), -1, 0)
+	assert_eq([run.goal_level(), run.run_goal()], [14, 47])
 
 func test_a_block_card_asks_warns_and_waits_for_the_confirmation() -> void:
 	_open(_on_track())
@@ -117,7 +140,7 @@ func test_legendary_goods_are_gold() -> void:
 	assert_eq(OfferView.tint_of(card(RunOffer.ESSENCE, "$300")), CasinoStyle.MONEY)
 
 func test_nothing_is_clipped() -> void:
-	for offer: Dictionary in [_ahead(), _on_track(), _behind()]:
+	for offer: Dictionary in [_ahead(), _on_track(), _behind(), _behind(Stage.QUARTERS)]:
 		_open(offer)
 		await _check("%s" % offer["kind"])
 		for i in view.take_buttons.size():

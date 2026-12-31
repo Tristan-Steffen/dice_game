@@ -2,7 +2,7 @@ class_name StageBarsView
 extends Control
 ## Die DREI bleibenden BALKEN über der Grube, ein Fenster über drei gleich hohen Rahmen; der mittlere ist so breit wie
 ## der Hub. Die Seiten sind je EIN durchgehender Balken, darunter ihr Level und um wie viel der nächste teurer wird. Die Mitte zeigt ihr
-## Level, ihre Abschnitte und darunter die WANNE: dort liegt die Beute als Körper, gemalt wird in ihr nichts. Malt nur
+## Level im Viertel, ihren Faktor, ihre Abschnitte und darunter die WANNE: dort liegt die Beute als Körper, gemalt wird in ihr nichts. Malt nur
 ## GameRun.stage_state() und die Vorschau (StageText) je Balken.
 
 signal bar_chosen(index: int)
@@ -32,7 +32,11 @@ const SIDE_Y := 221.0
 const SIDE_FONT := 42
 const CENTER_BAR_Y := 60.0
 const CENTER_BAR_HIGH := 46.0
-## Die Marke einer Regel (geparkt, BarRule.ENABLED) steht zwischen Titel und Zahl.
+## Der Faktor der Mitte steht zwischen Titel und Zahl; beim Wechsel des Viertels blitzt er so lange auf, der Preis steht still.
+const GROWTH_FONT := 34
+const GROWTH_FLASH := 1.2
+const GROWTH_POP := 0.25
+## Die Marke einer Regel (geparkt, BarRule.ENABLED) nimmt denselben Platz.
 const MARK_Y := 12.0
 const MARK_HIGH := 40.0
 const MARK_FONT := 32
@@ -93,6 +97,8 @@ var hold_full := false
 var _flash: Array[float] = [0.0, 0.0, 0.0]
 var _fill_tween: Tween
 var _flash_tween: Tween
+var _growth_flash := 0.0
+var _growth_tween: Tween
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -122,6 +128,8 @@ func seat(state: Dictionary, hard := false) -> void:
 	if hard or not _continues(was) or not is_inside_tree():
 		settle_hard()
 		return
+	if StageText.quarter_of(_state) == StageText.quarter_of(was) + 1:
+		_flash_growth()
 	var lit := false
 	for i in _drawn.size():
 		if _stepped[i]:
@@ -199,6 +207,8 @@ func settle_hard() -> void:
 	hold_full = false
 	_kill(_fill_tween)
 	_kill(_flash_tween)
+	_kill(_growth_tween)
+	_growth_flash = 0.0
 	for i in _drawn.size():
 		_shown[i] = {}
 		_stepped[i] = false
@@ -210,6 +220,13 @@ func settle_hard() -> void:
 func flash_bar(i: int) -> void:
 	_flash[i] = 1.0
 	_run_flash(0.0)
+
+func _flash_growth() -> void:
+	_kill(_growth_tween)
+	_growth_tween = create_tween()
+	_growth_tween.tween_method(func(t: float) -> void:
+		_growth_flash = t
+		queue_redraw(), 1.0, 0.0, GROWTH_FLASH)
 
 func _run_flash(delay: float) -> void:
 	_kill(_flash_tween)
@@ -268,6 +285,8 @@ func shown_state() -> Dictionary:
 		return _state
 	var out := _state.duplicate()
 	out["bars"] = _shown_bars()
+	# Der Titel zählt mit den gezeigten Durchgängen.
+	out["level"] = int(shown_bar(Stage.CENTER)["runs"]) - int(StageText.goal_of(_state).get("base", 0))
 	return out
 
 func shown_bar(i: int) -> Dictionary:
@@ -366,7 +385,7 @@ static func target_points(state: Dictionary, i: int) -> float:
 	return float(state["bars"][i]["points"]) if mode_of(state, i) != MODE_OFF else 0.0
 
 ## Was Balken i zeigt: {mode, title, number, points, goal, parts, gain (Vorschau), bad,
-## mark ({} oder {group, texts (der längere zuerst), broken}), side, growth (nur Seiten), foot: [Text, Farbe]
+## mark ({} oder {group, texts (der längere zuerst), broken}), side (nur Seiten), growth, foot: [Text, Farbe]
 ## (die Vorschau der Hand, nur Mitte)}.
 static func bar_model(state: Dictionary, i: int, preview := {}) -> Dictionary:
 	var mode := mode_of(state, i)
@@ -379,9 +398,9 @@ static func bar_model(state: Dictionary, i: int, preview := {}) -> Dictionary:
 	out["goal"] = maxf(float(bar["goal"]), 1.0)
 	out["number"] = "%s / %s" % [StageText.points(out["points"]), StageText.points(out["goal"])]
 	out["parts"] = int(bar["sections"])
+	out["growth"] = StageText.growth_text(state, i)
 	if i != Stage.CENTER:
 		out["side"] = StageText.side_level(state, i)
-		out["growth"] = StageText.growth_text(state, i)
 	else:
 		var foot := StageText.bar_foot(state, i, preview)
 		out["foot"] = [foot[0], MUTED if foot[1] == StageText.TONE_CALM else StageText.tone_color(foot[1])]
@@ -440,6 +459,10 @@ func _draw_bar(i: int) -> void:
 		_text(Vector2(x + wide, y + TITLE_Y * u), number, int(NUMBER_FONT * u), INK, 2, wide * 0.6)
 		title_wide = minf(title_wide, wide - _wide(number, int(NUMBER_FONT * u)) - TITLE_AIR * u)
 	_text(Vector2(x, y + TITLE_Y * u), m["title"], int(TITLE_FONT * u), title_tint, 0, title_wide)
+	if center and not said and not off and (m["mark"] as Dictionary).is_empty():
+		var room := _mark_room(m, u)
+		_text(Vector2(room.x + room.y * 0.5 - position.x, y + TITLE_Y * u), m["growth"], int(GROWTH_FONT * (1.0 + GROWTH_POP * _growth_flash) * u),
+			GOLD.lerp(Color.WHITE, _growth_flash), 1, room.y)
 	_draw_sections(i, m, u, main, shown)
 	if center:
 		_draw_well_rim(u, off)

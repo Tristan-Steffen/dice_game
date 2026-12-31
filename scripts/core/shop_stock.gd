@@ -16,6 +16,8 @@ class Spread:
 	var shown_ways: Array[String] = []
 	## Plätze, deren Ausbau seinen Charm verlor; sie gelten als verkauft.
 	var lapsed: Array[int] = []
+	## Plätze, deren Ware der Spieler ignoriert hat; auch sie gelten als verkauft.
+	var ignored: Array[int] = []
 	## Die vier PAKET-PLÄTZE in ihren Bahnen (GameRun.SHOP_PACK_LANES), index-treu:
 	## CardPack (auch das Essenz-Paket), ModulePack oder die einzelne Sonder-Karte (Pack). Verkauft = Lücke.
 	var packs: Array[Resource] = []
@@ -130,7 +132,7 @@ static func held_charms(run: GameRun, keep: Spread) -> Dictionary:
 # --- Ausbau eigener Charms (CharmWay, docs/plan_charm_ausbau_laden.md, 1.2) ---
 
 ## Paßt eine Richtung zur gewürfelten Seltenheit, liegt sie so oft anstelle eines gewöhnlichen Charms. [U]
-const WAY_CHANCE := 0.5
+const WAY_CHANCE := 0.2
 ## VERSUCH: so oft liegt ein noch nicht besessener Charm mit Ausbau im Lostopf; fällt weg, sobald alle Charms einen haben.
 const TRIAL_PULL := 3
 
@@ -141,7 +143,7 @@ static func open_ways(run: GameRun, tier: int) -> Array[String]:
 		if charm.way != "":
 			continue
 		for way in CharmWay.of(charm.id):
-			if int(StageRewards.CHARM_TIERS[CharmWay.rarity_of(way)]) == tier and not out.has(way):
+			if int(StageRewards.CHARM_TIERS[CharmWay.rarity_of(way)]) == tier and not out.has(way) and not run.ignored.has(way):
 				out.append(way)
 	return out
 
@@ -162,6 +164,7 @@ static func lay_way(run: GameRun, spread: Spread, seat: int, way: String) -> voi
 	spread.charm_bought[seat] = false
 	spread.charm_held[seat] = false
 	spread.lapsed.erase(seat)
+	spread.ignored.erase(seat)
 	_note_way(run, spread, offer)
 
 static func _note_way(run: GameRun, spread: Spread, charm: Charm) -> void:
@@ -187,6 +190,36 @@ static func drop_lapsed(run: GameRun, spread: Spread) -> bool:
 		spread.lapsed.append(i)
 		fell = true
 	return fell
+
+# --- Ignorieren ---
+
+## Was beim Ignorieren gemerkt wird: beim Ausbau nur seine Richtung, sonst der Charm.
+static func ignore_key(charm: Charm) -> String:
+	return charm.way if charm.way != "" else charm.id
+
+## Nimmt die Ware des Platzes für den ganzen Lauf aus Laden und Schwarzmarkt; ihr Platz bleibt bis zum Nachschub leer.
+static func ignore(run: GameRun, spread: Spread, seat: int) -> bool:
+	if seat < 0 or seat >= spread.charm_options.size() or spread.charm_bought[seat]:
+		return false
+	run.ignored.append(ignore_key(spread.charm_options[seat]))
+	spread.ignored.append(seat)
+	spread.charm_bought[seat] = true
+	spread.charm_held[seat] = false
+	return true
+
+## Nimmt das zurück, solange der Platz noch leer steht. Wer den Charm inzwischen besitzt, findet dort nichts mehr.
+static func unignore(run: GameRun, spread: Spread, seat: int) -> bool:
+	if not spread.ignored.has(seat):
+		return false
+	var charm := spread.charm_options[seat]
+	spread.ignored.erase(seat)
+	run.ignored.erase(ignore_key(charm))
+	if charm.way == "" and run.owned_charm_ids().has(charm.id):
+		spread.lapsed.append(seat)
+		return true
+	spread.charm_bought[seat] = false
+	drop_lapsed(run, spread)
+	return true
 
 # --- Zusage und Stammplatz (docs/plan_aufwertungskarten_prestige.md, 1.4 und 2.2) ---
 

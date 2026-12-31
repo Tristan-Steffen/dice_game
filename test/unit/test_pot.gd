@@ -208,7 +208,7 @@ func test_the_win_pays_nothing_by_itself() -> void:
 	run.pot.add_loot(_piece())
 	assert_true(run.take_pot().is_empty(), "nie während der Etappe")
 	var won := Drive.win(run, 2, _rng())
-	assert_eq(won, {"number": 1, "goal_stage": false, "target": 10, "level": 2, "levels": 2, "hands": 6, "energy": 6,
+	assert_eq(won, {"number": 1, "goal_stage": false, "target": 10, "level": 2, "quarter": 1, "run_level": 2, "run_goal": 50, "run_won": false, "levels": 2, "hands": 6, "energy": 6,
 		"loot": run.pot.loot, "mended": []})
 	assert_eq([run.money, run.pot_payout_pending], [0, true])
 	assert_true(run.owned_packs.is_empty())

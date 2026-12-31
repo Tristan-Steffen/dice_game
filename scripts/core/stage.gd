@@ -1,7 +1,8 @@
 class_name Stage
 extends RefCounted
 ## EINE Etappe: drei Balken, die Kosten, Punkte und Stand den ganzen Lauf behalten; eine Etappe reicht sie an die nächste
-## weiter. Jede dritte ist eine ZIEL-ETAPPE: bis zu ihrer letzten Hand muß die Mitte ein LEVEL erreicht haben.
+## weiter. Drei Etappen sind ein VIERTEL, die dritte ist seine ZIEL-ETAPPE: bis zu ihrer letzten Hand muß die Mitte genug
+## LEVEL dieses Viertels haben. Der Balken selbst zählt nur die Level des Laufs (runs), base zieht die früheren Viertel ab.
 ## Rein: kennt GameRun nicht; Ziel, Maßstab der Kosten und Arten der Stücke bekommt sie fertig gereicht.
 
 enum Phase { RUNNING, WON, LOST }
@@ -12,17 +13,22 @@ const RARITY := 2
 const BAR_COUNT := 3
 
 const STAGES_PER_GOAL := 3
-## So viele Level der Mitte verlangt jedes Ziel mehr als das vorige.
+const QUARTERS := 4
+const LAST_STAGE := QUARTERS * STAGES_PER_GOAL
+## So viele Level der Mitte verlangt jedes Viertel, und so viele der ganze Lauf. [U]
 const LEVELS_PER_GOAL := 10
+const RUN_GOAL := 50
+## Um so viel verteuert ein Level der Mitte das nächste, je Viertel; im Viertel fest. [U]
+const QUARTER_FACTOR: Array[float] = [1.15, 1.2, 1.3, 1.4]
 
 ## Kosten je Balken: das Vorige mal Faktor, und der Faktor wächst mit jedem Mal um den Schritt. Gerundet wird nur das
-## Ergebnis. [U]
+## Ergebnis. Die Mitte folgt statt dessen QUARTER_FACTOR. [U]
 const COST_START := 500.0
-const COST_FACTOR: Array[float] = [1.2, 1.10, 1.5]
-const COST_STEP: Array[float] = [0.05, 0.01, 0.1]
+const COST_FACTOR: Array[float] = [1.2, 1.15, 1.5]
+const COST_STEP: Array[float] = [0.05, 0.0, 0.1]
 const COST_ROUNDING := 5.0
-## Mehr bringt keine Hand in einen Balken: hält die Rechnung endlich.
-const MAX_POINTS := 1.0e300
+## Mehr bringt keine Hand in einen Balken: hält die Rechnung endlich und die Zahl der Level einer Riesenhand klein.
+const MAX_POINTS := 1.0e150
 
 ## Abschnitte der Mitte: nach je so vielen Leveln einer mehr. Die Seiten haben nur den einen.
 const START_SECTIONS := 2
@@ -39,15 +45,18 @@ const LOST_NO_GOAL := "no_goal"
 
 var number: int
 var goal_stage: bool
-## Level der Mitte, das die laufende bzw. nächste Ziel-Etappe verlangt.
+## Level des Viertels, das seine Ziel-Etappe verlangt.
 var target: int
+## Viertel (1..) und das Level des Laufs, bei dem es begann.
+var quarter := 1
+var base := 0
 ## So viel mal teurer sind alle drei Balken (Startkosten).
 var cost_scale := 1.0
-## Level der Mitte beim Etappenbeginn.
+## Level des Laufs beim Etappenbeginn.
 var start_level := 0
 var phase: int = Phase.RUNNING
-## Je Balken {goal (Kosten des sichtbaren Durchgangs), points, sections, filled, total (volle Abschnitte des Laufs), runs
-## (volle Durchgänge, an der Mitte das LEVEL), rules, hands, combos, blocks (Gespieltes DIESER Etappe), kinds, earned}.
+## Je Balken {cost (ungerundet beim Maßstab 1, daraus folgt der nächste), goal (gerundete Kosten des sichtbaren Durchgangs), points, sections, filled, total (volle Abschnitte des Laufs), runs
+## (volle Durchgänge, an der Mitte das Level des LAUFS), rules, hands, combos, blocks (Gespieltes DIESER Etappe), kinds, earned}.
 ## Die letzten beiden füllt nur die Mitte: je Abschnitt {kind, big, count (Grundstücke), bonus (aus der Menge)} und die
 ## Stücke [{item, extra, home}], die daraus wurden.
 var bars: Array[Dictionary] = []
@@ -58,21 +67,26 @@ var side_passes := 1
 var _lost := ""
 var _start_total := 0
 
-## goal: verlangtes Level (-1 = ohne Hebung und Nachlaß). scale gilt immer, auch für Balken aus from.
-func _init(stage_number := 1, from: Stage = null, goal := -1, scale := 1.0) -> void:
+## goal: verlangtes Level des Viertels (-1 = die Pflicht), start: Level des Laufs bei dessen Beginn (-1 = aus from).
+## scale gilt immer, auch für Balken aus from.
+func _init(stage_number := 1, from: Stage = null, goal := -1, scale := 1.0, start := -1) -> void:
 	number = maxi(1, stage_number)
 	goal_stage = is_goal_stage(number)
-	target = goal if goal >= 0 else LEVELS_PER_GOAL * goal_index(number)
+	quarter = goal_index(number)
+	target = goal if goal >= 0 else LEVELS_PER_GOAL
 	cost_scale = scale
 	for i in BAR_COUNT:
-		var bar := _snapshot(from.bars[i]) if from != null else {"goal": cost_of(i, 0, cost_scale), "points": 0.0,
+		var bar := _snapshot(from.bars[i]) if from != null else {"cost": COST_START, "goal": cost_of(i, 0, cost_scale), "points": 0.0,
 			"sections": sections_of(i, 0), "filled": 0, "total": 0, "runs": 0, "kinds": [] as Array[Dictionary], "earned": []}
 		bar["rules"] = [] as Array[BarRule]
 		bar["hands"] = 0
 		bar["combos"] = [] as Array[String]
 		bar["blocks"] = [] as Array[int]
 		bars.append(bar)
-	start_level = level()
+	base = start
+	if start < 0:
+		base = 0 if from == null else (from.base if from.quarter == quarter else from.run_level())
+	start_level = run_level()
 	_start_total = _total()
 
 static func _snapshot(bar: Dictionary) -> Dictionary:
@@ -84,7 +98,8 @@ static func _snapshot(bar: Dictionary) -> Dictionary:
 
 ## Unabhängige Kopie für Vorschauen; Stücke und Regeln bleiben dieselben Exemplare.
 func copy() -> Stage:
-	var out := Stage.new(number, null, target, cost_scale)
+	var out := Stage.new(number, null, target, cost_scale, base)
+	out.quarter = quarter
 	out.start_level = start_level
 	out.phase = phase
 	out.side_passes = side_passes
@@ -102,23 +117,29 @@ func is_running() -> bool:
 ## Ungerundete Kosten je Balken und Durchgang beim Maßstab 1, so weit sie schon gebraucht wurden.
 static var _costs: Array = [[COST_START], [COST_START], [COST_START]]
 
-## So viel mal teurer wird Balken i, wenn er nach so vielen vollen das nächste Mal voll ist.
-static func growth_of(i: int, runs: int) -> float:
+## So viel mal teurer wird Balken i, wenn er nach so vielen vollen das nächste Mal voll ist; an der Mitte zählt nur das Viertel.
+static func growth_of(i: int, runs: int, in_quarter := 1) -> float:
+	if i == CENTER:
+		return QUARTER_FACTOR[clampi(in_quarter, 1, QUARTERS) - 1]
 	return COST_FACTOR[i] + COST_STEP[i] * runs
 
-## Kosten des Durchgangs, der auf so viele volle folgt; gerundet wird erst das Ergebnis mal scale.
+## Kosten des Durchgangs, der auf so viele volle folgt. An der Mitte gilt das nur im ersten Viertel, danach hängt der Preis
+## am Weg dorthin (bar["cost"]).
 static func cost_of(i: int, runs: int, scale := 1.0) -> float:
 	var known: Array = _costs[i]
 	while known.size() <= runs:
 		known.append(float(known.back()) * growth_of(i, known.size() - 1))
-	return roundf(float(known[maxi(0, runs)]) * scale / COST_ROUNDING) * COST_ROUNDING
+	return rounded(float(known[maxi(0, runs)]) * scale)
+
+static func rounded(cost: float) -> float:
+	return roundf(cost / COST_ROUNDING) * COST_ROUNDING
 
 static func sections_of(i: int, runs: int) -> int:
 	return mini(START_SECTIONS + runs / LEVELS_PER_SECTION, MAX_SECTIONS) if i == CENTER else 1
 
-## Nummer des laufenden bzw. nächsten Ziels (1..).
+## Das Viertel (1..QUARTERS) dieser Etappe.
 static func goal_index(stage_number: int) -> int:
-	return (maxi(1, stage_number) - 1) / STAGES_PER_GOAL + 1
+	return mini((maxi(1, stage_number) - 1) / STAGES_PER_GOAL + 1, QUARTERS)
 
 static func is_goal_stage(stage_number: int) -> bool:
 	return stage_number > 0 and stage_number % STAGES_PER_GOAL == 0
@@ -142,11 +163,16 @@ func _total() -> int:
 func sections_filled() -> int:
 	return _total() - _start_total
 
+## Level dieses Viertels.
 func level() -> int:
+	return run_level() - base
+
+## Level des ganzen Laufs.
+func run_level() -> int:
 	return int(bars[CENTER]["runs"])
 
 func levels_won() -> int:
-	return level() - start_level
+	return run_level() - start_level
 
 func can_take(i: int) -> bool:
 	return is_running() and i >= 0 and i < bars.size()
@@ -217,7 +243,8 @@ func preview(i: int, points: float) -> Dictionary:
 	return copy().assign(i, points)
 
 ## Bucht points auf Balken i. facts {combo, block}: was die Hand spielte. lay() -> Array[Dictionary] legt nach jedem
-## vollen Durchgang der Mitte die nächsten Arten aus. Der Beleg nennt in target das Ziel, in secures, ob er es erreicht.
+## vollen Durchgang der Mitte die nächsten Arten aus. Der Beleg nennt in target das Ziel, in secures, ob er es erreicht;
+## alle Level darin sind solche des LAUFS, base zieht die früheren Viertel ab. price_after: was das nächste Mal voll kostet.
 func assign(i: int, points: float, facts := {}, lay := Callable()) -> Dictionary:
 	if not can_take(i) or is_nan(points) or points < 0.0:
 		return {}
@@ -295,7 +322,8 @@ func _pour(i: int, points: float, lay: Callable) -> Dictionary:
 	return {"bar": i, "points": points, "added": maxf(0.0, points - wasted), "wasted": wasted,
 		"before": before, "after": float(steps.back()["to"]), "level_before": level_before, "level_after": int(bar["runs"]),
 		"completed": int(bar["runs"]) > level_before,
-		"secures": goal_stage and i == CENTER and level_before < target and int(bar["runs"]) >= target, "target": target,
+		"secures": goal_stage and i == CENTER and level_before < base + target and int(bar["runs"]) >= base + target,
+		"target": base + target, "base": base, "price_before": float(steps[0]["goal"]), "price_after": float(bar["goal"]),
 		"raised": raised, "rise_chance": rise_chance(), "odds": odds(), "sections": fresh, "loot_count": pieces,
 		"steps": steps}
 
@@ -305,10 +333,11 @@ static func pieces_of(slot: Dictionary) -> int:
 
 func _restart(i: int) -> void:
 	var bar := bars[i]
+	bar["cost"] = float(bar["cost"]) * growth_of(i, int(bar["runs"]), quarter)
 	bar["runs"] += 1
 	bar["points"] = 0.0
 	bar["filled"] = 0
-	bar["goal"] = cost_of(i, int(bar["runs"]), cost_scale)
+	bar["goal"] = rounded(float(bar["cost"]) * cost_scale)
 	bar["sections"] = sections_of(i, int(bar["runs"]))
 	if i == CENTER:
 		set_kinds([] as Array[Dictionary])
@@ -405,14 +434,17 @@ func _win() -> void:
 
 ## Punkte bis zum Ziel (0 = erreicht).
 func points_needed() -> float:
-	return points_to(target)
+	return points_to(base + target)
 
-func points_to(goal_level: int) -> float:
-	if level() >= goal_level:
+## Punkte bis zu diesem Level des LAUFS, zum Faktor von in_quarter (0 = dem eigenen).
+func points_to(goal_level: int, in_quarter := 0) -> float:
+	if run_level() >= goal_level:
 		return 0.0
 	var need := float(bars[CENTER]["goal"]) - float(bars[CENTER]["points"])
-	for n in range(level() + 1, goal_level):
-		need += cost_of(CENTER, n, cost_scale)
+	var cost := float(bars[CENTER]["cost"])
+	for n in range(run_level() + 1, goal_level):
+		cost *= growth_of(CENTER, n, in_quarter if in_quarter > 0 else quarter)
+		need += rounded(cost * cost_scale)
 	return need
 
 ## Warum die Etappe mit so vielen übrigen Händen verloren ist ("" = sie ist es nicht).

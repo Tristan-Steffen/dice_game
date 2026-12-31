@@ -41,7 +41,8 @@ func _lost() -> Dictionary:
 	return state
 
 func _receipt(more := {}) -> Dictionary:
-	var out := {"level": 29, "step": 1, "best": false, "step_best": 31, "given_up": false, "goals": 2, "ways": [] as Array[String], "total": 0.0,
+	var out := {"level": 29, "step": 1, "best": false, "step_best": 31, "step_won": false, "given_up": false, "won": false,
+		"quarters": [15] as Array[int], "run_goal": 54, "ways": [] as Array[String], "total": 0.0,
 		"choices": 0}
 	out.merge(more, true)
 	return out
@@ -77,11 +78,20 @@ func test_the_tiles_turn_around_the_chosen_step() -> void:
 	assert_eq(range(3).map(func(i: int) -> String: return view._tile_parts[i]["cost"].text), ["500", "1.500", "4.500"])
 	assert_eq(range(3).map(func(i: int) -> bool: return view.tiles[i].disabled), [false, true, true])
 	assert_eq(view._tile_parts[0]["best"].text, "noch kein Lauf")
-	assert_eq(view._tile_parts[1]["best"].text, "erst Ziel 1\nauf Stufe 1")
+	assert_eq(view._tile_parts[1]["best"].text, "erst Sieg\nauf Stufe 1")
 	_show(_prestige(2, 2))
 	assert_eq(view._tile_parts[1]["word"].text, "STUFE 3", "die gewählte steht in der Mitte")
 	assert_eq(view._tile_parts[0]["best"].text, "bestes Level 13")
 	assert_eq(range(3).map(func(i: int) -> bool: return view.tiles[i].disabled), [false, false, true])
+
+## Ein Sieg steht vor jeder Niederlage, auch vor einer mit mehr Leveln.
+func test_a_won_record_says_so() -> void:
+	var prestige := _prestige(1)
+	prestige.best[0] = 61
+	prestige.wins[0] = 52
+	_show(prestige)
+	assert_eq(view._tile_parts[0]["best"].text, "Sieg mit Level 52")
+	await _check("Sieg")
 
 func test_every_button_reports_and_books_nothing() -> void:
 	var prestige := _prestige(3, 1)
@@ -129,17 +139,92 @@ func test_the_card_reads_well() -> void:
 
 # --- Das Ergebnis ---
 
-func test_the_end_shows_goals_record_and_upgrades() -> void:
+func test_the_end_shows_goal_record_and_upgrades() -> void:
 	title.show_game_over(_lost(), 1234.0, _receipt({"ways": [CharmWay.JOKER_CRIT, CharmWay.TROUT_TRIGGER] as Array[String]}))
 	assert_eq(title.game_over_level.text, "LEVEL 29")
 	assert_eq(title.game_over_round.text, "Etappe 3 · beste Hand 1.234")
 	assert_false(title.game_over_best.visible)
 	var texts := _texts()
-	for text: String in [TitleView.GOALS_WORD, "2", "Bestes Level auf Stufe 2", "31", TitleView.WAYS_WORD, "Hausjoker", "Krit ×2",
+	for text: String in [TitleView.GOAL_WORD, "29 von 54", "Bestwert auf Stufe 2", "Level 31", TitleView.WAYS_WORD, "Hausjoker", "Krit ×2",
 			CharmWay.short(CharmWay.TROUT_TRIGGER)]:
 		assert_has(texts, text)
 	assert_eq(title.game_over_button.text, "Neues Spiel")
 	await _check("Ende")
+
+## Eine Ziel-Etappe des letzten Viertels nach drei gebuchten, die Mitte bei level; behind: ein Nachlaß ist genommen.
+func _last_quarter(before: Array[int], level: int, behind := false) -> GameRun:
+	var run := GameRun.new_run()
+	run.quarter_levels = before.duplicate()
+	run.stages_won = Stage.LAST_STAGE - 1
+	run.stage_number = Stage.LAST_STAGE
+	if behind:
+		run.goal_relief = RunOffer.RELIEF
+		run.run_goal_shift = -RunOffer.RELIEF
+	Drive.begin(run)
+	run.stage.bars[Stage.CENTER]["runs"] = run.quarter_base(Stage.QUARTERS) + level
+	return run
+
+func _lose(run: GameRun) -> Dictionary:
+	run.block_uses.fill(0)
+	run.stage.conclude(0)
+	assert_true(run.run_lost())
+	return run.stage_state()
+
+func _end(run: GameRun, state: Dictionary) -> void:
+	title.show_game_over(state, 9.87e20, Prestige.new().book_run(run, false))
+
+func test_the_heading_names_the_goal_that_was_missed() -> void:
+	var run := _last_quarter([10, 11, 12], 10)
+	_end(run, _lose(run))
+	assert_eq(title.game_over_heading.text, "LAUFZIEL VERFEHLT")
+	assert_eq(title.game_over_level.text, "LEVEL 43")
+	assert_eq(title.game_over_quarters.text, "10 · 11 · 12 · 10")
+	await _check("Laufziel")
+	run = _last_quarter([10, 11, 12], 9)
+	_end(run, _lose(run))
+	assert_eq(title.game_over_heading.text, "VIERTEL 4 VERFEHLT")
+
+func test_after_a_relief_the_last_quarter_only_owes_seven() -> void:
+	var run := _last_quarter([10, 11, 12], 7, true)
+	_end(run, _lose(run))
+	assert_eq(title.game_over_heading.text, "LAUFZIEL VERFEHLT")
+	assert_has(_texts(), "40 von 47")
+	run = _last_quarter([10, 11, 12], 6, true)
+	_end(run, _lose(run))
+	assert_eq(title.game_over_heading.text, "VIERTEL 4 VERFEHLT")
+
+func test_a_lost_quarter_stands_behind_the_won_ones() -> void:
+	var run := GameRun.new_run()
+	run.quarter_levels = [14] as Array[int]
+	run.stages_won = 5
+	run.stage_number = 6
+	Drive.begin(run)
+	run.stage.bars[Stage.CENTER]["runs"] = 18
+	_end(run, _lose(run))
+	assert_eq(title.game_over_heading.text, "VIERTEL 2 VERFEHLT")
+	assert_eq(title.game_over_quarters.text, "14 · 4")
+
+func test_a_won_run_is_celebrated_with_its_four_quarters() -> void:
+	var run := _last_quarter([14, 12, 13], 11)
+	assert_false(run.finish_stage().is_empty())
+	assert_true(run.run_won())
+	_end(run, run.stage_state(true))
+	assert_eq(title.game_over_heading.text, "LAUF GESCHAFFT")
+	assert_eq(title.game_over_level.text, "LEVEL 50")
+	assert_eq(title.game_over_quarters.text, "14 · 12 · 13 · 11", "das letzte steht nur einmal da")
+	assert_false(title.game_over_result.visible)
+	assert_true(title.game_over_best.visible)
+	for text: String in ["50 von 50", "Sieg mit Level 50"]:
+		assert_has(_texts(), text)
+	await _check("Sieg")
+
+## Zwischen zwei Vierteln aufgegeben: das nächste hat noch nichts zu zeigen.
+func test_an_unbegun_quarter_is_not_listed() -> void:
+	var run := GameRun.new_run()
+	Drive.skip_to(run, Stage.STAGES_PER_GOAL)
+	Drive.win(run)
+	for closing: bool in [false, true]:
+		assert_eq(TitleView.quarters_text(run.stage_state(closing), {"quarters": run.quarter_levels}), "10")
 
 func test_without_upgrades_the_list_is_gone() -> void:
 	title.show_game_over(_lost(), 1234.0, _receipt({"ways": [CharmWay.JOKER_CRIT] as Array[String]}))

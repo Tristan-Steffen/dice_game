@@ -199,11 +199,18 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 
 
 func test_the_run_terms_have_entries() -> void:
-	for id in [Lexikon.ETAPPE, Lexikon.BALKEN, Lexikon.ABSCHNITT, Lexikon.MENGE, Lexikon.AUFSTIEG, Lexikon.LEVEL, Lexikon.ZIEL, Lexikon.ANGEBOT, Lexikon.AUSBAU, Lexikon.PRESTIGE, Lexikon.STARTKOSTEN, Lexikon.STARTSATZ, Lexikon.FREIWURF, Lexikon.VERSICHERUNG, Lexikon.ZUGABE, Lexikon.REGEL, Lexikon.BEENDEN, Lexikon.TRESOR,
+	for id in [Lexikon.ETAPPE, Lexikon.BALKEN, Lexikon.ABSCHNITT, Lexikon.MENGE, Lexikon.AUFSTIEG, Lexikon.LEVEL, Lexikon.ZIEL, Lexikon.LAUFZIEL, Lexikon.ANGEBOT, Lexikon.AUSBAU, Lexikon.PRESTIGE, Lexikon.STARTKOSTEN, Lexikon.STARTSATZ, Lexikon.FREIWURF, Lexikon.VERSICHERUNG, Lexikon.ZUGABE, Lexikon.REGEL, Lexikon.BEENDEN, Lexikon.TRESOR,
 			Lexikon.BEUTE,
 			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
 			Lexikon.SCHULDEN, Lexikon.ANSAGE]:
 		assert_true(Lexikon.has_entry(id), id)
+
+## Seit den Vierteln hat der Lauf ein Ende, und kein erstes Ziel öffnet mehr etwas.
+func test_no_entry_speaks_of_the_endless_run() -> void:
+	for id in Lexikon.CONCEPT_IDS:
+		var text := Lexikon.summary(id) + String(Lexikon.entry(id)["body"])
+		for dead: String in ["ohne Ende", "erste Ziel", "ersten erreichten Ziel", "spätere Ziel", "Nächstes Ziel"]:
+			assert_false(text.contains(dead), "%s: „%s“" % [id, dead])
 
 func test_every_expansion_has_an_entry_with_its_rule() -> void:
 	for e in Expansion.all():
@@ -224,7 +231,16 @@ func test_the_station_is_gone_from_the_lexikon() -> void:
 func test_the_loot_entries_link_their_words() -> void:
 	assert_string_contains(Lexikon.linkify("In der Ziel-Etappe."), "[url=%s]" % Lexikon.ZIEL)
 	assert_string_contains(Lexikon.linkify("Die Beute liegt in der Grube."), "[url=%s]" % Lexikon.BEUTE)
-	assert_string_contains(String(Lexikon.entry(Lexikon.ZIEL)["body"]), "Level %d in Etappe %d" % [Stage.LEVELS_PER_GOAL, Stage.STAGES_PER_GOAL])
+	for word: String in ["Viertel", "Vierteln", "Viertelziel", "Ziel"]:
+		assert_string_contains(Lexikon.linkify("Das %s zählt." % word), "[url=%s]%s" % [Lexikon.ZIEL, ""], word)
+	assert_string_contains(Lexikon.linkify("Das Laufziel zählt."), "[url=%s]" % Lexikon.LAUFZIEL)
+	var quarter := String(Lexikon.entry(Lexikon.ZIEL)["body"])
+	assert_string_contains(quarter, "%d Viertel zu je %d Etappen" % [Stage.QUARTERS, Stage.STAGES_PER_GOAL])
+	assert_string_contains(quarter, "Level %d" % Stage.LEVELS_PER_GOAL)
+	for factor in Stage.QUARTER_FACTOR:
+		assert_string_contains(quarter, BigNumber.factor(factor, 2))
+	assert_string_starts_with(String(Lexikon.entry(Lexikon.LAUFZIEL)["body"]), "%d Level" % Stage.RUN_GOAL)
+	assert_string_contains(String(Lexikon.entry(Lexikon.ETAPPE)["body"]), "nach Etappe %d ist der Lauf zu Ende" % Stage.LAST_STAGE)
 	assert_string_contains(String(Lexikon.entry(Lexikon.STARTKOSTEN)["body"]), BigNumber.factor(Prestige.start_scale(1)))
 	assert_string_contains(String(Lexikon.entry(Lexikon.PRESTIGE)["body"]), "Level 20 gibt 40")
 	for set_id in StartSet.ids():

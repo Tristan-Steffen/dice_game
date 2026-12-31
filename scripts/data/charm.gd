@@ -912,7 +912,7 @@ static func flashbulb() -> Charm:
 	return _make(FLASHBULB, "Blitzlichtbirne", "Die letzte Ladung eines Stempels prägt doppelt.")
 
 static func altimeter() -> Charm:
-	return _make(ALTIMETER, "Höhenmesser", "+1 Mult je Level der Mitte.")
+	return _make(ALTIMETER, "Höhenmesser", "+1 Mult je Level des Laufs.")
 
 static func bar_tap() -> Charm:
 	return _make(BAR_TAP, "Zapfhahn", "Hand an die Mitte: 10 % ihrer Punkte fließen zusätzlich in beide Seiten.")

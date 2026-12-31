@@ -3,7 +3,7 @@
 Stand 2026-12-30, gebaut, Zahlen ungespielt. Ersetzt aus `plan_drei_akte.md` den Boss, seine Regel, den Sieg und Endlos. Balken, Blöcke, Beute,
 Fumble, Laden und Werkstatt bleiben.
 
-Die Abschnitte 1.3 bis 1.6 (Auszahlung, Startkosten, Aufwertungen, Datei) sind überholt: es gilt `plan_aufwertungskarten_prestige.md`.
+Die Ziele ohne Ende (1.1) und der Preis der Angebote (1.2) sind überholt: es gilt `plan_vier_viertel.md`. Die Abschnitte 1.3 bis 1.6 (Auszahlung, Startkosten, Aufwertungen, Datei) sind überholt: es gilt `plan_aufwertungskarten_prestige.md`.
 
 **[E]** vom Spieler entschieden · **[V]** Vorschlag, offen für Einspruch · **[U]** geschätzte Zahl, ungemessen.
 

@@ -1,6 +1,6 @@
 # Plan: Vier Viertel, ein Laufziel, ein Ende
 
-Stand 2026-12-31, GEPLANT, nichts gebaut. Ersetzt aus `plan_ziele_angebote_prestige.md` die Ziele 10 / 20 / 30 ohne Ende (1.1) und den Preis der Angebote (1.2).
+Stand 2026-12-31, gebaut, Zahlen ungespielt. Ersetzt aus `plan_ziele_angebote_prestige.md` die Ziele 10 / 20 / 30 ohne Ende (1.1) und den Preis der Angebote (1.2).
 Setzt voraus, daß das Prestige aus ist (`plan_charm_ausbau_laden.md`, Schritt 1). Balken, Blöcke, Beute, Fumble, Laden und Werkstatt bleiben.
 
 **[E]** vom Spieler entschieden · **[V]** Vorschlag, offen für Einspruch · **[U]** geschätzte Zahl, ungemessen. Die Rechnungen stammen aus einem groben
@@ -38,7 +38,7 @@ Eine einzelne sehr starke Hand kann weit über die 10 hinausschießen. Das ist k
 Level und neuen Preis. Wer nicht will, gibt sie an die Seite.
 
 ### 1.4 Das Ende
-- **[V]** Mit Viertel 4 ist der Lauf GEWONNEN und zu Ende, mit der letzten Hand oder mit BEENDEN. Weiterspielen ohne Ende gibt es in dieser Fassung nicht.
+- **[E]** Mit Viertel 4 ist der Lauf GEWONNEN und zu Ende, mit der letzten Hand oder mit BEENDEN. Weiterspielen ohne Ende gibt es in dieser Fassung nicht.
 - **[V]** Die Wertung ist die Summe der Level. In der letzten Ziel-Etappe kostet Weiterspielen nichts mehr, jedes Level zählt nur noch für sie.
 - **[V]** Bestwert je Stufe der Startkosten: ein gewonnener Lauf steht vor jedem verlorenen, danach zählen die Level.
 - **[V]** Die nächste Stufe der Startkosten schaltet der erste SIEG auf der jetzigen frei, nicht mehr das erste Ziel. Schon freigeschaltete bleiben offen.
@@ -203,10 +203,9 @@ Tests:
 - Ein Laufziel, das mit den Startkosten steigt.
 
 ## 8. Offen für dein Wort
-1. **Das Ende nach Viertel 4.** Früher hattest du das Ende von Viertel 3 genannt; mit 10 je Viertel und 50 im Lauf habe ich vier gerechnet.
-2. **Die Faktoren** 1,15 / 1,2 / 1,3 / 1,4 statt deines Beispiels 1,5 / 2 / 2,5 / 3.
-3. **Beute je Level** nach dem Level des LAUFS. Zählte sie nach dem Viertel, wären es bei 50 Leveln 228 statt 282 Stücke, und jedes Viertel begönne mager.
-4. Die nächste Stufe der Startkosten erst nach einem Sieg.
+1. **Die Faktoren** 1,15 / 1,2 / 1,3 / 1,4 statt deines Beispiels 1,5 / 2 / 2,5 / 3.
+2. **Beute je Level** nach dem Level des LAUFS. Zählte sie nach dem Viertel, wären es bei 50 Leveln 228 statt 282 Stücke, und jedes Viertel begönne mager.
+3. Die nächste Stufe der Startkosten erst nach einem Sieg.
 
 ## Anhang A: das Modell
 8.000 Läufe je Zeile, sechs Hände je Etappe, eine davon immer in die Seltenheit. Die Stärke wächst je Etappe um einen zufälligen Faktor, im Mittel ×2 (ordentlich) oder ×2,5 (gut), ein Teil

@@ -19,12 +19,18 @@ Python-Modell einer einzelnen Hand (`Anhang A`); der Balance-Simulator lief nich
 - **[E]** Er liegt auf einem der vier Charm-Plätze des Regals und sieht aus wie ein Charm. Er kommt nur, wenn der Charm schon im Dock steckt.
 - **[E]** Wie oft, bestimmen seine Seltenheit und die Chancentafel des Spielers.
 - Ablauf je Platz: erst würfelt der Platz wie heute seine SELTENHEIT. Hat ein eigener Charm ohne Ausbau eine Richtung genau dieser Seltenheit, liegt dort mit
-  50 % **[U]** diese Richtung, sonst ein gewöhnlicher Charm. Paßt keine, geschieht nichts Besonderes: die Seltenheit wird nie nachgerückt.
+  20 % **[E]** (seit 2026-12-31, vorher 50 %) diese Richtung, sonst ein gewöhnlicher Charm. Paßt keine, geschieht nichts Besonderes: die Seltenheit wird nie nachgerückt.
 - Höchstens EIN Ausbau je Regal, ein gesperrter zählt mit. Passen mehrere, entscheidet das Los.
 - Was in einem Besuch schon auslag und nicht gesperrt wurde, kommt in diesem Besuch nicht wieder, auch nicht durch NACHSCHUB.
 - Der Zufall wird nur befragt, wenn eine Richtung paßt. Ein Lauf ohne ausbaubaren Charm behält bei gleichem Seed sein Regal.
 - **[V]** NUR FÜR DEN VERSUCH: solange erst zwölf Charms einen Ausbau haben, liegen diese zwölf im Lostopf ihrer Seltenheit DREIMAL (`CardPack.PULL` gibt es dafür schon).
   Ohne das sähe man den Ausbau zu selten, um ihn zu beurteilen. Die Regel fällt weg, sobald alle Charms einen haben.
+
+- **[E]** Kein garantierter Ausbau: er kommt nur durch Zufall.
+- **[E]** IGNORIEREN: der Spieler schließt einen Charm oder eine Richtung für den ganzen Lauf aus, auch aus dem Schwarzmarkt. **[V]** Mittelklick, kostenlos,
+  der Platz bleibt bis zum Nachschub leer, und bis dahin nimmt ein zweiter Mittelklick es zurück. Wer eine Richtung ignoriert, behält die andere.
+
+Die Tabelle rechnet noch mit 50 %:
 
 | | ohne Regel | mit Regel ×3 |
 |---|---|---|

@@ -36,15 +36,20 @@ func _sum(from: int, to: int, scale := 1.0) -> float:
 # --- Kosten und Abschnitte ---
 
 func test_the_costs_follow_the_plan() -> void:
-	assert_eq(_costs(C, 4), [500.0, 550.0, 610.0, 685.0])
+	assert_eq(_costs(C, 4), [500.0, 575.0, 660.0, 760.0])
 	assert_eq(_costs(Stage.RARITY, 7), [500.0, 750.0, 1200.0, 2040.0, 3670.0, 6975.0, 13955.0])
 	assert_eq(_costs(Stage.AMOUNT, 6), [500.0, 600.0, 750.0, 975.0, 1315.0, 1845.0])
-	assert_almost_eq(Stage.cost_of(C, 9), 1600.0, 100.0)
-	assert_almost_eq(Stage.cost_of(C, 19), 13400.0, 700.0)
-	assert_almost_eq(Stage.cost_of(C, 29), 240000.0, 12000.0)
+	assert_eq(Stage.cost_of(C, 10), 2025.0, "zehn Level machen den Preis im ersten Viertel gut viermal so hoch")
 
-func test_the_costs_accelerate() -> void:
-	for i in Stage.BAR_COUNT:
+func test_the_factor_of_the_centre_belongs_to_the_quarter() -> void:
+	for quarter in range(1, Stage.QUARTERS + 1):
+		for runs: int in [0, 9, 40]:
+			assert_eq(Stage.growth_of(C, runs, quarter), Stage.QUARTER_FACTOR[quarter - 1], "im Viertel fest")
+	assert_eq([Stage.growth_of(C, 0, 0), Stage.growth_of(C, 0, 9)], [1.15, 1.4], "nie außerhalb der Tafel")
+	assert_eq([Stage.growth_of(Stage.RARITY, 2, 4), Stage.growth_of(Stage.AMOUNT, 0, 4)], [1.7, 1.2], "die Seiten merken nichts")
+
+func test_the_sides_accelerate() -> void:
+	for i: int in [Stage.AMOUNT, Stage.RARITY]:
 		var last := 1.0
 		for n in range(1, 40):
 			var factor := Stage.cost_of(i, n + 1) / Stage.cost_of(i, n)
@@ -57,9 +62,11 @@ func test_the_centre_gains_a_section_every_three_levels() -> void:
 	assert_eq([Stage.sections_of(Stage.AMOUNT, 9), Stage.sections_of(Stage.RARITY, 9)], [1, 1])
 
 func test_every_third_stage_is_a_goal_stage() -> void:
-	assert_eq(range(1, 13).map(func(n: int) -> int: return Stage.goal_index(n)), [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4])
+	assert_eq(range(1, 15).map(func(n: int) -> int: return Stage.goal_index(n)), [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4], "mehr als vier Viertel gibt es nicht")
 	assert_eq(range(1, 13).filter(func(n: int) -> bool: return Stage.is_goal_stage(n)), [3, 6, 9, 12])
-	assert_eq([1, 3, 4, 9, 12].map(func(n: int) -> int: return Stage.new(n).target), [10, 10, 20, 30, 40], "ohne Hebung")
+	assert_eq([1, 3, 4, 9, 12].map(func(n: int) -> int: return Stage.new(n).target), [10, 10, 10, 10, 10], "jedes Viertel dieselbe Pflicht")
+	assert_eq([1, 3, 4, 9, 12].map(func(n: int) -> int: return Stage.new(n).quarter), [1, 1, 2, 3, 4])
+	assert_eq(Stage.LAST_STAGE, 12)
 	assert_eq([Stage.new(4, null, 27).target, Stage.new(3, null, 0).target], [27, 0], "GameRun reicht das Ziel")
 
 func test_a_fresh_stage_is_empty() -> void:
@@ -78,8 +85,8 @@ func test_the_scale_raises_all_three_bars_and_rounds_only_the_result() -> void:
 		for n in 12:
 			assert_almost_eq(Stage.cost_of(i, n, 5.0), 5.0 * Stage.cost_of(i, n), 5.0 * Stage.COST_ROUNDING / 2.0 + Stage.COST_ROUNDING / 2.0)
 			assert_eq(fmod(Stage.cost_of(i, n, 5.0), Stage.COST_ROUNDING), 0.0)
-	assert_eq([Stage.cost_of(C, 2), Stage.cost_of(C, 2, 5.0)], [610.0, 3055.0], "610,5 ungerundet mal 5, nicht 610 mal 5")
-	assert_eq(Stage.cost_of(C, 2), 610.0, "der Zwischenspeicher bleibt beim Maßstab 1")
+	assert_eq([Stage.cost_of(C, 2), Stage.cost_of(C, 2, 5.0)], [660.0, 3305.0], "661,25 ungerundet mal 5, nicht 660 mal 5")
+	assert_eq(Stage.cost_of(C, 2), 660.0, "der Zwischenspeicher bleibt beim Maßstab 1")
 
 func test_a_scaled_bar_overflows_restarts_and_previews_scaled() -> void:
 	var stage := Stage.new(2, null, -1, 25.0)
@@ -119,19 +126,20 @@ func test_preview_and_assign_give_the_same_receipt() -> void:
 func test_a_hand_runs_over_many_levels() -> void:
 	var stage := _stage()
 	stage.assign(C, 300.0)
-	var receipt := stage.assign(C, 200.0 + 550.0 + 610.0 + 400.0, {}, _lay(stage))
+	var receipt := stage.assign(C, 200.0 + 575.0 + 660.0 + 400.0, {}, _lay(stage))
 	assert_eq([receipt["level_before"], receipt["level_after"], receipt["completed"]], [0, 3, true])
-	assert_eq([receipt["before"], receipt["after"], receipt["added"], receipt["wasted"]], [300.0, 400.0, 1760.0, 0.0])
+	assert_eq([receipt["before"], receipt["after"], receipt["added"], receipt["wasted"]], [300.0, 400.0, 1835.0, 0.0])
 	var steps: Array = receipt["steps"]
 	assert_eq(steps.map(func(s: Dictionary) -> int: return s["level"]), [0, 1, 2, 3])
-	assert_eq(steps.map(func(s: Dictionary) -> float: return s["goal"]), [500.0, 550.0, 610.0, 685.0])
+	assert_eq(steps.map(func(s: Dictionary) -> float: return s["goal"]), [500.0, 575.0, 660.0, 760.0])
 	assert_eq(steps.map(func(s: Dictionary) -> float: return s["from"]), [300.0, 0.0, 0.0, 0.0])
-	assert_eq(steps.map(func(s: Dictionary) -> float: return s["to"]), [500.0, 550.0, 610.0, 400.0])
+	assert_eq(steps.map(func(s: Dictionary) -> float: return s["to"]), [500.0, 575.0, 660.0, 400.0])
 	assert_eq(steps.map(func(s: Dictionary) -> int: return s["parts"]), [2, 2, 2, 3])
 	assert_eq(steps.map(func(s: Dictionary) -> Array: return s["sections"]), [[1], [0, 1], [0, 1], [0]], "Abschnitt 0 war schon verdient")
 	assert_eq(steps.map(func(s: Dictionary) -> int: return s["kinds"].size()), [1, 2, 2, 1])
 	assert_eq(steps.map(func(s: Dictionary) -> bool: return s["completed"]), [true, true, true, false])
 	assert_eq([receipt["sections"], receipt["loot_count"]], [6, 2 + 3 + 3 + 1])
+	assert_eq([receipt["price_before"], receipt["price_after"]], [500.0, 760.0])
 	assert_eq([stage.level(), stage.bars[C]["points"], stage.bars[C]["filled"], stage.bars[C]["kinds"].size()], [3, 400.0, 1, 3])
 
 func test_the_preview_counts_the_loot_of_unknown_levels() -> void:
@@ -147,7 +155,7 @@ func test_an_exact_fill_leaves_the_next_level_empty() -> void:
 	var stage := _stage()
 	var receipt := stage.assign(C, 500.0, {}, _lay(stage))
 	assert_eq([receipt["steps"].size(), receipt["after"], stage.level()], [1, 500.0, 1])
-	assert_eq([stage.bars[C]["points"], stage.bars[C]["goal"], stage.bars[C]["kinds"].size()], [0.0, 550.0, 2])
+	assert_eq([stage.bars[C]["points"], stage.bars[C]["goal"], stage.bars[C]["kinds"].size()], [0.0, 575.0, 2])
 
 func test_the_sides_waste_what_runs_over() -> void:
 	for i: int in [Stage.AMOUNT, Stage.RARITY]:
@@ -181,6 +189,7 @@ func test_huge_points_end_quickly_and_stay_finite() -> void:
 				for key in ["points", "added", "wasted", "after"]:
 					assert_true(is_finite(float(receipt[key])), key)
 		assert_gt(stage.level(), 100)
+		assert_eq(_stage().assign(C, points)["points"], Stage.MAX_POINTS, "mehr bringt keine Hand")
 		for bar in stage.bars:
 			assert_true(is_finite(float(bar["points"])) and not is_nan(float(bar["goal"])))
 	assert_lt(Time.get_ticks_msec() - began, 2000)
@@ -196,7 +205,7 @@ func test_the_amount_raises_only_what_is_not_earned() -> void:
 	assert_eq(stage.assign(Stage.AMOUNT, 1.0)["raised"], 1)
 	stage.assign(Stage.AMOUNT, 1.0e9)
 	assert_eq(stage.bars[C]["kinds"].map(func(slot: Dictionary) -> int: return slot["bonus"]), [0, 2], "sie stapelt sich")
-	var receipt := stage.assign(C, 250.0 + 550.0, {}, _lay(stage))
+	var receipt := stage.assign(C, 250.0 + 575.0, {}, _lay(stage))
 	assert_eq(receipt["loot_count"], 4 + 3, "der nächste Durchgang zählt normal")
 	assert_eq(stage.bars[C]["kinds"].map(func(slot: Dictionary) -> int: return slot["bonus"]), [0, 0])
 
@@ -260,7 +269,8 @@ func test_a_shifted_target_secures_at_its_own_level() -> void:
 
 func test_a_goal_stage_below_its_target_ends_the_run() -> void:
 	var stage := Stage.new(6)
-	stage.assign(C, _sum(0, 19))
+	stage.assign(C, stage.points_to(9))
+	assert_eq(stage.level(), 9)
 	assert_eq(stage.conclude(1), "")
 	assert_eq(stage.conclude(0), Stage.LOST_NO_GOAL)
 	assert_eq([stage.phase, stage.lost_reason(3)], [Stage.Phase.LOST, Stage.LOST_NO_GOAL])

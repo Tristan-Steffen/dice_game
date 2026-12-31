@@ -45,7 +45,7 @@ const BED_CORNER := 0.35
 const STITCH_PITCH := 2.56
 ## Das SIEGEL des Tresors.
 const SEAL_BAY := BAYS - 1
-const SEAL_TEXT := "ÖFFNET NACH DEM 1. ZIEL"
+const SEAL_TEXT := "ÖFFNET NACH DEM 1. VIERTEL"
 const SEAL_INK := Color(0.93, 0.74, 0.36)
 const SEAL_TIME := 0.7
 
@@ -1199,7 +1199,7 @@ func bed(i: int) -> Node3D:
 func bed_raise(i: int) -> float:
 	return _raise[i]
 
-## Das SIEGEL über dem TRESOR: geschlossene Lackfront mit Messing-Wabe, bis das erste Ziel erreicht ist.
+## Das SIEGEL über dem TRESOR: geschlossene Lackfront mit Messing-Wabe, bis das erste Viertel geschafft ist.
 func _build_seal(bay: Rect2, nose: Rect2) -> void:
 	_seal = Node3D.new()
 	_seal.name = "Siegel"

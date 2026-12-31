@@ -36,8 +36,10 @@ var levels: Dictionary = {}
 var step := 0
 ## Stufe der Startkosten -> höchstes Level.
 var best: Dictionary = {}
-## Stufen der Startkosten, auf denen das erste Ziel erreicht wurde (Stufe -> true). Eigene Menge, denn aus dem Level
-## in best folgt es nicht: Angebote verschieben das Ziel.
+## Stufe der Startkosten -> höchstes Level eines GEWONNENEN Laufs; er steht vor jedem verlorenen.
+var wins: Dictionary = {}
+## Stufen der Startkosten, die die nächste freigeben (Stufe -> true): seit den Vierteln erst ein Sieg, ältere Dateien
+## haben sie schon mit dem ersten Ziel.
 var cleared: Dictionary = {}
 var runs := 0
 ## Upgrade-id -> gezahlter Betrag; davon lebt die Rückgabe.
@@ -58,7 +60,7 @@ var start_set := StartSet.NORMAL
 var way_stats: Dictionary = {}
 
 ## Was ohne Prestige zu sehen ist; nur das löscht dann „Fortschritt löschen“.
-const SHOWN_FIELDS: Array[String] = ["best", "cleared", "runs", "step", "start_set", "way_stats"]
+const SHOWN_FIELDS: Array[String] = ["best", "wins", "cleared", "runs", "step", "start_set", "way_stats"]
 
 ## Zurück auf den Stand des allerersten Starts; ohne Prestige bleibt sein verborgener Stand, denn die Rückfrage nennt ihn nicht.
 func wipe() -> void:
@@ -184,7 +186,7 @@ func refund_all() -> float:
 
 # --- Startkosten --------------------------------------------------------------------
 
-## Höchste wählbare Stufe: die nächste nach der höchsten, auf der das erste Ziel erreicht wurde.
+## Höchste wählbare Stufe: die nächste nach der höchsten freigebenden.
 func open_steps() -> int:
 	var top := 0
 	for key: int in cleared:
@@ -218,32 +220,47 @@ static func level_worth(level: int) -> float:
 	return pow(maxi(0, level), 2.0) / LEVEL_DIVISOR
 
 static func level_of_run(run: GameRun) -> int:
-	return run.stage.level() if run != null and run.stage != null else 0
+	return run.run_level() if run != null else 0
+
+## Der Bestwert einer Stufe: {level, won}.
+func record_of(cost_step: int) -> Dictionary:
+	return {"level": int(wins.get(cost_step, best.get(cost_step, 0))), "won": wins.has(cost_step)}
+
+## Alle Bestwerte: Stufe -> {level, won}.
+func records() -> Dictionary:
+	var out := {}
+	for key: int in best:
+		out[key] = record_of(key)
+	return out
 
 static func reached_first_goal(run: GameRun) -> bool:
 	return run != null and run.stages_won >= Stage.STAGES_PER_GOAL
 
-## Was der Lauf jetzt zahlte: aufgegeben vor dem ersten erreichten Ziel nichts. Den Mindestbetrag des allerersten Laufs kennt nur book_run.
+## Was der Lauf jetzt zahlte: aufgegeben vor dem ersten geschafften Viertel nichts. Den Mindestbetrag des allerersten Laufs kennt nur book_run.
 static func worth_of(run: GameRun, given_up: bool) -> float:
 	if not ENABLED or run == null or (given_up and not reached_first_goal(run)):
 		return 0.0
 	return payout(level_of_run(run), run.cost_step, run.prestige_deals)
 
 ## Bucht das Ende des Laufs genau einmal, samt seinen Wahlen; {} = schon gebucht oder kein Lauf. Der Beleg überlebt den Lauf:
-## step_best ist das beste Level der Stufe nach ihm, goals die erreichten Ziele, ways seine Ausbauten (jeder einmal).
+## step_best und step_won sind der Bestwert der Stufe nach ihm, quarters die Level je geschafftem Viertel, ways seine Ausbauten (jeder einmal).
 func book_run(run: GameRun, given_up: bool) -> Dictionary:
 	if run == null or run.prestige_paid:
 		return {}
 	run.prestige_paid = true
 	var level := level_of_run(run)
-	var record := level > int(best.get(run.cost_step, 0))
-	if record:
-		best[run.cost_step] = level
-	if reached_first_goal(run):
+	var won := run.run_won()
+	var before := record_of(run.cost_step)
+	var record: bool = level > int(before["level"]) if won == bool(before["won"]) else won
+	best[run.cost_step] = maxi(level, int(best.get(run.cost_step, 0)))
+	if won:
+		wins[run.cost_step] = maxi(level, int(wins.get(run.cost_step, 0)))
 		cleared[run.cost_step] = true
+	if best[run.cost_step] == 0:
+		best.erase(run.cost_step)
 	var ways := _count_ways(run)
-	var out := {"level": level, "step": run.cost_step, "best": record, "step_best": int(best.get(run.cost_step, 0)), "given_up": given_up,
-		"goals": run.stages_won / Stage.STAGES_PER_GOAL, "ways": ways, "total": 0.0, "choices": 0}
+	var out := {"level": level, "step": run.cost_step, "best": record, "step_best": int(record_of(run.cost_step)["level"]), "step_won": wins.has(run.cost_step),
+		"given_up": given_up, "won": won, "quarters": run.quarter_levels.duplicate(), "run_goal": run.run_goal(), "ways": ways, "total": 0.0, "choices": 0}
 	if ENABLED:
 		out.merge(_pay_run(run, given_up, level), true)
 	runs += 1
@@ -358,6 +375,7 @@ func _config() -> ConfigFile:
 	config.set_value(SECTION, "start_set", start_set)
 	config.set_value(SECTION, "step", step)
 	config.set_value(SECTION, "best", best)
+	config.set_value(SECTION, "wins", wins)
 	config.set_value(SECTION, "cleared", cleared.keys())
 	config.set_value(SECTION, "way_stats", way_stats)
 	config.set_value(SECTION, "runs", runs)
@@ -377,6 +395,11 @@ func _read(config: ConfigFile) -> void:
 			var level := int(_number(saved[key], MAX_COUNT))
 			if _is_step(key) and level > 0:
 				best[int(key)] = level
+	var won := _dictionary(config, "wins")
+	for key: Variant in won:
+		var level := int(_number(won[key], MAX_COUNT))
+		if _is_step(key) and level > 0:
+			wins[int(key)] = level
 	saved = config.get_value(SECTION, "cleared", [])
 	if saved is Array:
 		for key: Variant in saved:
