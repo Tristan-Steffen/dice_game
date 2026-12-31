@@ -534,7 +534,7 @@ static func _build_concepts() -> void:
 		"Eine Wette auf eine Bedingung der Etappe, ihre Werte wachsen mit den Balken. Der Einsatz ist ein Stück deiner Beute; je Besseres dort liegt, desto Besseres bieten die Wetten. Der Gewinn fällt als Beute in die Grube; bis zum Ende der Etappe kann ein Fumble ihn nehmen.",
 		CAT_BEGRIFFE)
 	_add(LAGER, "Stempellager",
-		"Das Lager der Werkstatt: eine Speicherbank mit %d Plätzen, jeder Stempel steckt dort als Riegel, nach Sorten sortiert. Ein Tipp steckt ihn in den nächsten freien Leser der Prägebank." % GameRun.STORE_CAPACITY,
+		"Das Lager der Werkstatt: eine Speicherbank mit %d Plätzen, jeder Stempel steckt dort als Riegel, nach Sorte und Seltenheit sortiert; das Licht vor dem Platz zeigt die Seltenheit. Ein Tipp steckt ihn in den nächsten freien Leser der Prägebank." % GameRun.STORE_CAPACITY,
 		CAT_BEGRIFFE)
 	_add(PRESSE, "Presse",
 		"Die Prägebank der Werkstatt: du wählst, welcher Block aufliegt - per Klick auf einen Würfel oder ein Nummernschild im Vorrat. Jeder Block nimmt je Besuch EINE Prägung; ein geprägter steht im Vorrat dunkel. FERTIG fährt von dort an die Grube, ein Rechtsklick neben das Brett zurück in die Übersicht. Ein Doppelklick auf das Brett holt es nah heran, ein zweiter führt zurück. Bis zu vier Stempel stecken in den Lesern und liegen auf dem Brett, und EIN Anwenden legt sie auf die Würfel dieses Blocks. Jeder Stempel kostet eine Ladung, das Brett zeigt vorher das Ergebnis; eine Essenz gehört dem einen Würfel, auf den sie gelegt wird. Nach jeder gewonnenen Etappe sind alle Blöcke wieder frei.",

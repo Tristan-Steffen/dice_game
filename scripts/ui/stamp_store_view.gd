@@ -2,8 +2,8 @@ class_name StampStoreView
 extends Control
 ## Das STEMPELLAGER der Werkstatt ist eine SPEICHERBANK (Plan docs/plan_stempel_riegel.md, 2.4):
 ## ein festes Raster ROWS × COLS GEMEINSAMER Plätze, geordnet nach Sorte, dann Liste, lückenlos von
-## hinten links. Je Platz vorn ein FENSTER (Mini-Form, Wert), dahinter das MAUL, in dem der Riegel
-## geneigt steckt. Gemalt wird NICHTS: das Fenster rechnet, meldet Rechtecke in Display-Pixeln und
+## hinten links. Je Platz vorn das Licht der SELTENHEIT, ein FENSTER (Mini-Form, Wert), dahinter das
+## MAUL, in dem der Riegel geneigt steckt. Gemalt wird NICHTS: das Fenster rechnet, meldet Rechtecke in Display-Pixeln und
 ## trägt den Tipp; die Körper gehören scene_root (StampStoreBody, StampStick).
 
 ## Ein gelagerter Stempel wurde angetippt (er soll in einen Leser der Bank).
@@ -37,6 +37,9 @@ const MAW_AT := 0.43
 const MAW := Vector2(1.84, 0.42)
 const WINDOW_AT := 1.23
 const WINDOW := Vector2(2.1, 0.96)
+## Davor die Leiste der Seltenheit: die Lampe des Riegels steckt im Schlitz.
+const RARITY_AT := 1.85
+const RARITY_BAR := Vector2(2.1, 0.18)
 ## Ab so vielen Display-px Weg ist aus dem Druck kein Tipp mehr.
 const DRAG_THRESHOLD := 8.0
 
@@ -119,6 +122,12 @@ static func window_rect_in(store: Rect2, cell: float, row: int, col: int) -> Rec
 	var slot := slot_rect_in(store, cell, row, col)
 	var center := Vector2(slot.get_center().x, slot.position.y + WINDOW_AT * s)
 	return Rect2(center - WINDOW * s * 0.5, WINDOW * s)
+
+static func rarity_rect_in(store: Rect2, cell: float, row: int, col: int) -> Rect2:
+	var s := px_per_world(cell)
+	var slot := slot_rect_in(store, cell, row, col)
+	var center := Vector2(slot.get_center().x, slot.position.y + RARITY_AT * s)
+	return Rect2(center - RARITY_BAR * s * 0.5, RARITY_BAR * s)
 
 ## Das Maul des Schlitzes (dort steckt der Riegel).
 static func maw_rect_in(store: Rect2, cell: float, row: int, col: int) -> Rect2:
@@ -207,7 +216,7 @@ func _pack_of(uid: int) -> Pack:
 			return pack
 	return null
 
-## Was Platz (row, col) zeigt: {uid, tint, cells, word, charges, charges_max, away, hover};
+## Was Platz (row, col) zeigt: {uid, tint, rarity (Farbe), cells, word, charges, charges_max, away, hover};
 ## leer: uid 0.
 func slot_state(row: int, col: int) -> Dictionary:
 	var uid := uid_in(row, col)
@@ -215,7 +224,7 @@ func slot_state(row: int, col: int) -> Dictionary:
 	if pack == null:
 		return {"uid": 0, "tint": EMPTY_TINT, "cells": [] as Array[Vector2i], "level": 1, "word": "", "charges": 0,
 			"charges_max": 0, "away": false, "hover": false}
-	return {"uid": uid, "tint": StampStick.tint_of(pack), "cells": StampStick.cells_of(pack),
+	return {"uid": uid, "tint": StampStick.tint_of(pack), "rarity": StampStick.rarity_tint(pack), "cells": StampStick.cells_of(pack),
 		"level": StampStick.level_of(pack), "word": window_word(pack), "essence": pack.essence_id,
 		"charges": pack.charges, "charges_max": pack.charges_max, "away": _absent.has(uid),
 		"hover": uid == _hover and not _absent.has(uid)}

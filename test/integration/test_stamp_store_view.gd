@@ -52,6 +52,9 @@ func test_slots_tile_the_store_without_overlap() -> void:
 			var maw := StampStoreView.maw_rect_in(store, CELL, row, col)
 			assert_true(slot.encloses(window) and slot.encloses(maw), "Fenster und Maul im Platz")
 			assert_false(window.intersects(maw), "das Fenster liegt vor dem Maul")
+			var bar := StampStoreView.rarity_rect_in(store, CELL, row, col)
+			assert_true(slot.encloses(bar), "die Leiste liegt im Platz")
+			assert_false(bar.intersects(window) or bar.intersects(maw), "und verdeckt nichts")
 			if col + 1 < StampStoreView.COLS:
 				assert_false(slot.intersects(StampStoreView.slot_rect_in(store, CELL, row, col + 1)))
 
@@ -67,6 +70,7 @@ func test_slot_state_reports_the_stamp_and_its_absence() -> void:
 	assert_eq(int(state["uid"]), packs[0].pack_uid)
 	assert_eq(String(state["word"]), "+2")
 	assert_false(bool(state["away"]))
+	assert_eq(state["rarity"], Pack.rarity_color(packs[0].rarity))
 	assert_eq(int(view.slot_state(0, 1)["uid"]), 0, "leer")
 	view.set_absent([packs[0].pack_uid])
 	assert_true(bool(view.slot_state(0, 0)["away"]))

@@ -751,9 +751,8 @@ func _sort_packs() -> void:
 func _tidy_key(pack: Pack) -> Array:
 	return _type_key(pack) + [pack.pack_uid]
 
-## Der TYP eines Pakets: Sorten-Rang, Inhalts-id und - für Material-Karten, deren
-## Inhalt sonst gleich hieße - das häufigste Material ihres Stempels. So liegen Glas-Karten bei Glas-Karten. Essenz-Karten stehen hinter
-## den übrigen Sonderkarten, nach Seltenheit, dann id.
+## Der TYP eines Pakets: Sorten-Rang, Seltenheit, Inhalts-id und - für Material-Karten, deren
+## Inhalt sonst gleich hieße - das häufigste Material ihres Stempels. Essenz-Karten stehen hinter den übrigen Sonderkarten.
 func _type_key(pack: Pack) -> Array:
 	var shelf_rank := Pack.SHELF_ORDER.find(Pack.shelf_of(pack))
 	if shelf_rank < 0:
@@ -771,7 +770,7 @@ func _type_key(pack: Pack) -> Array:
 	if pack.stamp != null:
 		for entry in pack.stamp.cells:
 			cells.append(entry["cell"])
-	return [shelf_rank, 0, 0, content, _dominant_id(cells)]
+	return [shelf_rank, 0, pack.rarity, content, _dominant_id(cells)]
 
 ## Die häufigste Material-id dieser Zellen ("" = keine); gleich häufige
 ## entscheidet die id selbst, damit der Schlüssel fest steht.

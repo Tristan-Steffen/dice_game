@@ -262,6 +262,17 @@ func test_tidy_packs_sorts_by_shelf_then_content_then_uid():
 	assert_lt(run.owned_packs[0].pack_uid, run.owned_packs[1].pack_uid,
 		"gleicher Inhalt: die uid bricht den Gleichstand")
 
+## Seltenheit geht vor Material, damit Gleichseltene nebeneinander liegen.
+func test_a_sort_is_ordered_by_rarity_first():
+	run.grant_packs([Pack.material_pack(_seeded(1), Pack.RARITY_EPIC), Pack.number_pack(_seeded(2), Pack.RARITY_RARE),
+		Pack.material_pack(_seeded(3), Pack.RARITY_COMMON), Pack.number_pack(_seeded(4), Pack.RARITY_COMMON),
+		Pack.material_pack(_seeded(5), Pack.RARITY_UNCOMMON), Pack.number_pack(_seeded(6), Pack.RARITY_LEGENDARY)] as Array[Pack])
+	var rarities: Array[int] = []
+	for pack in run.owned_packs:
+		rarities.append(pack.rarity)
+	assert_eq(rarities, [Pack.RARITY_COMMON, Pack.RARITY_RARE, Pack.RARITY_LEGENDARY,
+		Pack.RARITY_COMMON, Pack.RARITY_UNCOMMON, Pack.RARITY_EPIC] as Array[int], "erst die Zahlen, dann das Material")
+
 ## Das Magazin ist IMMER nach Typ sortiert (Spieler-Wunsch 2026-10-28): eine
 ## Lieferung landet unter ihresgleichen, ohne Aufräum-Doppelklick - Material-Stempel
 ## nach dem häufigsten Material ihres Netzes.

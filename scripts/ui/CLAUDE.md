@@ -152,7 +152,7 @@ Alles, was im `SubViewport` des Tisches gemalt wird oder dort Rechtecke und Klic
 - Wahl und Kandidat (`pick`, `candidate`, Gold geht, Grün kommt) kann die Ansicht noch, im Spiel reicht sie niemand. Tests `test/integration/test_block_summary_view.gd`, `test/unit/test_block_card_view.gd`.
 
 ## Das Lager (`StampStoreView`)
-- Festes Raster `ROWS` × `COLS` GEMEINSAMER Plätze, lückenlos nach Sorte, dann Liste (`order_of`), ohne Rollen. Ein Test hält es gleich `GameRun.STORE_CAPACITY`; wer das eine ändert, ändert beide. Die Spalte ist die Brett-Spalte (`COL_PITCH`).
+- Festes Raster `ROWS` × `COLS` GEMEINSAMER Plätze, lückenlos nach Sorte, dann Liste (`order_of`), ohne Rollen; die Liste ordnet `GameRun._type_key` je Sorte nach Seltenheit, dann Inhalt. Ein Test hält es gleich `GameRun.STORE_CAPACITY`; wer das eine ändert, ändert beide. Die Spalte ist die Brett-Spalte (`COL_PITCH`).
 - Es rechnet und meldet: `slot_state(row, col)`, `slot_of`, `uid_at`, `pack_anchor_px` (wohin ein Liefer-Licht fliegt), `arrival_anchor_px` (Platz einer noch nicht gelagerten Lieferung). Der Tipp meldet `stamp_pressed`. Wartende Lieferungen stehen in `GameRun.store_waiting`, der Info-Schirm nennt sie.
 - **Die EINE Ankunft** ist `scene_root._land_pack_in_store`, egal wer liefert; `_fly_pack_to_store` ist der Helfer von außen.
 - `StampShapeView` ist die reine Daten-Seite einer Stempel-Fläche (`face_of`, `soul_of`, `soul_glow`, `cell_hint`), gemalt wird dort nichts. Tests `test/integration/test_stamp_store_view.gd`, `test/integration/test_stamp_shape_view.gd`.

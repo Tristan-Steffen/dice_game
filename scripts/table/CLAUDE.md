@@ -169,7 +169,7 @@ Der EINE Körper jedes Stempels, überall gleich groß (`LENGTH` × `WIDTH` × `
 - Test `test_stamp_stick`, Probe `tools/godot_stick_welle3_probe.gd`.
 
 ## Das Lager (`StampStoreBody`)
-- Die SPEICHERBANK: ein Pult mit `StampStoreView.ROWS` × `COLS` Schlitzen; je Platz steckt ein Riegel schräg, davor ein Fenster mit Form und Wert (`write_mini`). Kein Loch im Tisch: der Riegel wird am Taschenboden abgeschnitten (`clip_plane`).
+- Die SPEICHERBANK: ein Pult mit `StampStoreView.ROWS` × `COLS` Schlitzen; je Platz steckt ein Riegel schräg, davor ein Fenster mit Form und Wert (`write_mini`) und an der Vorderkante die Leiste der Seltenheit (`rarity_rect_in`), denn die Lampe des Riegels steckt im Schlitz. Kein Loch im Tisch: der Riegel wird am Taschenboden abgeschnitten (`clip_plane`).
 - `seat({slots})` schreibt Fenster und Auszug: der überfahrene Riegel fährt heraus (`OUT_PEEK`), `slot_pose` ist seine Lage. Welcher Stempel wo steckt, sagt allein das Fenster.
 - In `scene_root` ist `_sync_store_stamps` der EINE Abgleich, `_store_stamps_hard` der harte Weg. Ein Riegel, der auf der Bank steckt, FEHLT hier; er wechselt mit `_take_store_stamp`/`_give_store_stamp` den Besitzer, es ist derselbe Körper.
 - **Ankünfte** haben EINE Landung (`_land_pack_in_store`): der gekaufte, gewählte oder geschenkte Riegel fliegt selbst (`_fly_stamp_home`), eine Lieferung des Tisches kommt als Komet und der Riegel erscheint erst dann. Der Laufwechsel räumt alles in `_drop_data_cells`. Ist das Lager voll, warten freie Lieferungen in `GameRun.store_waiting`.

@@ -43,6 +43,18 @@ func test_seat_writes_only_changes() -> void:
 	body.seat({"slots": _slots()})
 	assert_eq(body.writes(), writes, "gleicher Inhalt schreibt nichts")
 
+func test_a_filled_slot_lights_its_rarity() -> void:
+	var slots := _slots()
+	slots[0]["rarity"] = Pack.rarity_color(Pack.RARITY_EPIC)
+	body.seat({"slots": slots}, true)
+	var bar := body.get_node("Fenster0_0/Seltenheit") as MeshInstance3D
+	assert_eq((bar.material_override as StandardMaterial3D).albedo_color, Pack.rarity_color(Pack.RARITY_EPIC))
+	assert_false(body.has_node("Fenster0_5/Seltenheit"), "ein leerer Platz bleibt dunkel")
+	var writes := body.writes()
+	slots[0]["rarity"] = Pack.rarity_color(Pack.RARITY_RARE)
+	body.seat({"slots": slots})
+	assert_eq(body.writes(), writes + 1, "eine andere Seltenheit schreibt neu")
+
 func test_the_hovered_slot_peeks_out() -> void:
 	body.seat({"slots": _slots(1)}, true)
 	assert_almost_eq(body.slot_out(0, 1), StampStoreBody.OUT_PEEK, 0.001)

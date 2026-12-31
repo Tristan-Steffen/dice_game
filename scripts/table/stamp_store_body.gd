@@ -26,6 +26,7 @@ const MINI_SHARE := 0.85
 const MINI_OFFSET := 0.5
 const VALUE_H := 0.46
 const AWAY_DIM := 0.35
+const RARITY_H := 0.03
 ## Die Ampulle einer Essenz im Fenster; im Lager strömt sie gedämpft.
 const VIAL_LEN := 1.9
 const VIAL_HALF := Vector2(0.38, 0.16)
@@ -196,7 +197,7 @@ func seat(state: Dictionary, hard := false) -> void:
 	for i in _windows.size():
 		var want: Dictionary = slots[i] if i < slots.size() else {}
 		var key := var_to_str([want.get("uid", 0), want.get("cells", []), want.get("level", 1), want.get("word", ""),
-			want.get("tint", Color.BLACK), want.get("away", false), want.get("essence", ""),
+			want.get("tint", Color.BLACK), want.get("rarity", Color.BLACK), want.get("away", false), want.get("essence", ""),
 			String(want.get("essence", "")) != "" and bool(want.get("hover", false))])
 		if key != _slot_keys[i] or hard:
 			_slot_keys[i] = key
@@ -249,7 +250,7 @@ func settle_hard() -> void:
 func writes() -> int:
 	return _writes
 
-## Das Fenster eines Platzes: Mini-Form links, der EINE Wert rechts; leer bleibt es dunkel.
+## Das Fenster eines Platzes: Mini-Form links, der EINE Wert rechts, davor die Seltenheit; leer bleibt es dunkel.
 func _write_window(i: int, want: Dictionary) -> void:
 	var host := _windows[i]
 	for child in host.get_children():
@@ -261,6 +262,11 @@ func _write_window(i: int, want: Dictionary) -> void:
 		return
 	var gain := AWAY_DIM if bool(want.get("away", false)) else 1.0
 	var tint: Color = want.get("tint", Color.WHITE)
+	if want.has("rarity"):
+		var bar := _world_rect(StampStoreView.rarity_rect_in(_store_px, _cell, i / StampStoreView.COLS, i % StampStoreView.COLS))
+		var mid := bar.get_center()
+		StationParts.box(host, "Seltenheit", Vector3(bar.size.x, RARITY_H, bar.size.y),
+			Vector3(mid.x, TOP + RARITY_H * 0.5, mid.y) - host.position, StationParts.lit(Color((want["rarity"] as Color) * gain, 1.0)))
 	var essence := String(want.get("essence", ""))
 	if essence != "":
 		var vial := EssenceVial.lying(host, VIAL_LEN, VIAL_HALF, Vector3.ZERO, VIAL_SIGN)
