@@ -90,7 +90,7 @@ func test_the_quarter_turns_once_and_ends_at_the_new_state() -> void:
 	assert_eq(StageText.goal_card(hub.home.state())["goal"], "0/10", "Endzustand zuerst")
 	hub.set_stage_state(run.stage_state(), {}, -1, {"line": "x", "hint": "", "tone": StageText.TONE_ASK})
 	assert_true(hub.quarter_turning(), "derselbe Stand bricht ihn nicht ab")
-	await wait_seconds(QuarterWheelView.QUARTER_TURN + 0.2)
+	await wait_seconds(hub.quarter_time() + 0.2)
 	assert_false(hub.quarter_turning())
 
 func test_the_quarter_turn_settles_and_skips_jumps() -> void:

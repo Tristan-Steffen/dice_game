@@ -50,14 +50,6 @@ func test_set_value_silent_sets_value_and_heat() -> void:
 	assert_almost_eq(orb._heat, orb._target_heat(), 0.001,
 		"stille Setzung springt sofort auf die Ziel-Hitze")
 
-func test_overbright_pulls_toward_white() -> void:
-	var orb := _orb()
-	assert_false(orb.overbright)
-	var plain := orb.number_color()
-	orb.set_overbright(true)
-	assert_true(orb.overbright)
-	assert_gt(orb.number_color().r, plain.r, "Cyan bekommt Rot dazu - Richtung Weiß-heiß")
-
 func test_number_size_follows_the_goal_label() -> void:
 	var orb := _orb()
 	orb.number_px = TableScreen.SCORE_FONT_PX

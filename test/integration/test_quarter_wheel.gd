@@ -24,7 +24,7 @@ func before_each() -> void:
 	await wait_frames(2)
 
 func _settle() -> void:
-	await wait_seconds(QuarterWheelView.GLIDE + 0.1)
+	await wait_seconds(QuarterWheelView.LID_TIME + QuarterWheelView.GLIDE + 0.1)
 
 func _tap(at: Vector2) -> void:
 	assert_true(wheel.press(at, at))

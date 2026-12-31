@@ -2354,7 +2354,7 @@ func _goal_view(shown: Stage, closing: bool) -> Dictionary:
 	var quarters: Array[Dictionary] = []
 	var planned := base + maxi(level, target) + Stage.LEVELS_PER_GOAL * maxi(0, Stage.QUARTERS - 1 - quarter)
 	for n in range(1, Stage.QUARTERS + 1):
-		quarters.append({"state": "done" if n < quarter or (n == quarter and run_won()) else ("now" if n == quarter else "ahead"),
+		quarters.append({"state": "done" if n < quarter or (n == quarter and run_won() and not closing) else ("now" if n == quarter else "ahead"),
 			"levels": quarter_levels[n - 1] if n < quarter and n <= quarter_levels.size() else (level if n == quarter else 0),
 			"target": target if n == quarter else (maxi(Stage.LEVELS_PER_GOAL, run_goal() - planned) if n == Stage.QUARTERS else Stage.LEVELS_PER_GOAL),
 			"factor": Stage.growth_of(Stage.CENTER, 0, n)})

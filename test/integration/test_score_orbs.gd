@@ -34,49 +34,65 @@ func test_reset_collapses_to_dormant_side_orbs() -> void:
 	assert_eq(ts.base_counter.value, 0, "Basis auf 0")
 	assert_eq(ts.mult_counter.value, 0, "Mult auf 0")
 
-func test_merge_orbs_returns_full_ceremony_duration() -> void:
-	var ts := _screen()
-	ts.update_pit_score(240, 12)
-	var dur: float = ts.merge_orbs(2880, false)
-	var expected := TableScreen.MERGE_CHARGE_TIME + TableScreen.MERGE_ORBIT_TIME \
-		+ TableScreen.MERGE_HITSTOP + TableScreen.MERGE_HOLD
-	assert_almost_eq(dur, expected, 0.001, "Gesamtdauer = Summe der vier Takte")
+## Eine Zählung mit einem Krit ×3: Basis 10, Mult 2 -> 6.
+func _count_plan() -> Dictionary:
+	var steps: Array[Dictionary] = []
+	for x: float in [1.0, 3.0]:
+		steps.append({"kind": CountPlan.DIE, "src": {}, "slot": 0, "crit": x, "base_after": 10.0, "mult_after": 2.0 * x,
+			"who": "Würfel · Glas", "before": [], "after": []})
+	return CountPlan.lay(steps, 60.0, 500.0)
 
-func test_merge_orbs_slams_after_energy_orbit_hitstop() -> void:
-	var ts := _screen()
-	ts.update_pit_score(240, 12)
-	ts.merge_orbs(2880, false)
-	# Einschlag nach Aufladen + Umkreisen + Hit-Stop (vor dem Halten).
-	await wait_seconds(TableScreen.MERGE_CHARGE_TIME + TableScreen.MERGE_ORBIT_TIME \
-		+ TableScreen.MERGE_HITSTOP + 0.15)
-	assert_true(ts.pit_total.visible, "nach dem Einschlag trägt der Gesamt-Orb")
-	assert_eq(ts.pit_total.value, 2880.0)
-	assert_false(ts.base_counter.visible, "Seiten-Orbs verschmolzen")
-	assert_false(ts.mult_counter.visible)
+func test_the_count_takes_the_place_of_the_corner_counters() -> void:
+	var ts := _table()
+	ts.show_count(_count_plan(), 0.0)
+	assert_true(ts.count_view.visible)
+	assert_false(ts.base_counter.is_visible_in_tree())
 
-func test_crit_slams_the_mult_after_the_hitstop() -> void:
-	var ts := _screen()
-	ts.update_pit_score(120, 6)
-	var dur: float = ts.crit_pit_mult(120, 24, 4)
-	await wait_frames(2)
-	assert_eq(ts.mult_counter.value, 6, "während des Hit-Stops steht der alte Mult")
-	assert_true(ts.mult_counter.overbright, "der Orb spannt sich überhell an")
-	await wait_seconds(TableScreen.CRIT_HITSTOP + 0.15)
-	assert_eq(ts.mult_counter.value, 24, "nach dem Hit-Stop slammt der neue Mult")
-	assert_eq(ts.base_counter.value, 120, "die Basis zieht normal nach")
-	await wait_seconds(dur)
-	assert_false(ts.mult_counter.overbright, "nach dem Beben wieder normal")
-	assert_eq(ts.mult_counter.position, ts._mult_home, "Ruheplatz exakt wiederhergestellt")
+func test_the_total_slams_where_it_was_counted() -> void:
+	var ts := _table()
+	watch_signals(ts)
+	var plan := _count_plan()
+	ts.show_count(plan, plan["end"])
+	ts.slam_total(60.0, false)
+	assert_true(ts.pit_total.visible)
+	assert_eq(ts.pit_total.value, 60.0)
+	assert_almost_eq(ts.pit_total.center(), CountView.field_center(WELL), Vector2.ONE)
+	assert_true(ts.count_view.formula_shown)
+	assert_signal_emitted(ts, "pit_total_slammed")
+	ts.update_pit_total(120.0)
+	assert_false(ts.count_view.formula_shown, "ein Nach-Schritt macht die Rechnung ungültig")
 
-func test_reset_aborts_a_running_crit() -> void:
-	var ts := _screen()
-	ts.update_pit_score(120, 6)
-	ts.crit_pit_mult(120, 24, 4)
+func test_a_mark_answers_the_pointer_only_after_the_total() -> void:
+	var ts := _table()
+	var plan := _count_plan()
+	ts.show_count(plan, plan["end"])
+	var at := ts.count_view.mark_px(0)
+	assert_true(WELL.has_point(at), "die Marke liegt in der Grube")
+	assert_eq(ts.count_view.mark_at(at), 0)
+	assert_eq(ts.count_view.mark_at(WELL.position), -1)
+	var said := CountView.readout(plan["marks"][0])
+	assert_eq([said["who"], said["factor"], said["before"], said["after"]], ["Würfel · Glas", "×3", "2", "6"])
+	ts.show_count(plan, float(plan["end"]) - 0.1)
+	assert_eq(ts.count_view.mark_at(at), -1)
+
+func test_reset_clears_the_count() -> void:
+	var ts := _table()
+	ts.show_count(_count_plan(), 1.0)
 	ts.reset_pit_score()
-	assert_eq(ts.mult_counter.value, 0, "Reset gewinnt")
-	assert_false(ts.mult_counter.overbright)
-	await wait_seconds(0.7)
-	assert_eq(ts.mult_counter.value, 0, "der abgebrochene Krit setzt keinen Wert mehr")
+	assert_false(ts.count_view.running())
+	assert_false(ts.count_view.visible)
+
+## Das Licht der Zählung endet auf seiner Platte und läuft nur achsenparallel.
+func test_the_light_runs_into_the_plates() -> void:
+	var ts := _table()
+	for source in ["pit", "charm", "combos"]:
+		for target in ["base", "mult"]:
+			var to := ts.count_view.anchor(target)
+			var path := ts.score_route(Vector2(2300, 1500), source, target, to)
+			assert_almost_eq(path[path.size() - 1], to, Vector2.ONE)
+			for k in path.size() - 1:
+				var d := path[k + 1] - path[k]
+				assert_true(is_zero_approx(d.x) or is_zero_approx(d.y), "%s, Stück %d" % [source, k])
 
 ## Die Gesamtzahl steht mit ihrer Frage auf dem Grubenboden; ohne Karte ist sie fort.
 func test_the_total_asks_on_the_pit_floor() -> void:

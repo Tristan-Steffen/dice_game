@@ -11,6 +11,7 @@ func _screen() -> TableScreen:
 	ts.place_combo_cluster(Vector2(700, 1500))
 	ts.place_hub(Vector2(2340, 2500), Vector2(1068, 1250))
 	ts.place_pit_window(pit, 60.0)
+	ts.place_pit_counters(pit.grow(64.0))  # daran hängt die Gesamtzahl
 	ts.link_score_strips()
 	return ts
 

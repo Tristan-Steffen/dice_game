@@ -8,8 +8,6 @@ const NUMBER_FONT := 84
 const QUESTION_FONT := 42
 const CARD_HIGH := 164.0
 const NUMBER_ONLY_HIGH := 112.0
-## Mitte der Karte unter der Mitte der Grube, in Anteilen ihrer Höhe.
-const DROP := 0.215
 const GROUND := Color(0.01, 0.02, 0.05, 0.88)
 const POP := 1.18
 const POP_TIME := 0.35
@@ -30,12 +28,12 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 
-## pit = das Loch der Grube in Display-Pixeln.
+## pit = der Schacht der Grube in Display-Pixeln; die Zahl steht, wo gezählt wurde.
 func place(pit: Rect2) -> void:
 	_unit = pit.size.y / DRAW_HIGH
 	_room = pit.size.x * ROOM
 	size = Vector2(_room, CARD_HIGH * _unit)
-	position = pit.get_center() + Vector2(0.0, pit.size.y * DROP) - size * 0.5
+	position = CountView.field_center(pit) - size * 0.5
 	queue_redraw()
 
 func center() -> Vector2:

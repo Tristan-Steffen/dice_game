@@ -122,28 +122,21 @@ const CARRY_PEAK := CardPackView.RAW_HEIGHT * 1.2
 
 ## Zähl-Animation beim Nehmen (siehe _play_take_animation).
 const SCORE_ROW_SPACING := 3.6
-const SCORE_HOVER_HEIGHT := 0.0  # 0 = die Würfel liegen beim Zählen auf dem Tisch
-const SCORE_LIFT_TIME := 0.5
+const SCORE_LIFT_TIME := 0.35
 const SCORE_GLOW_SIZE_FACTOR := 1.5  # Glow-Kantenlänge als Vielfaches der Würfelgröße
 const FULL_COUNTER_GLOW_FAINT := 0.32  # Vollzähler: schwacher Glow der Nicht-Kombi-Würfel
-## Rhythmus: jeder Schritt wartet die ANKUNFT seines Kometen ab (Ursache→Wirkung
-## sichtbar geschlossen), dann eine sich verkürzende Pause (Accelerando) - erste
-## Würfel wirken bedacht, lange Hände ziehen sich zu einem Trommelwirbel zusammen.
-const SCORE_STEP_GAP_START := 0.32
-const SCORE_STEP_GAP_DECAY := 0.85
-const SCORE_STEP_GAP_MIN := 0.1
-## Krit: Extra-Halt nach der Komet-Ankunft, damit Hit-Stop + Einschlag des
-## Mult-Orbs (TableScreen.crit_pit_mult) ausspielen, bevor der nächste Schritt
-## den Trommelwirbel fortsetzt - der Krit bricht das Accelerando bewusst.
-const CRIT_HOLD := 0.45
+## So lange steht die Gesamtzahl, ehe die Balken fragen, und so lange ruht sie nach einem Nach-Schritt.
+const COUNT_READ_HOLD := 0.35
+const COUNT_TOTAL_GAP := 0.32
+## Zum Zählen rückt die Reihe um so viele Würfelbreiten hinauf, damit die Rechnung unter ihr frei steht.
+const COUNT_ROW_LIFT := 0.6
 
-## Streamende Zähl-Animation: Schritt-Index (seq) des nächsten Kometen, höchster
-## bereits angewandter Index (hält die Anzeige monoton bei Ankunft in anderer
-## Reihenfolge) und Zahl der noch fliegenden Kometen (Verschmelzungs-Gate).
-var _score_seq := 0
-var _score_applied := -1
-var _score_pending := 0
-var _score_gap := 0.0  # aktuelle Nach-Ankunft-Pause (Accelerando, je Hand zurückgesetzt)
+## Die laufende Zählung: ein Klick (skip), wo die Würfel stehen, ihre Podeste und das Geld eines übersprungenen Rests.
+var _count_skip := false
+var _count_spots := {}
+var _count_glows := {}
+var _count_money := 0
+var _count_musicians := {}
 ## Augen-Pips: laufende Tick-Nummer, je Slot die zuletzt angewandte (hält die
 ## Ziffer monoton) und der Stand, auf den der Slot zuläuft.
 var _eye_tick_seq := 0
@@ -402,6 +395,7 @@ var _loot_splits := {}
 ## Volle Abschnitte des gezeigten Durchgangs, deren Ware noch in der Wanne liegt.
 var _ware_due: Array[int] = []
 var bar_ware: BarWareBody
+var level_shaft: LevelShaftBody
 const BET_STAKE_RISE := 0.35
 const BET_STAKE_FLIGHT := 0.65
 const BET_STAKE_STAGGER := 0.05
@@ -681,8 +675,8 @@ func _setup_score_audio() -> void:
 		if scoring.call(): score_audio.on_score_raised(base_up, mult_up))
 	table_screen.pit_crit.connect(func() -> void:
 		if scoring.call(): score_audio.on_crit())
-	table_screen.pit_merge_started.connect(func() -> void:
-		if scoring.call(): score_audio.on_merge_started())
+	table_screen.pit_merge_started.connect(func(lead: float) -> void:
+		if scoring.call(): score_audio.on_merge_started(lead))
 	table_screen.pit_total_slammed.connect(func(clears_goal: bool) -> void:
 		if scoring.call(): score_audio.on_total_slammed(clears_goal))
 	table_screen.pit_total_raised.connect(func() -> void:
@@ -778,6 +772,7 @@ func _setup_table_screen() -> void:
 	table_screen.place_hub(
 		table_screen.world_to_pixel(_hub_center()),
 		Vector2(HUB_WIDTH_WORLD * ppw, _hub_height() * ppw), true)
+	_setup_level_shaft()
 	_setup_hub_zoom()
 	_refresh_hub_info()
 	# Gruben-Fenster: der Rahmen zeichnet EXAKT die Kollisionslinie der
@@ -1738,16 +1733,6 @@ const PART_CRIT_FLASH := 2.2
 func _on_combo_parts_changed(_row: int) -> void:
 	_refresh_combo_label_texts()
 
-## Rampenlicht-Schritt der Zähl-Animation: erst jetzt wird das Geschenk gebucht -
-## bricht ein Reset die Animation ab, bleibt alles unverändert.
-## false = Abbruch (Reset).
-func _play_spotlight_step(step: Dictionary, combo_key: String) -> bool:
-	if not run.claim_spotlight(combo_key):
-		return true  # in dieser Etappe schon kassiert
-	var charm_index: int = step["charm_indices"][0]
-	await _play_spotlight_gift(charm_index, combo_key)
-	return phase == Phase.SCORING
-
 ## Rampenlicht eingelöst: ihre Zeile erlischt, eine zweite pulst weiter. Licht reist über die Leiterbahn zu ihr, die
 ## Zelle zeigt ihr gewachsenes Grundwert-Paar erst bei der Ankunft.
 func _play_spotlight_gift(charm_index: int, combo_key: String) -> void:
@@ -2104,11 +2089,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	_skip_pit_row(event)
 	if _assign_running and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_assign_skip = true
+	elif phase == Phase.SCORING and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_count_skip = true
 	if phase == Phase.GAME_OVER and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_lost_skip = true
 	if phase == Phase.PAYOUT and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and table_screen.hub.quarter_turning():
 		table_screen.hub.settle_quarter()
+		_sync_level_shaft(true)
 
 	if tray_drag_index != -1:
 		_handle_tray_drag_input(event)
@@ -7525,6 +7513,7 @@ func _process(delta: float) -> void:
 	_sync_pot()  # und die Beute unter dem Glas samt Chancentafel
 	_sync_lexikon()  # und das Band des Lexikons folgt Zug und Zeiger
 	_sync_wheel()  # und das Rad der Viertel im Hub
+	_sync_level_shaft()  # samt den Level-Blöcken und ihrem Schacht
 	_sync_jukebox()
 	_sync_bench_dice()  # die Würfel der Prägebank fliegen und klappen auf
 	_sync_bench_stamps()  # und die Stempel liegen in der Hand, auf dem Brett oder im Dock
@@ -9206,24 +9195,46 @@ func _book_hand(total: float, key: String, bar: int, facts := {}) -> void:
 	_play_assignments(receipts, booking["win"] if booking["won"] else {},
 		String(booking["lost"]), total > 0.0)
 
-## Zähl-Animation beim Nehmen (siehe ScoreBreakdown): Würfel gleiten in eine
-## Reihe, dann bauen sich BASIS × MULT Schritt für Schritt auf (Kombination →
-## Würfel → Charms) und verschmelzen zur Gesamtzahl, die auf dem Grubenboden stehen bleibt. Ein Reset
-## bricht sauber ab (phase != SCORING) - der Aufrufer wendet nichts mehr an.
+## Die Zählung einer Hand: CountPlan macht aus der Zerlegung einen Zeitplan, EINE Uhr spielt ihn. Gebucht ist nichts, was
+## hier steht, außer dem Geld der Pakete und dem Geschenk des Rampenlichts. Ein Klick läßt den Rest als einen Schlag
+## fallen, ein zweiter setzt die Zahl. Ein Reset bricht sauber ab (phase != SCORING).
 func _play_take_animation(breakdown: Dictionary, clears_goal: bool) -> void:
 	phase = Phase.SCORING
-	_score_seq = 0
-	_score_applied = -1
-	_score_pending = 0
-	_score_gap = SCORE_STEP_GAP_START
 	_eye_tick_applied.clear()
 	_eye_planned.clear()
+	_count_skip = false
 	_cancel_lineup()
 	score_audio.begin_hand()
-	# Die Vorschau stand auf dem Endwert; die Wertung baut ihn von null auf.
-	table_screen.update_pit_score(0, 0)
+	_take_combo_key = String(breakdown["key"])
+	_seat_count_dice(breakdown)
+	var steps := CountPlan.steps_of(breakdown, run.charm_ids())
+	_mark_last_steps(steps)
+	var launched := run
+	if not await _run_count(steps, breakdown):
+		if run == launched:
+			_cleanup_take_animation()
+		return
+	table_screen.slam_total(float(breakdown["merge_total"]), clears_goal)
+	# Schluß-Faktoren der Expansions und Nach-Schritte arbeiten auf der Gesamtzahl.
+	for step: Dictionary in breakdown.get("final_steps", []):
+		if not await _play_rig_final(step, _take_combo_key):
+			return
+	for step: Dictionary in breakdown["post_steps"]:
+		for charm_index: int in step["charm_indices"]:
+			_flash_charm_and_pad(charm_index)
+		var source := _charm_trail_source_px(step["charm_indices"])
+		var total_after := float(step["total_after"])
+		_spawn_total_gain(source, step["total_add"], step["total_x"])
+		if not await _light_to_total(source, "charm", total_after):
+			return
+	if not await _score_step_wait(COUNT_READ_HOLD):
+		return
+	# Die Gesamtzahl und ihre Marken bleiben liegen, bis ein Balken sie bekommt (_play_assignments).
+	_cleanup_take_animation(true)
 
-	# 1) Schwebende Reihe: zählende Würfel zuerst, unbeteiligte rechts daneben.
+## Die zählenden Würfel zuerst, unbeteiligte rechts daneben, unter jedem zählenden ein Podest in der Farbe seiner Gruppe.
+## Das Rücken überlappt die ersten Schläge.
+func _seat_count_dice(breakdown: Dictionary) -> void:
 	var counting: Array[int] = []
 	for slot: int in breakdown["eye_slots"]:
 		if slot < dice.count() and dice.roots[slot].visible:
@@ -9232,314 +9243,301 @@ func _play_take_animation(breakdown: Dictionary, clears_goal: bool) -> void:
 	for i in dice.count():
 		if dice.roots[i].visible and not row.has(i):
 			row.append(i)
-	if not row.is_empty():
-		var rest_y := INF
-		for i in row:
-			rest_y = minf(rest_y, dice.bodies[i].global_position.y)
-		var hover_y := rest_y + SCORE_HOVER_HEIGHT
-		var span := SCORE_ROW_SPACING * float(row.size() - 1)
-		var lift := create_tween()
-		lift.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		lift.set_parallel(true)
-		for k in row.size():
-			var body := dice.bodies[row[k]]
-			body.freeze = true
-			var target := Vector3(_pit_row_x(), hover_y,
-				DicePit.PIT_CENTER.z - span * 0.5 + SCORE_ROW_SPACING * float(k))
-			lift.tween_property(body, "global_transform",
-				Transform3D(_readable_upright_basis(body.global_basis), target), SCORE_LIFT_TIME)
-		await lift.finished
-	if phase != Phase.SCORING:
-		_cleanup_take_animation()
+	_count_spots.clear()
+	_count_glows.clear()
+	if row.is_empty():
 		return
-
-	# Leucht-Podest unter jedem zählenden Würfel, je Gruppe in ihrer Farbe.
-	var die_world := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 2.0
-	var glow_side := die_world * SCORE_GLOW_SIZE_FACTOR * table_screen.pixels_per_world()
+	var rest_y := INF
+	for i in row:
+		rest_y = minf(rest_y, dice.bodies[i].global_position.y)
+	var span := SCORE_ROW_SPACING * float(row.size() - 1)
+	var lift := COUNT_ROW_LIFT * DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 2.0
+	var move := create_tween()
+	move.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	move.set_parallel(true)
+	for k in row.size():
+		var body := dice.bodies[row[k]]
+		body.freeze = true
+		var target := Vector3(_pit_row_x() + lift, rest_y, DicePit.PIT_CENTER.z - span * 0.5 + SCORE_ROW_SPACING * float(k))
+		_count_spots[row[k]] = table_screen.world_to_pixel(target)
+		move.tween_property(body, "global_transform", Transform3D(_readable_upright_basis(body.global_basis), target), SCORE_LIFT_TIME)
+	var glow_side := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 2.0 * SCORE_GLOW_SIZE_FACTOR * table_screen.pixels_per_world()
 	var participating: Array[int] = []
 	participating.assign(breakdown.get("participating", []))
 	var groups := DiceScoring.combo_groups(breakdown["key"], dice.values, participating)
-	var glow_by_slot := {}
 	for i in counting:
-		var glow := table_screen.spawn_glow(
-			table_screen.world_to_pixel(dice.bodies[i].global_position), glow_side, 1.0,
-			TableScreen.group_glow_color(groups.get(i, -1)))
+		var glow := table_screen.spawn_glow(_count_spots[i], glow_side, 1.0, TableScreen.group_glow_color(groups.get(i, -1)))
 		take_anim_glows.append(glow)
-		glow_by_slot[i] = glow
+		_count_glows[i] = glow
 
-	# 2) Kombination: Basis UND Mult reisen als Kometen über die Kombi-Leiste in
-	# den Score; die Zahlen springen bei Ankunft. Zuwachs-Zahlen sofort an der Zelle.
-	var key: String = breakdown["key"]
-	_take_combo_key = key
-	var combo_base: float = breakdown["combo"]["base_add"]
-	var combo_mult: float = breakdown["combo"]["mult_add"]
-	var combo_travel := 0.0
-	if combo_labels.has(key):
-		_tween_combo_label(combo_labels[key], PAYOUT_LABEL_GLOW_COLOR, 1.3)
-		_glow_combo_line(key, 1.0)
-		var cell_px := _combo_line_px(key)
-		if _combo_row(key) != null:
-			_combo_row(key).pop_values(key)
-		combo_travel = _fire_score_light(cell_px, "combos", ["base", "mult"],
-			func() -> void: table_screen.update_pit_score(combo_base, combo_mult))
+## Nach dem letzten Schritt eines Würfels dimmt sein Podest.
+func _mark_last_steps(steps: Array[Dictionary]) -> void:
+	var last := {}
+	for step in steps:
+		if step["kind"] in [CountPlan.DIE, CountPlan.DIE_CHARM]:
+			last[step["slot"]] = step
+	for slot: int in last:
+		last[slot]["dims"] = slot
+
+## Spielt den Zeitplan ab, bis die Gesamtzahl fällt; false = Abbruch.
+func _run_count(steps: Array[Dictionary], breakdown: Dictionary) -> bool:
+	var launched := run
+	var total := float(breakdown["merge_total"])
+	var cost := float(run.stage.bars[Stage.CENTER]["goal"])
+	var plan := CountPlan.lay(steps, total, cost)
+	var clock := 0.0
+	var skips := 0
+	var merging := false
+	while true:
+		if _count_skip:
+			_count_skip = false
+			skips += 1
+			plan = CountPlan.lay(steps, total, cost, {"at": clock, "hard": skips > 1 or clock >= float(plan["merge_at"])})
+		for beat: Dictionary in plan["beats"]:
+			if clock < float(beat["launch"]):
+				break
+			_play_beat(beat, clock, breakdown)
+		if clock >= float(plan["merge_at"]) and not merging:
+			merging = true
+			table_screen.start_merge(float(plan["end"]) - clock)
+		table_screen.show_count(plan, clock)
+		if clock >= float(plan["end"]):
+			return true
+		await get_tree().process_frame
+		if phase != Phase.SCORING or run != launched:
+			return false
+		clock += get_process_delta_time()
+	return true
+
+## Was an einem Schlag fällig ist: Licht los, Krit springt auf, die Zahl steht. Jeder Schritt spielt jedes davon einmal,
+## auch wenn ein Klick den Plan neu gelegt hat.
+func _play_beat(beat: Dictionary, clock: float, breakdown: Dictionary) -> void:
+	var steps: Array = beat["steps"]
+	var fresh := steps.filter(func(step: Dictionary) -> bool: return not step.has("launched"))
+	if not fresh.is_empty():
+		_launch_beat(beat, fresh, breakdown)
+	var crit := CountPlan.is_crit(beat)
+	if crit and clock >= float(beat["at"]) and not steps[0].has("struck"):
+		steps[0]["struck"] = true
+		table_screen.pit_crit.emit()
+	if clock < float(beat["land"]) or steps[-1].has("landed"):
+		return
+	var struck := false
+	for step: Dictionary in steps:
+		if step.has("landed"):
+			continue
+		step["landed"] = true
+		if CountPlan.is_crit(step) and not step.has("struck"):
+			step["struck"] = true
+			struck = true
+		for cue: Dictionary in step["after"]:
+			_play_count_cue(cue, bool(beat["all"]), breakdown)
+		if step.has("dims") and _count_glows.has(step["dims"]):
+			_dim_glow(_count_glows[step["dims"]])
+	if struck:
+		table_screen.pit_crit.emit()
+	if crit or struck:
+		table_screen.pit_impulse(table_screen.count_view.anchor("mult", beat), "crit")
+	if not crit:
+		table_screen.pit_score_raised.emit(float(beat["base"]) > float(beat["base_before"]), float(beat["mult"]) > float(beat["mult_before"]))
+
+## Die Quellen blitzen, je Quelle fährt EIN Licht und steigt EINE Zahl. Fällt der Rest auf einmal (all), blitzen sie nur,
+## und ihr Geld fährt zusammen.
+func _launch_beat(beat: Dictionary, steps: Array, breakdown: Dictionary) -> void:
+	var quiet := bool(beat["all"])
+	var travel := float(beat["at"]) - float(beat["launch"])
+	var gains := {}
+	for step: Dictionary in steps:
+		step["launched"] = true
+		for cue: Dictionary in step["before"]:
+			_play_count_cue(cue, quiet, breakdown)
+		var gain := _flash_count_source(step, quiet)
+		step["from_px"] = gain["px"]
+		step["lane"] = gain["lane"]
+		if CountPlan.is_crit(step):
+			if not quiet:
+				if step["kind"] != CountPlan.PART:
+					table_screen.spawn_gain_number(gain["px"], ScoreBreakdown.format_mult(float(step["crit"])), TableScreen.CRIT_COLOR, 1.2,
+						gain["lane"] == "pit")
+				table_screen.count_comet(gain["px"], gain["lane"], "mult", table_screen.count_view.anchor("mult", beat), travel, float(step["crit"]))
+			continue
+		var sum: Dictionary = gains.get_or_add(gain["px"], {"lane": gain["lane"], "base": 0.0, "mult": 0.0, "say_base": 0.0, "say_mult": 0.0,
+			"base_x": 1, "mult_x": 1.0})
+		sum["base"] += float(step["base_add"])
+		sum["mult"] += float(step["mult_add"])
+		sum["say_base"] += float(gain["base"])
+		sum["say_mult"] += float(gain["mult"])
+		sum["base_x"] *= int(step["base_x"])
+		sum["mult_x"] *= float(step["mult_x"])
+	if quiet:
+		_pay_count_money()
+		return
+	for from: Vector2 in gains:
+		var sum: Dictionary = gains[from]
+		_spawn_score_gains(from, sum["say_base"], sum["say_mult"], sum["base_x"], sum["mult_x"], sum["lane"] == "pit")
+		if sum["base"] != 0.0 or sum["base_x"] != 1:
+			table_screen.count_comet(from, sum["lane"], "base", table_screen.count_view.anchor("base", beat), travel)
+		if sum["mult"] != 0.0 or not is_equal_approx(sum["mult_x"], 1.0):
+			table_screen.count_comet(from, sum["lane"], "mult", table_screen.count_view.anchor("mult", beat), travel)
+
+## Läßt die Quelle eines Schritts aufblitzen: {px, lane, base, mult}, base und mult = was dort noch als Zahl aufsteigt.
+func _flash_count_source(step: Dictionary, quiet: bool) -> Dictionary:
+	var src: Dictionary = step["src"]
+	var slot := int(step["slot"])
+	var crit := CountPlan.is_crit(step)
+	var out := {"px": Vector2.ZERO, "lane": "charm", "base": float(step["base_add"]), "mult": float(step["mult_add"])}
+	match String(step["kind"]):
+		CountPlan.COMBO:
+			out.merge({"px": _combo_line_px(_take_combo_key), "lane": "combos", "base": 0.0, "mult": 0.0}, true)
+			if combo_labels.has(_take_combo_key):
+				_tween_combo_label(combo_labels[_take_combo_key], PAYOUT_LABEL_GLOW_COLOR, 1.3)
+				_glow_combo_line(_take_combo_key, 1.0)
+				if _combo_row(_take_combo_key) != null:
+					_combo_row(_take_combo_key).pop_values(_take_combo_key)
+		CountPlan.ROW:
+			_glow_combo_line(_take_combo_key, 1.0)
+			out.merge({"px": _combo_line_px(_take_combo_key), "lane": "combos"}, true)
+		CountPlan.PART:
+			var row := int(src["row"])
+			var socket := int(src["slot"])
+			_flash_part_socket(row, socket, PART_CRIT_FLASH if crit else 1.0)
+			if crit:
+				_show_part_gain(row, socket, "×" + Patch.number(float(step["crit"])), TableScreen.CRIT_COLOR)
+			elif not quiet:
+				_show_part_gains(row, socket, out["base"], out["mult"])
+			out.merge({"px": _part_socket_px(row, socket), "lane": "combos", "base": 0.0, "mult": 0.0}, true)
+		CountPlan.DIE:
+			out.merge({"px": _count_spots.get(slot, _die_px_for(slot)), "lane": "pit"}, true)
+			_flash_scoring_die(slot)
+			if crit:
+				_note_count_money(out["px"], int(src.get("tip_money", 0)), quiet)
+			else:
+				# Was DIESE Zündung zahlt, fliegt mit ihr los.
+				_note_count_money(out["px"], int(src.get("money", 0)), quiet)
+				if _count_glows.has(slot):
+					_pulse_glow(_count_glows[slot])
+				for charm_index: int in step.get("eye_charms", []):
+					_flash_charm_and_pad(charm_index)
+		CountPlan.DIE_CHARM:
+			var indices: Array = src.get("die_charm_indices", [])
+			for charm_index: int in indices:
+				_flash_charm_and_pad(charm_index)
+			# Module zeigen ihren Anteil am eigenen Platz, der Rest gehört den Charms.
+			var part_row := ComboRows.row_of(_take_combo_key)
+			var part_slots: Array = src.get("part_slots", [])
+			var by_parts := _play_firing_parts(part_row, part_slots)
+			out["base"] = _rest_of(out["base"], by_parts[0])
+			out["mult"] = _rest_of(out["mult"], by_parts[1])
+			out["px"] = _part_socket_px(part_row, int(part_slots[0])) if indices.is_empty() and not part_slots.is_empty() \
+				else _charm_trail_source_px(indices)
+		CountPlan.RIG:
+			out.merge({"px": _rig_flash(String(src.get("expansion", "")), String(src.get("patch", ""))), "lane": RIG_SOURCE}, true)
+		_:
+			for charm_index: int in src["charm_indices"]:
+				_flash_charm_and_pad(charm_index)
+			if slot >= 0:
+				_flash_scoring_die(slot)
+			out["px"] = _charm_trail_source_px(src["charm_indices"])
+			if crit:
+				_note_count_money(out["px"], int(src.get("tip_money", 0)), quiet)
+	return out
+
+func _note_count_money(from_px: Vector2, amount: int, quiet: bool) -> void:
+	if quiet:
+		_count_money += amount
 	else:
-		table_screen.update_pit_score(combo_base, combo_mult)
-	if not await _score_arrival_gap(combo_travel):
-		return
+		_fire_die_money(from_px, amount)
 
-	# 2b) Dreifacher Boden: je Kopie ein eigener Schlag vom Dock-Pad auf den Zähler.
-	# Die Kombination reist pur, ihr Faktor kommt sichtbar
-	# hinterher - sonst stünde am Zähler eine Zahl ohne sichtbare Herkunft.
-	for step: Dictionary in breakdown.get("combo_factor_steps", []):
-		if not await _play_combo_factor_step(step):
-			return
-
-	# 2c) Kombi-Module: je Steckplatz ein Schritt aus seinem Sockel.
-	var part_row := int(breakdown.get("row", -1))
-	for step: Dictionary in breakdown.get("part_steps", []):
-		if not await _play_part_step(step):
-			return
-	_play_part_scored_beat(part_row)
-	# 2d) Dreifacher Boden am Meisterschritt: die Kombination samt Modulen löst noch einmal aus.
-	for step: Dictionary in breakdown.get("combo_repeat_steps", []):
-		if not await _play_combo_factor_step(step):
-			return
-
-	# Straßenmusiker zahlt PRO ausgelöstem Würfel: je Dock-Position ein Chip-Paket,
-	# im Moment des Würfel-Triggers (nicht gebündelt am Ende).
-	var musician_indices: Array[int] = []
-	var cids := run.charm_ids()
-	for j in cids.size():
-		if cids[j] == Charm.STREET_MUSICIAN:
-			musician_indices.append(j)
-
-	# 3) Würfel-Schritte in Reihen-Ordnung: je Aktivierung Augen + Material,
-	# dann die würfelgebundenen Charms DIESES Würfels (additiv, dann Krit) -
-	# sie feuern mit ihm, nicht in der Charm-Phase. Alles strömt.
-	for step_index in breakdown["die_steps"].size():
-		var step: Dictionary = breakdown["die_steps"][step_index]
-		var slot: int = step["slot"]
-		_pay_street_musician(musician_indices)
-		var die_px := table_screen.world_to_pixel(dice.bodies[slot].global_position)
-		# Zuwachs-Zahlen steigen aus dem Podest unter dem Würfel auf.
-		var gain_px := die_px
-		if glow_by_slot.has(slot):
-			var glow: Control = glow_by_slot[slot]
-			gain_px = glow.position + glow.size / 2.0
-		_flash_retrigger_parts(breakdown, step_index)
-		if not await _play_die_step(step, slot, die_px, gain_px, glow_by_slot):
-			return
-		# Ursache→Wirkung geschlossen: das Podest dimmt bei Ankunft.
-		if glow_by_slot.has(slot):
-			_dim_glow(glow_by_slot[slot])
-
-	# 3b) Krit-Module: nach allen Würfeln, je Teil ein eigener Schlag.
-	for step: Dictionary in breakdown.get("part_crit_steps", []):
-		if not await _play_part_crit_step(step):
-			return
-	_release_crit_parts(part_row)
-
-	# 4) Charm-Schritte strikt in Besitz-Reihenfolge (Boni UND Faktoren an ihrer
-	# Position): je Komet vom Dock-Pad in die betroffene Zahl.
-	for step: Dictionary in breakdown["charm_steps"]:
-		# Rampenlicht: wertet nicht, hebt an SEINER Position die Kombination.
-		if step.get("spotlight", false):
-			if not await _play_spotlight_step(step, String(breakdown["key"])):
-				return
-			continue
-		# Pro-Würfel-Charms: ein Meteor je ausgelöstem Würfel (Bodensatz & Co.).
-		if step.has("pulses") and not step["pulses"].is_empty():
-			if not await _play_charm_pulses(step):
-				return
-			continue
-		# Krits inszenieren sich selbst: heißer Komet, Hit-Stop, Einschlag.
-		if float(step.get("crit_x", 1.0)) > 1.0:
-			if not await _play_crit_step(step):
-				return
-			continue
-		for charm_index: int in step["charm_indices"]:
-			_flash_charm_and_pad(charm_index)
-		var source_px := _charm_trail_source_px(step["charm_indices"])
-		var ctargets: Array[String] = []
-		if step["base_add"] != 0 or step["base_x"] != 1:
-			ctargets.append("base")
-		if step["mult_add"] != 0 or not is_equal_approx(float(step["mult_x"]), 1.0):
-			ctargets.append("mult")
-		var cbase: float = step["base_after"]
-		var cmult: float = step["mult_after"]
-		_spawn_score_gains(source_px, step["base_add"], step["mult_add"], step["base_x"], step["mult_x"])
-		var charm_travel := 0.0
-		if not ctargets.is_empty():
-			charm_travel = _fire_score_light(source_px, "charm", ctargets,
-				func() -> void: table_screen.update_pit_score(cbase, cmult))
-		if not await _score_arrival_gap(charm_travel):
-			return
-
-	# 4a) Krit der Reihe: der heiße Komet kommt aus der Zeile der Kombination.
-	for step: Dictionary in breakdown.get("row_crit_steps", []):
-		_glow_combo_line(key, 1.0)
-		if not await _play_hot_crit(_combo_line_px(key), "combos", step):
-			return
-
-	# 4b) Expansions ganz hinten: je Schritt blitzt die Maschine, ihr Licht fährt in Basis und Mult.
-	for step: Dictionary in breakdown.get("expansion_steps", []):
-		if not await _play_rig_step(step):
-			return
-
-	# 5) Auf alle fliegenden Kometen warten, dann zu Basis × Mult verschmelzen.
-	if not await _wait_score_comets():
-		return
-	# Verschmelzungs-Zeremonie (Aufladen→Umkreisen→Hit-Stop→Einschlag→Halten):
-	# genau ihre Gesamtdauer abwarten, dann weiter.
-	var merge_dur := table_screen.merge_orbs(float(breakdown["merge_total"]), clears_goal)
-	if not await _score_step_wait(merge_dur):
-		return
-	# 5b) Schluß-Faktoren der Expansions schlagen auf die fertige Summe ein.
-	for step: Dictionary in breakdown.get("final_steps", []):
-		if not await _play_rig_final(step, key):
-			return
-	if not await _wait_score_comets():
-		return
-
-	# 6) Nach-Schritte arbeiten auf der Gesamtzahl - Kometen vom Dock in die Summe.
-	for step: Dictionary in breakdown["post_steps"]:
-		for charm_index: int in step["charm_indices"]:
-			_flash_charm_and_pad(charm_index)
-		var post_source := _charm_trail_source_px(step["charm_indices"])
-		var total_after := float(step["total_after"])
-		_spawn_total_gain(post_source, step["total_add"], step["total_x"])
-		var post_travel := _fire_score_light(post_source, "charm", ["total"],
-			func() -> void: table_screen.update_pit_total(total_after))
-		if not await _score_arrival_gap(post_travel):
-			return
-	if not await _wait_score_comets():
-		return
-
-	# 7) Die Gesamtzahl bleibt liegen, bis ein Balken sie bekommt (_play_assignments).
-	_cleanup_take_animation(true)
-
-## Straßenmusiker: je besessenem Exemplar ein Chip-Paket vom Dock-Pad zur
-## Bank, gebucht bei Ankunft (Phase SCORING trägt die Zähl-Animation). Feuert
-## einmal pro ausgelöstem Würfel - der stetige Zufluss folgt dem Zählen.
-func _pay_street_musician(musician_indices: Array[int]) -> void:
-	for j in musician_indices:
-		_flash_charm_and_pad(j)
-		_fire_charm_money_packet(_charm_trail_source_px([j]), CharmEffects.musician_income(run.paths), Phase.SCORING,
+## Das Geld eines übersprungenen Rests: die Würfel aus der Grube, der Straßenmusiker je Exemplar von seinem Projektor.
+func _pay_count_money() -> void:
+	_fire_die_money(table_screen.pit_total.center(), _count_money)
+	_count_money = 0
+	for j: int in _count_musicians:
+		_fire_charm_money_packet(_charm_trail_source_px([j]), _count_musicians[j], Phase.SCORING,
 			func(value: int) -> void: run.note_path_paid(Charm.STREET_MUSICIAN, value))
+	_count_musicians.clear()
 
-## Würfel-Schritt: jede Auslösung als eigene Kette Würfel-Puls (Augen+Material)
-## -> Charm-Anteil (würfelgebundene Charms, Komet vom Dock-Pad) -> Krit-Schläge
-## (Material, Essenz), mit eigener Ankunftspause je Glied - so ist das Mehrfach-Auslösen
-## (Quecksilber, Retrigger-Charms, Echo-Kammer) als Verzahnung sichtbar.
-## false = Abbruch (Reset).
-func _play_die_step(step: Dictionary, slot: int, die_px: Vector2, gain_px: Vector2, glow_by_slot: Dictionary) -> bool:
-	# Je Würfel-Trigger erst seine Seiten-Zündungen, dann sein Röntgen-Glied.
-	var chain := 0
-	for group: Dictionary in step["die_triggers"]:
-		# Weitere Auslösungen der Expansions (Rekursion, Threading) tragen ein Kettenzeichen.
-		if bool(group.get("recursion", false)):
-			chain += 1
+func _play_count_cue(cue: Dictionary, quiet: bool, breakdown: Dictionary) -> void:
+	var slot := int(cue.get("slot", -1))
+	match String(cue["cue"]):
+		CountPlan.CUE_DIE:
+			_pay_street_musician(quiet)
+			if not quiet:
+				_flash_retrigger_parts(breakdown, int(cue["index"]))
+		CountPlan.CUE_CHAIN:
 			for j in CharmEffects.charm_indices_of(Charm.DOMINO, run.charm_ids()):
 				_flash_charm_and_pad(j)
-			table_screen.spawn_gain_number(die_px + Vector2(0.0, -60.0), "↻%d" % chain, RECURSION_COLOR, 1.2, true)
-		for pulse: Dictionary in group["firings"]:
-			if not await _play_die_pulse(pulse, slot, die_px, gain_px, glow_by_slot,
-					step["eye_charm_indices"]):
-				return false
-		if not await _play_die_links(group["links"], slot, die_px, gain_px, glow_by_slot):
-			return false
-	return true
+			if not quiet:
+				table_screen.spawn_gain_number(_count_spots.get(slot, _die_px_for(slot)) + Vector2(0.0, -60.0), "↻%d" % int(cue["count"]),
+					RECURSION_COLOR, 1.2, true)
+		CountPlan.CUE_NET:
+			if not quiet and slot < active_kinds.size():
+				_show_pit_net(active_kinds[slot], int(cue["face"]))
+		CountPlan.CUE_SCORED:
+			_play_part_scored_beat(int(breakdown.get("row", -1)))
+		CountPlan.CUE_RELEASE:
+			_release_crit_parts(int(breakdown.get("row", -1)))
+		CountPlan.CUE_SPOTLIGHT:
+			# Erst jetzt gebucht: bricht ein Reset die Zählung ab, bleibt alles unverändert.
+			if run.claim_spotlight(_take_combo_key):
+				_play_spotlight_gift(int(cue["index"]), _take_combo_key)
+		CountPlan.CUE_PIPS:
+			if quiet:
+				_settle_eye_pips(cue["pulse"], slot)
+			else:
+				_play_eye_pips(cue["pulse"], slot, _count_spots.get(slot, _die_px_for(slot)))
 
-## Glieder-Pulse eines Würfel-Schritts: das Netz-Feld zeigt den Würfel mit dem
-## GLIED im Gold-Rahmen - so wandert die Kette sichtbar. false = Abbruch (Reset).
-func _play_die_links(links: Array, slot: int, die_px: Vector2, gain_px: Vector2, glow_by_slot: Dictionary) -> bool:
-	for link: Dictionary in links:
-		if slot < active_kinds.size():
-			_show_pit_net(active_kinds[slot], int(link["face"]))
-		if not await _play_die_pulse(link, slot, die_px, gain_px, glow_by_slot, []):
-			return false
-	return true
+## Die Wandlung einer übersprungenen Zündung: die Ziffern springen auf ihren Stand danach.
+func _settle_eye_pips(pulse: Dictionary, slot: int) -> void:
+	var after := int(pulse["value_after"])
+	_tick_die_value(slot, after, _plan_eye_tick(slot, after), run)
+	for kind: String in ["miasma", "radon"]:
+		for other: int in pulse.get(kind + "_recipients", []):
+			var value := _planned_die_value(other) + int(pulse.get(kind + "_amount", 0))
+			_tick_die_value(other, value, _plan_eye_tick(other, value), run)
 
-## Eine Auslösung des Würfel-Schritts - Aktivierung ODER Glied:
-## Augen+Material-Komet, dann Charm-Anteil vom Dock-Pad, dann JEDER Krit als
-## eigener Schlag (crit_steps). false = Abbruch (Reset).
-func _play_die_pulse(pulse: Dictionary, slot: int, die_px: Vector2, gain_px: Vector2, glow_by_slot: Dictionary, eye_charm_indices: Array) -> bool:
-	var die_charm_indices: Array = pulse.get("die_charm_indices", [])
-	_flash_scoring_die(slot)
-	# Geld, das DIESE Zündung erzeugt, fliegt sofort los - eine Neon-Essenz mit
-	# zwei Auslösungen zahlt ihr erstes Paket vor ihrer zweiten Zündung.
-	_fire_die_money(die_px, int(pulse.get("money", 0)))
-	if glow_by_slot.has(slot):
-		_pulse_glow(glow_by_slot[slot])
-	for charm_index: int in eye_charm_indices:
-		_flash_charm_and_pad(charm_index)
-	var p_base: float = pulse["base_after"]
-	var p_mult: float = pulse["mult_after"]
-	var ptargets: Array[String] = ["base"]
-	if float(pulse["mult_add"]) != 0:
-		ptargets.append("mult")
-	_spawn_score_gains(gain_px, float(pulse["base_add"]), float(pulse["mult_add"]))
-	var travel := _fire_score_light(die_px, "pit", ptargets,
-		func() -> void: table_screen.update_pit_score(p_base, p_mult))
-	if not await _score_arrival_gap(travel):
-		return false
-	# Würfelgebundene Charms: der Anteil DIESER Auslösung vom Dock-Pad.
-	var pc_base := float(pulse["charm_base_add"])
-	var pc_mult := float(pulse["charm_mult_add"])
-	if pc_base != 0 or not is_zero_approx(pc_mult):
-		var pca_base: float = pulse["charm_base_after"]
-		var pca_mult: float = pulse["charm_mult_after"]
-		var pctargets: Array[String] = []
-		if pc_base != 0:
-			pctargets.append("base")
-		if not is_zero_approx(pc_mult):
-			pctargets.append("mult")
-		for charm_index: int in die_charm_indices:
-			_flash_charm_and_pad(charm_index)
-		var part_row := ComboRows.row_of(_take_combo_key)
-		var part_slots: Array = pulse.get("part_slots", [])
-		# Module zeigen ihren Anteil am eigenen Platz, der Rest gehört den Charms.
-		var by_parts := _play_firing_parts(part_row, part_slots)
-		var pcharm_px := _charm_trail_source_px(die_charm_indices)
-		if die_charm_indices.is_empty() and not part_slots.is_empty():
-			pcharm_px = _part_socket_px(part_row, int(part_slots[0]))
-		_spawn_score_gains(pcharm_px, _rest_of(pc_base, by_parts[0]), _rest_of(pc_mult, by_parts[1]))
-		var ctravel := _fire_score_light(pcharm_px, "charm", pctargets,
-			func() -> void: table_screen.update_pit_score(pca_base, pca_mult))
-		if not await _score_arrival_gap(ctravel):
-			return false
-	# Krit-Schläge dieser Auslösung, EINZELN: der Würfel blitzt je Schlag erneut,
-	# dann schlägt der heiße Komet am Mult ein (Hit-Stop, Stoßwellen).
-	for crit: Dictionary in pulse.get("crit_steps", []):
-		var crit_x := float(crit["crit_x"])
-		var crit_indices: Array = crit["charm_indices"]
-		_flash_scoring_die(slot)
-		for charm_index: int in crit_indices:
-			_flash_charm_and_pad(charm_index)
-		# Material- und Essenz-Krit haben kein Dock-Pad - sie kommen vom Würfel.
-		var from_die: bool = crit["from_die"]
-		var crit_px := die_px if from_die else _charm_trail_source_px(crit_indices)
-		# Trinkgeldglas: der Einschlag zahlt bar, aus demselben Punkt, aus dem er kommt.
-		_fire_die_money(crit_px, int(crit.get("tip_money", 0)))
-		# Grubengas zündet MIT dem Krit - seine Basis steht schon im Stand danach.
-		var crit_base: float = crit["base_after"]
-		var crit_mult: float = crit["mult_after"]
-		var firedamp_add := int(crit.get("firedamp_add", 0))
-		if firedamp_add != 0:
-			table_screen.spawn_gain_number(crit_px, "+%d" % firedamp_add, table_screen.TRAIL_BASE_COLOR)
-		table_screen.spawn_gain_number(crit_px, ScoreBreakdown.format_mult(crit_x), TableScreen.CRIT_COLOR, 1.2)
-		var crit_travel := _fire_score_light(crit_px, "pit" if from_die else "charm", ["mult"],
-			func() -> void: table_screen.crit_pit_mult(crit_base, crit_mult, crit_x),
-			TableScreen.CRIT_COLOR)
-		if not await _score_arrival_gap(crit_travel):
-			return false
-		if not await _score_step_wait(CRIT_HOLD):
-			return false
-	# Knochen/Glas wandeln die Seite ZWISCHEN den Auslösungen: die Ziffer auf dem
-	# Würfel zieht nach, damit die nächste Auslösung sichtbar den neuen Wert zählt.
-	if pulse.has("value_after"):
-		_play_eye_pips(pulse, slot, die_px)
-	return true
+## Die Auskunft einer Krit-Marke, solange die Gesamtzahl auf ihren Balken wartet: ihr Lichtweg leuchtet, ihre Quelle blitzt.
+func _sync_count_hover(live: bool) -> void:
+	var view := table_screen.count_view
+	view.marks_shown = not table_screen.pit_info_bar.visible
+	if not view.running():
+		return
+	var i := view.mark_at(_pit_floor_pixel(_part_pointer())) if live and phase == Phase.ASSIGN else -1
+	if i == view.hovered:
+		return
+	var trace := PackedVector2Array()
+	if i >= 0:
+		var mark: Dictionary = view.plan["marks"][i]
+		var step: Dictionary = mark["crits"][0]["steps"][0]
+		if not bool(mark["rest"]):
+			trace = table_screen.score_route(step["from_px"], step["lane"], "mult", view.anchor("mult", mark["crits"][0]))
+			match String(step["kind"]):
+				CountPlan.PART:
+					_flash_part_socket(int(step["src"]["row"]), int(step["src"]["slot"]))
+				CountPlan.DIE:
+					_flash_scoring_die(int(step["slot"]))
+				CountPlan.CHARM:
+					_flash_charm_and_pad(int(step["src"]["charm_indices"][0]))
+	view.set_hovered(i, trace)
+
+## Das Display-Pixel unter dem Zeiger auf dem versenkten Grubenboden.
+func _pit_floor_pixel(screen_pos: Vector2) -> Vector2:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return Vector2(-1, -1)
+	var hit: Variant = Plane(Vector3.UP, DicePit.FLOOR_TOP).intersects_ray(camera.project_ray_origin(screen_pos),
+		camera.project_ray_normal(screen_pos))
+	return table_screen.world_to_pixel(hit) if hit != null else Vector2(-1, -1)
+
+## Straßenmusiker: je Exemplar ein Chip-Paket vom Projektor, einmal je zählendem Würfel.
+func _pay_street_musician(quiet: bool) -> void:
+	for j in CharmEffects.charm_indices_of(Charm.STREET_MUSICIAN, run.charm_ids()):
+		_flash_charm_and_pad(j)
+		if quiet:
+			_count_musicians[j] = int(_count_musicians.get(j, 0)) + CharmEffects.musician_income(run.paths)
+		else:
+			_fire_charm_money_packet(_charm_trail_source_px([j]), CharmEffects.musician_income(run.paths), Phase.SCORING,
+				func(value: int) -> void: run.note_path_paid(Charm.STREET_MUSICIAN, value))
 
 ## Augen-Pips einer Zündung. Drei Volleys im PHYSISCHEN Bereich: erst die eigene
 ## Wandlung (Knochen wächst, Glas schrumpft, Helium hebt), dann der Miasma-
@@ -9641,7 +9639,7 @@ func _drop_eyes_out(slot: int, start_value: int, target_value: int, color: Color
 		_launch_eye_pip(delay + float(i) * TableScreen.EYE_PIP_GAP, func() -> void:
 			_tick_die_value(slot, value, seq, launched)
 			table_screen.spawn_eye_pip(die_px, to_px, denom, color, func() -> void:
-				if run != launched or phase != Phase.SCORING:
+				if run != launched or not _hand_taken():
 					return
 				table_screen.pit_impulse(to_px, "base", color)
 				_fly_miasma_relay(relay, denom, color, launched)))
@@ -9686,13 +9684,13 @@ func _launch_eye_pip(delay: float, launcher: Callable) -> void:
 		return
 	var launched := run
 	get_tree().create_timer(delay).timeout.connect(func() -> void:
-		if phase == Phase.SCORING and run == launched:
+		if _hand_taken() and run == launched:
 			launcher.call())
 
 ## Plant EINEN Ziffern-Tick. Die laufende Nummer wird in PLANUNGS-Reihenfolge
 ## vergeben, also genau der Folge, in der die Zahl stehen soll - ein verspätet
 ## ankommender Pip einer älteren Zündung wird damit verworfen (dieselbe Monotonie
-## wie _score_applied), statt die Ziffer zurückzudrehen.
+## wie bei den Zahlen), statt die Ziffer zurückzudrehen.
 func _plan_eye_tick(slot: int, value: int) -> int:
 	_eye_tick_seq += 1
 	_eye_planned[slot] = value
@@ -9705,7 +9703,7 @@ func _planned_die_value(slot: int) -> int:
 ## Ein Pip schaltet die Ziffer weiter - reine Anzeige, gebucht wird ohnehin erst
 ## nach der Zeremonie in apply_take_effects.
 func _tick_die_value(slot: int, value: int, seq: int, launched: GameRun) -> void:
-	if phase != Phase.SCORING or run != launched:
+	if not _hand_taken() or run != launched:
 		return
 	if seq < int(_eye_tick_applied.get(slot, 0)):
 		return
@@ -9748,90 +9746,6 @@ func _show_die_value_progress(slot: int, value: int) -> void:
 	else:
 		overrides[slot] = value
 	dice.set_value_overrides(overrides, false)
-
-## Spielt einen STATISCHEN Krit-Schritt (Galgenhumor, Feierabendbier, Beherit):
-## der Komet läuft in Krit-Magenta vom Dock-Pad zum Mult-Orb, bei Ankunft übernimmt
-## TableScreen.crit_pit_mult (Hit-Stop -> Slam mit Stoßwellen -> Beben). Der
-## Extra-Halt (CRIT_HOLD) lässt den Moment atmen. Material- und Essenz-Krits
-## schlagen dagegen in _play_die_step ein. false = Abbruch (Reset).
-func _play_crit_step(step: Dictionary) -> bool:
-	for charm_index: int in step["charm_indices"]:
-		_flash_charm_and_pad(charm_index)
-	var source_px := _charm_trail_source_px(step["charm_indices"])
-	# Trinkgeldglas: auch der statische Krit zahlt bar, aus seinem Dock-Pad.
-	_fire_die_money(source_px, int(step.get("tip_money", 0)))
-	var firedamp_add := int(step.get("firedamp_add", 0))
-	if firedamp_add != 0:
-		table_screen.spawn_gain_number(source_px, "+%d" % firedamp_add, table_screen.TRAIL_BASE_COLOR)
-	return await _play_hot_crit(source_px, "charm", step)
-
-## Der Krit-Komet eines Schritts aus source_px über die Leiste lane in den Mult. false = Abbruch (Reset).
-func _play_hot_crit(source_px: Vector2, lane: String, step: Dictionary) -> bool:
-	var cbase: float = step["base_after"]
-	var cmult: float = step["mult_after"]
-	var crit_x: float = step["crit_x"]
-	table_screen.spawn_gain_number(source_px, ScoreBreakdown.format_mult(crit_x), TableScreen.CRIT_COLOR, 1.2)
-	var travel := _fire_score_light(source_px, lane, ["mult"],
-		func() -> void: table_screen.crit_pit_mult(cbase, cmult, crit_x),
-		TableScreen.CRIT_COLOR)
-	if not await _score_arrival_gap(travel):
-		return false
-	return await _score_step_wait(CRIT_HOLD)
-
-## Ein Schlag des Dreifachen Bodens vom Dock-Pad auf den Zähler; false = abgebrochen.
-func _play_combo_factor_step(step: Dictionary) -> bool:
-	for charm_index: int in step["charm_indices"]:
-		_flash_charm_and_pad(charm_index)
-	var factor_px := _charm_trail_source_px(step["charm_indices"])
-	var factor_base: float = step["base_after"]
-	var factor_mult: float = step["mult_after"]
-	# Ein Faktor trifft nur die Basis, eine Wiederholung bringt Beträge.
-	var factor := roundi(float(step.get("factor", 1.0)))
-	_spawn_score_gains(factor_px, float(step.get("base_add", 0.0)), float(step.get("mult_add", 0.0)), factor)
-	var factor_travel := _fire_score_light(factor_px, "charm", ["base"] if factor != 1 else ["base", "mult"],
-		func() -> void: table_screen.update_pit_score(factor_base, factor_mult))
-	if not await _score_arrival_gap(factor_travel):
-		return false
-	return true
-
-## Ein Kombi-Modul zählt: sein Sockel blitzt, das Licht fährt über die
-## Kombi-Leiste in den Zähler. false = Abbruch (Reset).
-func _play_part_step(step: Dictionary) -> bool:
-	var row := int(step["row"])
-	var slot := int(step["slot"])
-	_flash_part_socket(row, slot)
-	var part_px := _part_socket_px(row, slot)
-	var pbase: float = step["base_after"]
-	var pmult: float = step["mult_after"]
-	var targets: Array[String] = []
-	if float(step["base_add"]) != 0:
-		targets.append("base")
-	if float(step["mult_add"]) != 0:
-		targets.append("mult")
-	_show_part_gains(row, slot, float(step["base_add"]), float(step["mult_add"]))
-	var travel := 0.0
-	if not targets.is_empty():
-		travel = _fire_score_light(part_px, "combos", targets,
-			func() -> void: table_screen.update_pit_score(pbase, pmult))
-	return await _score_arrival_gap(travel)
-
-## Ein Krit-Modul schlägt ein: der Sockel blitzt kräftig, der heiße Komet
-## kommt vom Modul (die Grammatik von _play_crit_step). false = Abbruch (Reset).
-func _play_part_crit_step(step: Dictionary) -> bool:
-	var row := int(step["row"])
-	var slot := int(step["slot"])
-	_flash_part_socket(row, slot, PART_CRIT_FLASH)
-	var part_px := _part_socket_px(row, slot)
-	var cbase: float = step["base_after"]
-	var cmult: float = step["mult_after"]
-	var crit_x := float(step["crit_x"])
-	_show_part_gain(row, slot, "×" + Patch.number(crit_x), TableScreen.CRIT_COLOR)
-	var travel := _fire_score_light(part_px, "combos", ["mult"],
-		func() -> void: table_screen.crit_pit_mult(cbase, cmult, crit_x),
-		TableScreen.CRIT_COLOR)
-	if not await _score_arrival_gap(travel):
-		return false
-	return await _score_step_wait(CRIT_HOLD)
 
 ## Was beim Nehmen längst gebucht ist, zeigt sich hier: das Zählwerk wächst sichtbar am Modul (der
 ## Schwingkreis erst nach seinem Schlag), Münzprüfer und Stromabnehmer zahlen aus ihrem Platz.
@@ -9995,75 +9909,13 @@ func _flash_part_socket(row: int, slot: int, strength := 1.0) -> void:
 	if view != null:
 		view.flash_socket(home.y, strength)
 
-## Spielt einen pro-Würfel-Charm-Schritt als Folge von Einzel-Meteoren: je Puls
-## blitzt der Charm UND sein auslösender Würfel, ein Komet fliegt vom Dock-Pad in
-## Basis/Mult, der Zähler springt bei Ankunft. false = Abbruch (Reset).
-func _play_charm_pulses(step: Dictionary) -> bool:
-	var source_px := _charm_trail_source_px(step["charm_indices"])
-	for pulse: Dictionary in step["pulses"]:
-		for charm_index: int in step["charm_indices"]:
-			_flash_charm_and_pad(charm_index)
-		_flash_scoring_die(int(pulse["slot"]))
-		var pbase: float = pulse["base_after"]
-		var pmult: float = pulse["mult_after"]
-		var ptargets: Array[String] = []
-		if float(pulse["base"]) != 0:
-			ptargets.append("base")
-		if float(pulse["mult"]) != 0:
-			ptargets.append("mult")
-		_spawn_score_gains(source_px, float(pulse["base"]), float(pulse["mult"]))
-		var ptravel := 0.0
-		if not ptargets.is_empty():
-			ptravel = _fire_score_light(source_px, "charm", ptargets,
-				func() -> void: table_screen.update_pit_score(pbase, pmult))
-		if not await _score_arrival_gap(ptravel):
+## Ein Licht in die Gesamtzahl; bei Ankunft steht total_after. false = Abbruch.
+func _light_to_total(from_px: Vector2, source: String, total_after: float, color := Color(0, 0, 0, 0)) -> bool:
+	if not _count_skip:
+		if not await _score_step_wait(maxf(table_screen.score_comet(from_px, source, "total", color), 0.05)):
 			return false
-	return true
-
-## Feuert die Zähl-Kometen eines Schritts (Quelle -> Score-Leiste -> Zähler) und
-## plant apply auf ihre ANKUNFT. Absolutwerte + Schritt-Index (seq) halten die
-## Anzeige monoton: ein später gestarteter Schritt darf einen früheren nie
-## zurücksetzen, auch wenn Kometen verschiedener Leisten anders lange brauchen.
-## Feuert die Kometen und liefert ihre (längste) Laufzeit - der Aufrufer taktet
-## den nächsten Schritt auf die ANKUNFT (siehe _score_arrival_gap).
-func _fire_score_light(from_px: Vector2, source: String, targets: Array, apply: Callable, comet_color := Color(0, 0, 0, 0)) -> float:
-	var seq := _score_seq
-	_score_seq += 1
-	_score_pending += 1
-	var travel := 0.0
-	# Würfel-Gewinne schlagen zusätzlich als Punkt-Puls in der Grube ein.
-	if source == "pit":
-		for t: String in targets:
-			table_screen.pit_impulse(from_px, t)
-	for t: String in targets:
-		travel = maxf(travel, table_screen.score_comet(from_px, source, t, comet_color))
-	get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
-		_score_pending = maxi(0, _score_pending - 1)
-		if phase != Phase.SCORING:
-			return
-		if seq > _score_applied:
-			_score_applied = seq
-			apply.call())
-	return travel
-
-## Wartet die ANKUNFT der Kometen dieses Schritts ab (travel) und danach die
-## Accelerando-Pause; false = Abbruch (Reset).
-func _score_arrival_gap(travel: float) -> bool:
-	if not await _score_step_wait(maxf(travel, 0.05)):
-		return false
-	if not await _score_step_wait(_score_gap):
-		return false
-	_score_gap = maxf(SCORE_STEP_GAP_MIN, _score_gap * SCORE_STEP_GAP_DECAY)
-	return true
-
-## Wartet, bis alle Zähl-Kometen angekommen sind (Verschmelzungs-Gate); false = Abbruch.
-func _wait_score_comets() -> bool:
-	while _score_pending > 0:
-		await get_tree().create_timer(0.03).timeout
-		if phase != Phase.SCORING:
-			_cleanup_take_animation()
-			return false
-	return true
+	table_screen.update_pit_total(total_after)
+	return await _score_step_wait(COUNT_TOTAL_GAP)
 
 ## Besitz-Slot einer WIRKUNGS-Position (Index in run.charm_ids). Hologramme und
 ## Dock-Pads hängen am Besitz, die Wirkungsliste kann kürzer sein.
@@ -10083,16 +9935,17 @@ func _flash_charm_and_pad(index: int) -> void:
 
 ## Zuwachs eines Zählschritts als schwebende Zahl aus der Quelle: "+N" bzw.
 ## "×N"; Basis cyan, Mult gold. Rein schmückend.
-func _spawn_score_gains(source_px: Vector2, base_add: float, mult_add: float, base_x: int = 1, mult_x: float = 1.0) -> void:
+## rise: an den Würfeln steigt der Zuwachs, unter ihnen liegt die Zählung.
+func _spawn_score_gains(source_px: Vector2, base_add: float, mult_add: float, base_x: int = 1, mult_x: float = 1.0, rise := false) -> void:
 	if base_add != 0.0:
-		table_screen.spawn_gain_number(source_px, "+" + ScoreBreakdown.format_points(base_add), table_screen.TRAIL_BASE_COLOR)
+		table_screen.spawn_gain_number(source_px, "+" + ScoreBreakdown.format_points(base_add), table_screen.TRAIL_BASE_COLOR, 1.0, rise)
 	if base_x != 1:
-		table_screen.spawn_gain_number(source_px, "×%d" % base_x, table_screen.TRAIL_BASE_COLOR)
+		table_screen.spawn_gain_number(source_px, "×%d" % base_x, table_screen.TRAIL_BASE_COLOR, 1.0, rise)
 	if not is_zero_approx(mult_add):
 		var text := "+" + ScoreBreakdown.format_add(mult_add)
-		table_screen.spawn_gain_number(source_px, text, table_screen.TRAIL_MULT_COLOR)
+		table_screen.spawn_gain_number(source_px, text, table_screen.TRAIL_MULT_COLOR, 1.0, rise)
 	if not is_equal_approx(mult_x, 1.0):
-		table_screen.spawn_gain_number(source_px, ScoreBreakdown.format_mult(mult_x), table_screen.TRAIL_MULT_COLOR)
+		table_screen.spawn_gain_number(source_px, ScoreBreakdown.format_mult(mult_x), table_screen.TRAIL_MULT_COLOR, 1.0, rise)
 
 ## Zuwachs eines Nach-Schritts auf der GESAMTZAHL; ganzzahlige Faktoren als
 ## "×N", sonst mit einer Nachkommastelle.
@@ -10105,7 +9958,10 @@ func _spawn_total_gain(source_px: Vector2, total_add: float, total_x: float) -> 
 ## Wartet einen Zählschritt ab; false = Animation abgebrochen (Reset) -
 ## dann ist hier schon aufgeräumt und der Aufrufer steigt sofort aus.
 func _score_step_wait(seconds: float) -> bool:
+	var launched := run
 	await get_tree().create_timer(seconds).timeout
+	if run != launched:
+		return false
 	if phase != Phase.SCORING:
 		_cleanup_take_animation()
 		return false
@@ -10117,11 +9973,12 @@ func _cleanup_take_animation(keep_total := false) -> void:
 	for glow in take_anim_glows:
 		glow.queue_free()
 	take_anim_glows.clear()
-	_score_seq = 0
-	_score_applied = -1
-	_score_pending = 0
-	_eye_tick_applied.clear()
-	_eye_planned.clear()
+	_count_glows.clear()
+	_count_money = 0
+	_count_musicians.clear()
+	if not keep_total:
+		_eye_tick_applied.clear()
+		_eye_planned.clear()
 	_release_part_growth()
 	for view in combo_rows:
 		for slot in view.socket_count():
@@ -10933,8 +10790,10 @@ func _charm_name(index: int) -> String:
 ## Pakete SIND die Gutschrift.
 func _book_money_packet_on_arrival(travel: float, value: int, _chip_color: Color, guard: Phase,
 		on_book := Callable()) -> void:
+	var launched := run
 	get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
-		if phase != guard and not (guard == Phase.SCORING and _hand_taken()):
+		# Geld der Zählung gehört dem Lauf, nicht der Phase: ein Klick überholt seine Pakete.
+		if run != launched or (phase != guard and guard != Phase.SCORING):
 			return
 		_suppress_money_light = true
 		run.add_money(value)
@@ -10955,13 +10814,14 @@ func _fire_die_money(from_px: Vector2, amount: int) -> void:
 		return
 	table_screen.spawn_gain_number(from_px, "+%d$" % amount, TableScreen.SIDE_MONEY_COLOR, 1.0, true)
 	var values := ChipStackView.split_gain(amount)
+	var launched := run
 	for i in values.size():
 		var value: int = values[i]
 		if i == 0:
 			_fire_die_money_packet(from_px, value)
 		else:
 			get_tree().create_timer(float(i) * MONEY_PULSE_GAP).timeout.connect(func() -> void:
-				if _hand_taken():
+				if run == launched:
 					_fire_die_money_packet(from_px, value))
 
 ## Ein Chip-Paket aus der Grube - dieselbe Buchung wie am Dock-Pad, nur reist es
@@ -11296,6 +11156,7 @@ func _sync_stage() -> void:
 	_bar_hover = bars.hit_at(mouse) if bars.offers() and live else -1
 	bars.set_hovered(_bar_hover)
 	table_screen.hub.point_at(mouse)
+	_sync_count_hover(live)
 	_sync_odds(state)
 	var dimmed: Array[int] = []
 	if _bar_hover >= 0:
@@ -11678,6 +11539,26 @@ func _setup_bar_ware() -> void:
 	var rect := table_screen.stage_bars.well_rect()
 	bar_ware.setup(_world_rect(rect), table_screen.pixel_to_world(rect.position).y)
 
+func _setup_level_shaft() -> void:
+	if level_shaft == null:
+		level_shaft = LevelShaftBody.new()
+		level_shaft.name = "LevelShaft"
+		add_child(level_shaft)
+	var place := table_screen.hub.shaft_place()
+	level_shaft.setup(table_screen.pixel_to_world(place["center"]), float(place["unit"]) / table_screen.pixels_per_world(), table_screen.display_skin())
+
+## Der EINE Abgleich des Level-Schachts je Bild: Blöcke, Deckel und Loch nach dem, was die Hub-Seite zeigt.
+func _sync_level_shaft(hard := false) -> void:
+	if level_shaft == null or table_screen == null or table_screen.hub == null:
+		return
+	level_shaft.seat(table_screen.hub.shaft_state(), hard)
+	if level_shaft.hole_open():
+		var place := table_screen.hub.shaft_place()
+		var radius: float = place["radius"]
+		table_screen.set_pit(TableScreen.PIT_LEVELS, Rect2((place["center"] as Vector2) - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), radius)
+	else:
+		table_screen.clear_pit(TableScreen.PIT_LEVELS)
+
 ## Ein Display-Rechteck in Welt (x = Bild-hoch, y = Bild-breit).
 func _world_rect(rect: Rect2) -> Rect2:
 	var a := table_screen.pixel_to_world(rect.position)
@@ -11769,7 +11650,8 @@ func _stage_hard() -> void:
 
 const WON_HOLD := 2.6
 
-## Das letzte Viertel ist geschafft: gebucht wird sofort, der Tisch feiert, dann kommt die Ende-Karte. Nichts zahlt mehr.
+## Das letzte Viertel ist geschafft: gebucht wird sofort, der Tisch feiert, am Hub ziehen die letzten Level in den Schacht, dann
+## kommt die Ende-Karte. Nichts zahlt mehr.
 func _on_run_won() -> void:
 	phase = Phase.GAME_OVER
 	_book_run_end(false)
@@ -11777,7 +11659,14 @@ func _on_run_won() -> void:
 	_sfx(&"round_won")
 	if table_body != null:
 		table_body.celebrate(1.0)
-	await _end_hold(WON_HOLD)
+	var launched := run
+	camera_rig.zoom_to(CameraRig.Mode.HUB)
+	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
+	if run != launched or phase != Phase.GAME_OVER:
+		return
+	_quarter_shown = run.quarter_levels.size()
+	_sync_stage()
+	await _end_hold(WON_HOLD + table_screen.hub.quarter_time())
 
 ## Die Etappe ist gewonnen (gebucht): erst zahlen die Charms, dann wird die Beute genommen und kassiert. Reihenfolge wie RoundEngine.finish.
 func _on_stage_won(win: Dictionary) -> void:
@@ -12219,12 +12108,12 @@ func _sync_pot() -> void:
 	pot_floor.set_dim(POT_DIM_DICE if dice_lie and not _assign_running else 0.0)
 	pot_floor.set_dice(_dice_over_pit())
 	# Liegt eine Karte oder Wahl auf dem Boden, deckt das Glas ganz: sonst liest sie sich über der Beute nicht.
-	var covered := _pit_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit() or table_screen.pit_total.visible \
+	var covered := _pit_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit() or table_screen.pit_total.visible or table_screen.count_view.running() \
 		or _pit_info_on_glass()
 	pot_floor.set_cover(covered or _part_install_forced())
 	pit_rail.seat(_rail_state())
 	pit_rail.visible = not _rig_choice_open()  # die Wahlen nach dem Lauf zählt er selbst
-	table_screen.set_counters_shown(not _pit_screen_covered() and not log_open)
+	table_screen.set_counters_shown(not _pit_screen_covered() and not log_open and not table_screen.count_view.running())
 	# Der Hub nennt nur, was in der Grube schon enthüllt liegt.
 	table_screen.hub.set_loot((_pot_shown.get("loot", []) as Array).filter(func(item: Dictionary) -> bool: return item not in _loot_secret),
 		_fumble_price(_pot_shown.get("next_fumble", {})))
@@ -13421,28 +13310,6 @@ func _play_rebooking_energy(count: int) -> void:
 				if run == launched and energy_bank != null:
 					energy_bank.pulse()))
 
-## Ein additiver Schritt einer Expansion in der Zählung: Maschine blitzt, Licht fährt in Basis und Mult.
-func _play_rig_step(step: Dictionary) -> bool:
-	var from := _rig_flash(String(step.get("expansion", "")), String(step.get("patch", "")))
-	var b: float = step["base_after"]
-	var m: float = step["mult_after"]
-	var x := float(step.get("x", 1.0))
-	if not is_equal_approx(x, 1.0):
-		table_screen.spawn_gain_number(from, ScoreBreakdown.format_mult(x), TableScreen.CRIT_COLOR, 1.2)
-		var crit_travel := _fire_score_light(from, RIG_SOURCE, ["mult"],
-			func() -> void: table_screen.crit_pit_mult(b, m, x), TableScreen.CRIT_COLOR)
-		return await _score_arrival_gap(crit_travel)
-	var targets: Array[String] = []
-	if float(step.get("base_add", 0)) != 0:
-		targets.append("base")
-	if not is_zero_approx(float(step.get("mult_add", 0.0))):
-		targets.append("mult")
-	if targets.is_empty():
-		return true
-	_spawn_score_gains(from, float(step.get("base_add", 0)), float(step.get("mult_add", 0.0)))
-	var travel := _fire_score_light(from, RIG_SOURCE, targets, func() -> void: table_screen.update_pit_score(b, m))
-	return await _score_arrival_gap(travel)
-
 ## Ein Schluß-Faktor auf die fertige Summe: Gewinn grün, Verlust rot; der Faktor 0 des Bootloaders
 ## läßt die Summe auf 0 fallen und schickt den Mult in die Maschine.
 func _play_rig_final(step: Dictionary, key: String) -> bool:
@@ -13464,10 +13331,8 @@ func _play_rig_final(step: Dictionary, key: String) -> bool:
 		pulse.setup(back, TableScreen.SCORE_MULT_COLOR, TableScreen.SCORE_PULSE_CORE, TableScreen.SCORE_PULSE_GLOW,
 			travel_back, TableScreen.SCORE_COMET)
 		table_screen.update_pit_total(total_after)
-		return await _score_arrival_gap(travel_back)
-	var travel := _fire_score_light(from, RIG_SOURCE, ["total"],
-		func() -> void: table_screen.update_pit_total(total_after), tint)
-	return await _score_arrival_gap(travel)
+		return await _score_step_wait(travel_back + COUNT_TOTAL_GAP)
+	return await _light_to_total(from, RIG_SOURCE, total_after, tint)
 
 static func _polyline_length(path: PackedVector2Array) -> float:
 	var sum := 0.0
@@ -13563,7 +13428,7 @@ func _refresh_ui() -> void:
 ## wie die Gravur-Vorschau an der Werkbank ("grün = steht nicht in der Def").
 ## Rein Anzeige; gewertet wird der verwandelte Wert ohnehin schon.
 ## Während des Zählens schweigt die Vorschau: dort führt der Wertwandel
-## zwischen den Aktivierungen die Anzeige (siehe _play_die_pulse).
+## zwischen den Aktivierungen die Anzeige (_play_eye_pips).
 func _sync_transform_previews() -> void:
 	if dice == null or run == null or _hand_taken() or log_open:
 		return  # im Rückblick führen die aufgezeichneten laufenden Werte

@@ -149,6 +149,14 @@ func hand_log() -> Dictionary:
 func stake() -> Dictionary:
 	return StageText.stake_card(_state, _loot, _fumble)
 
+## Der Stand des LEVEL-SCHACHTS (LevelShaftBody.seat): unter der Matrix schließt der Deckel, unter der Tafel eines Satzes
+## taucht das Fach weg, denn seine Blöcke stehen über der Anzeige.
+func shaft_state() -> Dictionary:
+	var out := wheel.shaft_state()
+	out["lid"] = bool(out["lid"]) or shows_matrix()
+	out["dip"] = not lines().is_empty()
+	return out
+
 ## Die Matrix des Neuwurfs deckt die Mitte des Rads.
 func shows_matrix() -> bool:
 	return rolling and spot == SPOT_STAKE
@@ -172,7 +180,7 @@ func spot_at(at: Vector2) -> String:
 		return SPOT_MARKS
 	if StageText.running(_state) and (plan["stake"] as Rect2).has_point(at):
 		return SPOT_STAKE
-	return SPOT_AVERAGE if StageText.running(_state) and wheel.on_disc(unit) else ""
+	return SPOT_AVERAGE if StageText.running(_state) and (plan["hands"] as Rect2).has_point(at) else ""
 
 ## Rechtecke in eigenen Pixeln: head (Geld und Energie), hands, stage (alles unter dem Kopf), say und say_open (die Tafel eines Satzes),
 ## log (die Matrix), foot, darin links stake; worth und marks die unteren Ecken neben dem Rad (nur mit Prestige).

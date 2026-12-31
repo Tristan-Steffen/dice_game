@@ -124,14 +124,14 @@ Laden spielbar sind: sie ändern am stärksten, wie schnell ein Lauf wächst.
 ## 3. Was du siehst
 Bilder und Zahlen, Sätze nur unter dem Zeiger.
 
-- **Hub, das Rad**: vier Viertel, das laufende oben, je Etappe ein Feld mit ihren Leveln; ein Klick öffnet es zur Krone, ein Zug zeigt andere Viertel
+- **Hub, das Rad**: vier Viertel, das laufende oben, je Etappe ein Feld mit ihren Leveln, je Level ein Block im Fach, in der Mitte der Schacht mit den Leveln der geschafften Viertel; ein Klick öffnet es zur Krone, ein Zug zeigt andere Viertel
   (`QuarterWheelView`, beschrieben in `scripts/ui/CLAUDE.md`). Rechts oben steht der Lauf, „18/50“, rot erst in Viertel 4.
 - **Unter dem Zeiger**: „Viertel 2: Level 10 bis Etappe 6, sonst endet der Lauf.“ und „Im Lauf fehlen noch 32 Level, das sind 11 je Viertel.“
 - **Mittlerer Balken**: Titel „LEVEL 4 / 10“, jetzt in jeder Etappe, nicht nur in der Ziel-Etappe. Daneben wie heute „Kosten ×1,2“.
 - **Wahl des Balkens**: über der Mitte „Level 10 → 13“ und neu der Preis danach, „Preis 2.020 → 3.080“. Das ist die Zahl, an der die Entscheidung hängt.
 - **BEENDEN**, die Rückfrage: „4 Hände bleiben: +4 Energie“, darunter „Lauf 14/50“.
 - **Level 10 erreicht**: das Wort über dem Balken heißt VIERTEL GESCHAFFT statt ZIEL ERREICHT.
-- **Wechsel des Viertels**, im Hub nach dem Kassieren: das Rad dreht sich um 90° gegen den Uhrzeigersinn, das alte Viertel zeigt „+14“, der Zähler steht auf 0, am Balken springt „×1,15“ auf „×1,2“.
+- **Wechsel des Viertels**, im Hub nach dem Kassieren: die Blöcke ziehen in den Schacht (je 50 ein Stockwerk, ein volles sinkt), dann dreht sich das Rad um 90° gegen den Uhrzeigersinn, das alte Viertel zeigt „+14“, der Zähler steht auf 0, am Balken springt „×1,15“ auf „×1,2“.
   Der Preis daneben bewegt sich sichtbar NICHT. Etwa anderthalb Sekunden, ein Klick springt ans Ende.
 - **Theke**: „Viertel 2: Level 10 bis Etappe 6 · Lauf 14/50“. Der Tresor öffnet NACH DEM 1. VIERTEL.
 - **Karte am Ende**: LAUF GESCHAFFT oder VIERTEL 2 VERFEHLT. Groß die Summe, darunter die vier Viertel „14 · 12 · 13 · 11“, beste Hand, Bestwert. Fehlte nur das Laufziel, sagt sie es:

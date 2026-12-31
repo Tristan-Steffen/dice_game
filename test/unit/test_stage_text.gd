@@ -167,10 +167,11 @@ func test_the_end_of_the_run_fills_every_plate() -> void:
 	run.hand_open = false
 	assert_false(StageText.run_won(run.stage_state()))
 	Drive.win(run)
+	assert_false(StageText.run_won(run.stage_state(true)), "erst wenn der Hub es zeigt")
+	assert_true(StageText.run_won(run.stage_state()))
+	assert_eq(StageText.peek_goal(run.stage_state())["line"], "Alle 4 Viertel sind geschafft.")
 	for state: Dictionary in [run.stage_state(true), run.stage_state()]:
-		assert_true(StageText.run_won(state))
 		assert_eq(StageText.quarters(state).map(func(plate: Dictionary) -> int: return plate["levels"]), [12, 12, 12, run.stage.level()])
-		assert_eq(StageText.peek_goal(state)["line"], "Alle 4 Viertel sind geschafft.")
 		assert_true(_states(state, 0, 12).all(func(stage: String) -> bool: return stage == StageText.STAGE_DONE))
 
 ## Vor dem ersten Ziel zahlt Aufgeben nichts, und nur unter dem Zeiger steht das.

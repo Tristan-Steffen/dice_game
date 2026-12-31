@@ -639,7 +639,23 @@ func settle_quarter() -> void:
 	if _built:
 		home.settle_hard()
 
-## Der Zeiger in Display-Pixeln: über Eckzahlen, Säulen, Scheibe und Beute zeigt die Seite die Einzelheiten.
+## So lange dauert der Wechsel, der gerade läuft.
+func quarter_time() -> float:
+	return home.wheel.change_time() if _built else 0.0
+
+## Der Stand des LEVEL-SCHACHTS; liegt etwas anderes auf der Seite, ist der Deckel zu.
+func shaft_state() -> Dictionary:
+	var out := home.shaft_state()
+	out["lid"] = bool(out["lid"]) or not page_free()
+	return out
+
+## Mitte und Radius des Lochs in Display-Pixeln und eine Einheit der Seite.
+func shaft_place() -> Dictionary:
+	var unit := home.size.x / QuarterWheelView.WIDE
+	return {"center": home.get_global_rect().position + Vector2(QuarterWheelView.MID, QuarterWheelView.SHUT[QuarterWheelView.HUB_Y]) * unit,
+		"radius": QuarterWheelView.SHUT[QuarterWheelView.DISC] * unit, "unit": unit}
+
+## Der Zeiger in Display-Pixeln: über Eckzahlen, Händen, Säulen und Beute zeigt die Seite die Einzelheiten.
 func point_at(pixel: Vector2) -> void:
 	if not _built:
 		return

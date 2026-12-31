@@ -1,7 +1,8 @@
 class_name QuarterWheelView
 extends HubPainter
-## Das RAD der Hub-Seite: vier VIERTEL im Uhrzeigersinn, je drei Etappen am Rand, innen Level gegen Pflicht, in der Scheibe
-## der LAUF. Das laufende Viertel steht oben. Ein Klick darauf öffnet das Rad: es wächst und sinkt, bis nur sein oberer
+## Das RAD der Hub-Seite: vier VIERTEL im Uhrzeigersinn, je drei Etappen am Rand, innen das FACH mit einer Fassung je Level,
+## in der Mitte das Loch des LEVEL-SCHACHTS (LevelShaftBody; shaft_state meldet ihm den Stand). Das laufende Viertel steht oben.
+## Ein Klick darauf öffnet das Rad, sobald der Deckel des Schachts zu ist: es wächst und sinkt, bis nur sein oberer
 ## Bogen zu sehen ist; dann ist jede Hand ein STRAHL auf dem Rand (die Krone), und die Tafel darüber zeigt EINE Etappe.
 ## Ziehen dreht zu anderen Vierteln, zwischen dem vierten und dem ersten steht die Naht. Kennt nur StageText-Karten.
 
@@ -12,8 +13,8 @@ signal moved
 const WIDE := 1050.0
 const MID := WIDE * 0.5
 const TURN := PI * 0.5
-## Zu und offen: Mitte (y), Rand außen und innen, Ring außen und innen, Scheibe.
-const SHUT: Array[float] = [606.0, 486.0, 342.0, 328.0, 238.0, 222.0]
+## Zu und offen: Mitte (y), Rand außen und innen, Fach (offen: Ring) außen und innen, Loch (offen: Scheibe).
+const SHUT: Array[float] = [606.0, 486.0, 374.0, 366.0, 276.0, 249.0]
 const WIDE_OPEN: Array[float] = [1260.0, 600.0, 422.0, 405.0, 294.0, 274.0]
 enum { HUB_Y, RIM_OUT, RIM_IN, RING_OUT, RING_IN, DISC }
 
@@ -34,7 +35,16 @@ const COLUMN_GAP := 14.0
 const MARK_Y := 446.0
 ## Der Kopf jeder Säule hält Platz für ihre Punkte.
 const VALUE_HIGH := 44.0
-const MINI := Rect2(395.0, 608.0, 260.0, 112.0)
+
+## Die Reihen eines Fachs (LevelStack.BACK, FRONT): Radius, Luft an beiden Enden (Bogenmaß), Maß einer Fassung.
+const TRAY_ROWS: Array[float] = [341.0, 300.0]
+const TRAY_EDGE: Array[float] = [0.075, 0.085]
+const SOCKET := Vector2(20.5, 16.5)
+## Um das Loch liegt der Kragen, darunter ist die Seite dunkel.
+const COLLAR := 268.0
+## So lange schließt der Deckel des Schachts, und so lange der Messingring des Siegs.
+const LID_TIME := 0.28
+const SEAL_TIME := 0.9
 
 const CORNER_FONT := 78.0
 const RUN_FONT := 58.0
@@ -81,6 +91,18 @@ var _hot := false
 var _turn_tween: Tween
 var _open_tween: Tween
 var _changing := false
+## Das geschlossene Viertel, dessen Level gerade umziehen (-1 = keines): es sieht noch laufend aus.
+var _held := -1
+var _change_time := 0.0
+## Der wirkliche Stand des laufenden Viertels, ohne Vorschau, und der gezeigte.
+var _levels := 0
+var _need := Stage.LEVELS_PER_GOAL
+var _held_need := 0
+var _banked: Array[int] = []
+var _run_goal := 0
+var _won := false
+var _levels_after := 0
+var _share := 0.0
 
 var _pressed := false
 var _dragging := false
@@ -104,6 +126,8 @@ func show_state(state: Dictionary, preview := {}) -> void:
 	var known := not _stages.is_empty()
 	var was := _now
 	var stage_was := _stage_now
+	var was_won := _won
+	var need_was := _need
 	_stages = StageText.stages_of(state, preview)
 	if _stages.is_empty():
 		queue_redraw()
@@ -115,10 +139,24 @@ func show_state(state: Dictionary, preview := {}) -> void:
 	_progress = StageText.progress(state, preview)
 	_now = StageText.quarter_of(state) - 1
 	_stage_now = _current_stage()
+	_run_goal = int((StageText.goal_of(state).get("run", {}) as Dictionary).get("goal", 0))
+	_won = StageText.run_won(state)
+	_levels = 0 if _won else StageText.level_of(state)
+	_levels_after = 0 if _won else StageText.level_of(shown)
+	_share = StageText.level_share(shown)
+	_need = maxi(1, int(StageText.goal_of(state).get("target", Stage.LEVELS_PER_GOAL)))
+	_banked.clear()
+	for plate: Dictionary in StageText.quarters(state):
+		if plate["state"] == "done":
+			_banked.append(int(plate["levels"]))
+	if known and _banked.size() == (_now if _won else was) + 1:
+		_held_need = need_was
 	if not known or (_now != was and _now != was + 1):
 		settle_hard()
 	elif _now == was + 1:
 		_change()
+	elif _won and not was_won:
+		_close_run()
 	elif _stage_now != stage_was and _goal_turn == _now:
 		_picked = _stage_now
 	_touch()
@@ -133,11 +171,46 @@ func _change() -> void:
 	settle_hard()
 	if not is_inside_tree():
 		return
-	_changing = true
 	_turn = float(_now - 1)
-	_turn_tween = create_tween()
+	_hold(_now - 1, QUARTER_TURN)
 	_turn_tween.tween_method(_set_turn, _turn, float(_now), QUARTER_TURN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_turn_tween.tween_callback(func() -> void: _changing = false)
+
+## Der Lauf ist gewonnen: auch das letzte Viertel zieht um, dann schließt der Ring; gedreht wird nicht mehr.
+func _close_run() -> void:
+	settle_hard()
+	if is_inside_tree():
+		_hold(_now, SEAL_TIME)
+		_turn_tween.tween_interval(SEAL_TIME)
+		_turn_tween.tween_callback(func() -> void: _changing = false)
+
+## Erst ziehen die Level des Viertels in den Schacht, danach geht es after lang weiter.
+func _hold(quarter: int, after: float) -> void:
+	_changing = true
+	_held = quarter
+	var base: int = _banked.slice(0, quarter).reduce(func(sum: int, levels: int) -> int: return sum + levels, 0)
+	var move := LevelStack.move_time(base, _banked[quarter], _held_need)
+	_change_time = move + after
+	_turn_tween = create_tween()
+	_turn_tween.tween_interval(move)
+	_turn_tween.tween_callback(func() -> void:
+		_held = -1
+		_touch())
+	_touch()
+
+## So lange dauert der Wechsel, der gerade läuft.
+func change_time() -> float:
+	return _change_time if _changing else 0.0
+
+## Der Stand für LevelShaftBody.seat; dip und was den Deckel sonst noch schließt, weiß HubView.
+func shaft_state() -> Dictionary:
+	return {"banked": _banked, "levels": _levels, "need": _need, "goal": _run_goal, "won": _won, "turn": _turn,
+		"lid": _stages.is_empty() or _goal_open or _open > 0.0}
+
+## Winkel eines Platzes im Fach des oben stehenden Viertels, von oben nach rechts.
+static func seat_angle(row: int, i: int) -> float:
+	var half := TURN * 0.5 - TRAY_EDGE[row]
+	return lerpf(-half, half, (float(i) + 0.5) / float(LevelStack.SEATS))
 
 ## Dreht gerade das Viertel weiter? Der Stand ist schon der neue; was der Spieler dreht, zählt nicht.
 func turning() -> bool:
@@ -147,6 +220,7 @@ func turning() -> bool:
 func settle_hard() -> void:
 	release_hard()
 	_changing = false
+	_held = -1
 	for tween: Tween in [_turn_tween, _open_tween]:
 		if tween != null:
 			tween.kill()
@@ -191,6 +265,8 @@ func set_open(open: bool) -> void:
 		_set_open(float(open))
 		return
 	_open_tween = create_tween()
+	if open and _open <= 0.0:
+		_open_tween.tween_interval(LID_TIME)
 	_open_tween.tween_method(_set_open, _open, float(open), GLIDE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func turn_to(quarter: int) -> void:
@@ -364,10 +440,6 @@ func hand_at(at: Vector2) -> int:
 	var i := int((at.x - COLUMNS.position.x) / COLUMNS.size.x * float(_columns_of(stage)))
 	return i if i < (stage["hands"] as Array).size() else -1
 
-## Steht der Zeiger auf der Scheibe des geschlossenen Rads?
-func on_disc(at: Vector2) -> bool:
-	return _open <= 0.0 and float(hit(at)["radius"]) < _span(DISC)
-
 static func at_angle(middle: Vector2, radius: float, angle: float) -> Vector2:
 	return middle + Vector2.from_angle(angle) * radius
 
@@ -471,32 +543,97 @@ func _quarter(quarter: int) -> void:
 		_sector(_stages[quarter * Stage.STAGES_PER_GOAL + i], from + EDGE + SECTOR * float(i), ground)
 	var a := from + EDGE
 	var b := from + TURN - EDGE
-	var state: String = plate["state"]
+	var state := _seen(quarter, plate["state"], "now", "ahead")
 	var tint := state_color(state)
 	var inner := _span(RING_IN)
 	var outer := _span(RING_OUT)
 	_band(inner, outer, a + GAP / outer, b - GAP / outer, ground)
-	if state == "done":
-		_band(inner, outer, a + GAP / outer, b - GAP / outer, StageBarsView.CYAN)
-	elif state == "now":
-		_band(inner, outer, a, lerpf(a, b, float(_progress["after"])), Color(StageBarsView.GOLD, 0.35))
-		_band(inner, outer, a, lerpf(a, b, float(_progress["now"])), NOW_FILL)
+	if state == "now" and quarter != _held:
 		tint = StageText.tone_color(String(_goal["tone"]))
+	fade = _open
+	if fade > 0.0:
+		if state == "done":
+			_band(inner, outer, a + GAP / outer, b - GAP / outer, StageBarsView.CYAN)
+		elif state == "now":
+			_band(inner, outer, a, lerpf(a, b, float(_progress["after"])), Color(StageBarsView.GOLD, 0.35))
+			_band(inner, outer, a, lerpf(a, b, float(_progress["now"])), NOW_FILL)
+	fade = clampf(1.0 - _open * 3.0, 0.0, 1.0)
+	if fade > 0.0:
+		_tray(quarter, state)
+	fade = 1.0
 	_frame(inner, outer, a, b, tint, 2.0 if state == "ahead" else 4.0)
 	var at := at_angle(middle, (inner + outer) * 0.5 + 3.0, from + TURN * 0.5)
-	if at.y < _low():
+	# Zu sagen es die Fassungen; nur ein geschlossenes Viertel, dessen Fach leer ist, nennt seine Summe.
+	fade = 1.0 if state == "done" else _open
+	if at.y < _low() and fade > 0.0:
 		var aside := absf(cos(from + TURN * 0.5))
-		var font := lerpf(lerpf(46.0, 35.0, aside), 62.0, _open)
+		var font := lerpf(lerpf(58.0, 40.0, aside), 62.0, _open)
 		_write(at + Vector2(0.0, font * 0.36), _quarter_text(quarter), font,
-			PAGE if state == "done" else (StageBarsView.INK if state == "now" else StageBarsView.MUTED), 1, 0.0, state == "now")
+			StageBarsView.CYAN.lerp(PAGE, _open) if state == "done" else (StageBarsView.INK if state == "now" else StageBarsView.MUTED), 1, 0.0, state == "now")
+	fade = 1.0
+
+## Das Fach eines Viertels: kräftig, was es verlangt. Im laufenden füllt sich je Level eine Fassung (darauf liegt der Block),
+## durchscheinend die gezeigte Hand, in der nächsten steigt der Anteil am nächsten Level.
+func _tray(quarter: int, state: String) -> void:
+	var live := state == "now" and quarter != _held
+	var need := _held_need if quarter == _held else (_need if live else int(_quarters[quarter]["target"]))
+	var lying := {}
+	var coming := {}
+	if live:
+		for piece in LevelStack.rest(_levels, need):
+			lying[piece["seat"]] = true
+		if _levels_after > _levels:
+			for piece in LevelStack.rest(_levels_after, need):
+				coming[piece["seat"]] = true
+	var next := LevelStack.next_seat(_levels_after, need)
+	var tint := state_color("ahead") if state == "ahead" else (StageBarsView.CYAN if state == "done" else StageBarsView.GOLD)
+	var strength := {"now": 0.9, "done": 0.4}.get(state, 0.55) as float
+	for row in TRAY_ROWS.size():
+		for i in LevelStack.SEATS:
+			if state == "done" and i > 2 and i < 7:
+				continue
+			var seat := Vector3i(row, i, 0)
+			var due := i < LevelStack.demanded(row, need)
+			var angle := _start_of(quarter) + TURN * 0.5 + seat_angle(row, i)
+			if lying.has(seat):
+				_socket(row, angle, Color(NOW_FILL, 1.0), 1.0)
+			elif coming.has(seat):
+				_socket(row, angle, Color(StageBarsView.GOLD, 0.4), 1.0)
+			elif live and seat == next and _share > 0.02:
+				_socket(row, angle, NOW_FILL, _share)
+			_socket(row, angle, Color(tint, strength if due else strength * 0.35), -1.0, 3.0 if due else 2.0)
+
+## Eine Fassung als Fläche (share: von innen so weit gefüllt) oder, mit share unter 0, als Umriß.
+func _socket(row: int, angle: float, color: Color, share: float, width := 1.0) -> void:
+	var out := Vector2.from_angle(angle)
+	var side := out.orthogonal() * SOCKET.x
+	var at := _middle() + out * (lerpf(_span(RING_IN), _span(RING_OUT), (TRAY_ROWS[row] - SHUT[RING_IN]) / (SHUT[RING_OUT] - SHUT[RING_IN])))
+	if share >= 0.0:
+		var low := at - out * SOCKET.y * 0.84
+		var high := low + out * SOCKET.y * 1.68 * share
+		draw_colored_polygon(PackedVector2Array([low - side * 0.84, high - side * 0.84, high + side * 0.84, low + side * 0.84]), _tint(color))
+		return
+	var line := PackedVector2Array()
+	for corner: Vector2 in [Vector2(-0.7, -1.0), Vector2(0.7, -1.0), Vector2(1.0, -0.65), Vector2(1.0, 0.65), Vector2(0.7, 1.0), Vector2(-0.7, 1.0),
+			Vector2(-1.0, 0.65), Vector2(-1.0, -0.65), Vector2(-0.7, -1.0)]:
+		line.append(at + side * corner.x + out * SOCKET.y * corner.y)
+	draw_polyline(line, _tint(color), width, true)
 
 func _quarter_text(quarter: int) -> String:
 	var plate: Dictionary = _quarters[quarter]
+	if quarter == _held:
+		return "%d/%d" % [int(plate["levels"]), _held_need]
 	return "+%d" % int(plate["levels"]) if plate["state"] == "done" else "%d/%d" % [int(plate["levels"]), int(plate["target"])]
 
+## Solange Level umziehen, läuft noch das alte Viertel, das nächste kommt erst.
+func _seen(quarter: int, state: String, now: String, ahead: String) -> String:
+	if quarter == _held:
+		return now
+	return ahead if _held >= 0 and quarter == _now else state
+
 func _sector(stage: Dictionary, from: float, ground: Color) -> void:
-	var state: String = stage["state"]
-	var levels := int(stage["levels"])
+	var state := _seen(stage["quarter"], stage["state"], StageText.STAGE_NOW, StageText.STAGE_AHEAD)
+	var levels := int(stage["levels"]) if state != StageText.STAGE_AHEAD else -1
 	var inner := _span(RIM_IN)
 	var outer := _span(RIM_OUT)
 	var to := from + SECTOR
@@ -535,9 +672,13 @@ func _seam() -> void:
 	draw_line(from, to, SEAM, 7.0, true)
 	draw_circle(to, 11.0, SEAM, true, -1.0, true)
 
+## Die Scheibe unter dem Deckel: zu sagt sie den Lauf, solange das Loch geschlossen ist.
 func _disc() -> void:
 	var middle := _middle()
 	var radius := _span(DISC)
+	fade = 1.0 - _open
+	draw_arc(middle, lerpf(COLLAR, _span(RING_IN), _open), 0.0, TAU, 128, _tint(HOT), 26.0, true)
+	fade = 1.0
 	draw_circle(middle, radius, PAGE, true, -1.0, true)
 	draw_arc(middle, radius, 0.0, TAU, 96, RIM, 3.0, true)
 	var tone := String(_run["tone"])
@@ -548,28 +689,25 @@ func _disc() -> void:
 			draw_arc(middle, radius - 16.0, -TURN, -TURN + TAU * float(_run[part[0]]), 96, part[1], 14.0, true)
 	fade = clampf(1.0 - _open * 3.0, 0.0, 1.0)
 	if fade > 0.0:
-		var stage := _stages[_now * Stage.STAGES_PER_GOAL + _stage_now]
-		var live: bool = stage["state"] == StageText.STAGE_NOW
-		_write(middle - Vector2(0.0, 104.0 if live else 48.0), "Lauf", 36.0, StageBarsView.MUTED, 1)
-		_write(middle + Vector2(0.0, -28.0 if live else 46.0), String(_run["text"]), 78.0 if live else 96.0, StageText.tone_color(tone), 1, radius * 1.5)
-		if live:
-			_columns(MINI, stage, false)
-		_chevron(middle - Vector2(0.0, _span(RING_IN) + 6.0), 11.0, true, StageBarsView.INK)
+		_write(middle - Vector2(0.0, 48.0), "Lauf", 36.0, StageBarsView.MUTED, 1)
+		_write(middle + Vector2(0.0, 46.0), String(_run["text"]), 96.0, StageText.tone_color(tone), 1, radius * 1.5)
 	fade = clampf(_open * 3.0 - 2.0, 0.0, 1.0)
 	if fade > 0.0:
-		_chevron(middle - Vector2(0.0, radius - 62.0), 22.0, false, StageBarsView.GOLD)
+		_chevron(middle - Vector2(0.0, radius - 62.0), 22.0, StageBarsView.GOLD)
 	fade = 1.0
 
-func _chevron(at: Vector2, reach: float, up: bool, color: Color) -> void:
-	var way := reach * (-0.5 if up else 0.5)
+func _chevron(at: Vector2, reach: float, color: Color) -> void:
+	var way := reach * 0.5
 	draw_polyline(PackedVector2Array([at + Vector2(-reach, -way), at + Vector2(0.0, way), at + Vector2(reach, -way)]), _tint(color), reach * 0.42, true)
 
 ## Links das gezeigte Viertel, rechts der Lauf.
 func _corners() -> void:
 	var y := lerpf(CORNER_SHUT, CORNER_OPEN, _open)
 	var viewed := _viewed()
-	var tint := StageBarsView.CYAN if viewed < _now else StageBarsView.MUTED
-	if _quarters[viewed]["state"] == "now":
+	var tint := StageBarsView.CYAN if _quarters[viewed]["state"] == "done" else StageBarsView.MUTED
+	if viewed == _held:
+		tint = StageBarsView.GOLD
+	elif _quarters[viewed]["state"] == "now":
 		tint = StageText.tone_color(String(_goal["tone"]))
 	_write(Vector2(44.0, y), _quarter_text(viewed), CORNER_FONT, tint)
 	_write(Vector2(44.0, y + 40.0), "Viertel %d" % (viewed + 1), WORD_FONT, StageBarsView.INK)
@@ -658,16 +796,14 @@ func _panel(stage: Dictionary) -> void:
 		_write(PANEL.position + Vector2(28.0, 236.0), "noch %d" % int(stage["missing"]), 40.0, tint, 0, 200.0)
 	if levels < 0:
 		_write(Vector2(PANEL.position.x + 28.0, PANEL.end.y - 24.0), "Kosten ×%s" % BigNumber.decimal(float(stage["factor"]), 2), 32.0, StageBarsView.MUTED, 0, 210.0)
-	_columns(COLUMNS, stage, true)
+	_columns(COLUMNS, stage)
 
 ## Je Hand eine Säule gegen die Linie, die jede bis zum Viertelziel schaffen muß; ein Fumble ist ein rotes Kreuz, leer, was noch
-## zu spielen ist, durchscheinend die gezeigte Hand. detailed: dazu Punkte, Level und das Zeichen ihres Balkens.
-func _columns(area: Rect2, stage: Dictionary, detailed: bool) -> void:
+## zu spielen ist, durchscheinend die gezeigte Hand; dazu Punkte, Level und das Zeichen ihres Balkens.
+func _columns(area: Rect2, stage: Dictionary) -> void:
 	var count := _columns_of(stage)
 	var each := area.size.x / float(count)
-	var gap := COLUMN_GAP if detailed else 6.0
-	var head := VALUE_HIGH if detailed else 0.0
-	var high := area.size.y - head
+	var high := area.size.y - VALUE_HIGH
 	var hands: Array = stage["hands"]
 	var ghost := float(stage["ghost"])
 	var top := _top_of(stage)
@@ -675,7 +811,7 @@ func _columns(area: Rect2, stage: Dictionary, detailed: bool) -> void:
 	var need := float(stage["need"])
 	var values: Array[Array] = []
 	for i in count:
-		var column := Rect2(area.position.x + each * float(i) + gap * 0.5, area.position.y + head, each - gap, high)
+		var column := Rect2(area.position.x + each * float(i) + COLUMN_GAP * 0.5, area.position.y + VALUE_HIGH, each - COLUMN_GAP, high)
 		var x := column.get_center().x
 		var live := i == hands.size() and ghost >= 0.0
 		if i >= hands.size() and not live:
@@ -683,21 +819,17 @@ func _columns(area: Rect2, stage: Dictionary, detailed: bool) -> void:
 				_dashed(PackedVector2Array([column.position, column.position + Vector2(column.size.x, 0.0), column.end, column.position + Vector2(0.0, high)]),
 					StageBarsView.GOLD, 2.0, 12.0)
 			elif state != StageText.STAGE_DONE:
-				_box(column, Color(PAGE, 0.4), NOW_FILL.darkened(0.2) if state == StageText.STAGE_NOW and detailed else RIM, 2.0, 6.0)
+				_box(column, Color(PAGE, 0.4), NOW_FILL.darkened(0.2) if state == StageText.STAGE_NOW else RIM, 2.0, 6.0)
 			continue
 		if not live and bool(hands[i]["fumble"]):
-			_cross(Vector2(x, column.end.y - column.size.x * 0.5), minf(column.size.x * 0.28, 20.0), 7.0 if detailed else 6.0)
+			_cross(Vector2(x, column.end.y - column.size.x * 0.5), minf(column.size.x * 0.28, 20.0), 7.0)
 			continue
 		var value := ghost if live else float(hands[i]["points"])
 		var levels := 0 if live else int(hands[i]["levels"])
-		var tall := maxf(column_share(value, top) * high, 50.0 if detailed and levels > 0 else 6.0)
+		var tall := maxf(column_share(value, top) * high, 50.0 if levels > 0 else 6.0)
 		var bar := Rect2(column.position.x, column.end.y - tall, column.size.x, tall)
 		var color := StageBarsView.GOLD if live else _hand_color(stage, hands[i])
-		if not detailed and not live:
-			color = StageBarsView.CYAN if value >= need else StageBarsView.CYAN.lerp(PAGE, 0.55)
 		_box(bar, Color(color, 0.35 if live else 1.0), color, 2.0, 6.0)
-		if not detailed:
-			continue
 		values.append([Vector2(x, bar.position.y - 10.0), BigNumber.short(value)])
 		if levels > 0:
 			_write(Vector2(x, column.end.y - 14.0), "+%d" % levels, 36.0, PAGE, 1, column.size.x - 6.0)
@@ -705,7 +837,7 @@ func _columns(area: Rect2, stage: Dictionary, detailed: bool) -> void:
 			_mark(int(hands[i]["bar"]), Vector2(x, MARK_Y), 20.0, color if int(hands[i]["bar"]) == Stage.CENTER else StageBarsView.MUTED)
 	if need > 0.0:
 		var y := area.end.y - column_share(need, top) * high
-		draw_dashed_line(Vector2(area.position.x, y), Vector2(area.end.x, y), _tint(StageBarsView.GOLD), 4.0 if detailed else 3.0, 13.0 if detailed else 9.0)
+		draw_dashed_line(Vector2(area.position.x, y), Vector2(area.end.x, y), _tint(StageBarsView.GOLD), 4.0, 13.0)
 	for value in values:  # nach der Linie, sonst streicht sie die Zahlen
 		_write(value[0], value[1], 30.0, StageBarsView.INK, 1, each - 4.0, true)
 

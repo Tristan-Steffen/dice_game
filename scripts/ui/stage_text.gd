@@ -690,7 +690,12 @@ static func _reach(state: Dictionary, target: int) -> float:
 	var bar := bar_of(state, Stage.CENTER)
 	if bar.is_empty():
 		return 0.0
-	return clampf((float(level_of(state)) + clampf(float(bar["points"]) / maxf(1.0, float(bar["goal"])), 0.0, 1.0)) / float(target), 0.0, 1.0)
+	return clampf((float(level_of(state)) + level_share(state)) / float(target), 0.0, 1.0)
+
+## Wie voll die Mitte zum nächsten Level steht (0 bis 1).
+static func level_share(state: Dictionary) -> float:
+	var bar := bar_of(state, Stage.CENTER)
+	return clampf(float(bar["points"]) / maxf(1.0, float(bar["goal"])), 0.0, 1.0) if not bar.is_empty() else 0.0
 
 ## Die vier VIERTEL, je {state ("done", "now", "ahead"), levels, factor}; nach dem letzten sind alle "done".
 static func quarters(state: Dictionary) -> Array:

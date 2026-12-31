@@ -36,7 +36,6 @@ var number_px := 0
 ## (ScoreBreakdown.format_number), die Nachkommastellen nur zeigt, wenn es welche gibt.
 var value := 0.0
 var color := BASE_COLOR  # je Instanz gesetzt
-var overbright := false   # Ziel geknackt / Krit-Anspannung: weiß-heiß
 ## Wohin die Zahl im Feld rückt: -1 links, 0 mittig, 1 rechts.
 var align := 0
 ## Kleine Unterzeile ("BASIS"/"MULT") und Vorsatz der Zahl ("×").
@@ -84,12 +83,6 @@ func set_value_silent(p_value: float) -> void:
 func pop() -> void:
 	_do_pop()
 
-func set_overbright(on: bool) -> void:
-	if overbright == on:
-		return
-	overbright = on
-	queue_redraw()
-
 ## Zufluss: die Zahl springt groß und weiß-heiß an und kühlt elastisch zurück.
 func _do_pop() -> void:
 	if _pop_tween != null and _pop_tween.is_valid():
@@ -113,13 +106,11 @@ func _animate_heat() -> void:
 func _target_heat() -> float:
 	return 1.0 - exp(-maxf(0.0, value) / maxf(1.0, growth_k))
 
-## Farbe der Ziffer aus Hitze, Blitz und Überhitzung.
+## Farbe der Ziffer aus Hitze und Blitz.
 func number_color() -> Color:
 	var breath := 1.0 + 0.04 * sin(_breath * 1.7)
 	var gain := lerpf(COLD_GAIN, HOT_GAIN, _heat) * breath
 	var c := Color(color.r * gain, color.g * gain, color.b * gain)
-	if overbright:
-		c = c.lerp(FLASH_COLOR, 0.6)
 	return c.lerp(FLASH_COLOR, _flash * FLASH_SHARE)
 
 ## Gewachsen wird um die Zahl, nicht um die Mitte des Felds.

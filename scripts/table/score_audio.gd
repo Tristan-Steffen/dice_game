@@ -16,6 +16,10 @@ const LADDER := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]
 ## Nahezu gleichzeitige Ticks verschmelzen, sonst knattert es.
 const MIN_TICK_GAP_MS := 35
 
+## Länge der riser-Datei; ist die Zeit bis zur Gesamtzahl kürzer, beginnt sie entsprechend später.
+const RISER_LEN := 1.12
+const RISER_MIN := 0.3
+
 const TICK_DB := -9.0
 const MULT_DB := -6.0
 const CRIT_DB := -5.0
@@ -34,12 +38,11 @@ var _climb_step := -1
 var _last_tick_ms := {}
 
 func _ready() -> void:
-	var riser_len := TableScreen.MERGE_CHARGE_TIME + TableScreen.MERGE_ORBIT_TIME + TableScreen.MERGE_HITSTOP
 	_streams = {
 		"tick": _load_or(&"tick", _synth_tick),
 		"mult": _load_or(&"mult", _synth_mult),
 		"crit": _load_or(&"crit", _synth_crit),
-		"riser": _load_or(&"riser", _synth_riser.bind(riser_len)),
+		"riser": _load_or(&"riser", _synth_riser.bind(RISER_LEN)),
 		"slam": _load_or(&"slam", _synth_slam.bind(false)),
 		"slam_goal": _load_or(&"slam_goal", _synth_slam.bind(true)),
 		"climb": _load_or(&"climb", _synth_climb),
@@ -70,8 +73,9 @@ func on_score_raised(base_up: bool, mult_up: bool) -> void:
 func on_crit() -> void:
 	_play("crit", CRIT_DB)
 
-func on_merge_started() -> void:
-	_play("riser", RISER_DB)
+func on_merge_started(lead: float) -> void:
+	if lead >= RISER_MIN:
+		_play("riser", RISER_DB, 1.0, maxf(0.0, RISER_LEN - lead))
 
 ## Der Einschlag klingt immer gleich - ob er das Ziel schafft, sagt erst der Balken.
 func on_total_slammed(_clears_goal: bool) -> void:
@@ -123,10 +127,10 @@ func _gap_ok(key: String) -> bool:
 	_last_tick_ms[key] = now
 	return true
 
-func _play(key: String, db: float, pitch := 1.0) -> void:
+func _play(key: String, db: float, pitch := 1.0, from := 0.0) -> void:
 	if _playback == null or not _streams.has(key):
 		return
-	_playback.play_stream(_streams[key], 0.0, db, pitch)
+	_playback.play_stream(_streams[key], from, db, pitch)
 
 func _load_or(file_name: StringName, synth: Callable) -> AudioStream:
 	for ext in ["wav", "ogg"]:

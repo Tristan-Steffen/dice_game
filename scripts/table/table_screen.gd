@@ -9,7 +9,7 @@ extends SubViewport
 ## Wertungs-Momente für den Klang (ScoreAudio); gefeuert wird beim Anzeigen, nicht beim Buchen.
 signal pit_score_raised(base_up: bool, mult_up: bool)
 signal pit_crit
-signal pit_merge_started
+signal pit_merge_started(lead: float)
 signal pit_total_slammed(clears_goal: bool)
 signal pit_total_raised
 
@@ -82,26 +82,10 @@ const PIT_IMPULSE_SLOTS := 6
 ## Mult klein, die Gesamtzahl am größten.
 const BASE_GROWTH_K := 260.0
 const MULT_GROWTH_K := 20.0
-## Verschmelzungs-Zeremonie in vier Takten: Aufladen (Anticipation), Umkreisen
-## (beschleunigend), Hit-Stop (Einschlag-Freeze), Halten (das Produkt wirkt nach).
-const MERGE_CHARGE_TIME := 0.5
-const MERGE_ORBIT_TIME := 0.55
-const MERGE_HITSTOP := 0.1
-const MERGE_HOLD := 1.0
-const MERGE_ARC_FRAC := 0.5   # Bogenhöhe als Anteil des Abstands zur Mitte
-
-## Krit-Einschlag auf dem Mult-Orb (siehe crit_pit_mult): Hit-Stop (Anspannung),
-## Slam mit Doppel-Stoßwelle, abklingendes Beben. Heißes Magenta als EIGENE
-## Farbe - Krits sollen sofort als eigene Klasse lesbar sein.
 ## Der Rückblick tönt den Tisch, statt ihn zu verstellen - dunkles Violettblau,
 ## gerade so viel, dass die Gegenwart erkennbar abwesend ist.
 const MEMORY_VEIL_COLOR := Color(0.05, 0.04, 0.14, 0.16)
 const CRIT_COLOR := Color(2.2, 0.45, 1.15, 0.95)
-const CRIT_HITSTOP := 0.12
-const CRIT_ECHO_DELAY := 0.08
-const CRIT_SHAKE_TIME := 0.3
-const CRIT_SHAKE_PX := 5.0 * SUPERSAMPLE
-const CRIT_WAVE_PX := 60.0 * SUPERSAMPLE
 
 ## Aktions-Buttons unten mittig in der Grube, bedient über die Maus-Weiterleitung.
 const PIT_ACTION_SIZE := Vector2(66, 24) * SUPERSAMPLE
@@ -252,7 +236,10 @@ const PIT_BAR := 8
 ## Die Grube des Lexikon-Bands, soweit sie unter der Anzeige liegt (LexikonPitView.pit_rect).
 const PIT_LEXIKON := 10
 
-## 11-15 sind frei.
+## Der LEVEL-SCHACHT in der Mitte des Rads (HubView.shaft_place), offen nur ohne seinen Deckel.
+const PIT_LEVELS := 11
+
+## 12-15 sind frei.
 ## Die WÜRFEL-Hebebühne des Vorrats (ihr PARK-Zustand ist das offene PIT, in dem der Träger steht).
 const PIT_POOL := 16
 
@@ -324,9 +311,8 @@ var mult_counter: PitScoreView
 var hub: HubView
 ## Die verschmolzene Gesamtzahl samt Frage auf dem Grubenboden.
 var pit_total: PitTotalView
-## Ruhepositionen der Zähler (die Merge zieht sie zur Mitte; danach zurück).
-var _base_home := Vector2.ZERO
-var _mult_home := Vector2.ZERO
+## Die Zählung unter der Würfelreihe, von NEHMEN bis zur Wahl des Balkens.
+var count_view: CountView
 
 ## Trägerfläche ist klick-durchlässig; nur die Buttons fangen ihre Klicks.
 var pit_actions_root: Control
@@ -663,6 +649,7 @@ func _build_content() -> void:
 	hub.name = "Hub"
 	add_child(hub)
 	add_child(counter_layer)  # die Zähler stehen auf dem Rahmen der Grube
+	add_child(count_view)
 
 	_build_pit_actions()
 
@@ -1399,7 +1386,7 @@ const PERMANENT_PITS: Array[int] = [
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY, 3, 4, 9,
-	PIT_SOCKET, PIT_ENERGY, PIT_BAR, PIT_LEXIKON,
+	PIT_SOCKET, PIT_ENERGY, PIT_BAR, PIT_LEXIKON, PIT_LEVELS,
 	PIT_SIDE_BET0, PIT_SIDE_BET1, PIT_SIDE_BET2]
 
 func clear_lift_pits() -> void:
@@ -1618,7 +1605,6 @@ func place_stage_bars(pit: Rect2, hub_width: float) -> void:
 	stage_bars.place(StageBarsView.layout(pit, hub_width, pixels_per_world()))
 	stage_bars.visible = true
 	score_rect = stage_bars.frames[1]
-	pit_total.place(pit)
 	_sync_reflection_windows()
 
 ## Schneidet bzw. schließt das Loch der Wanne unter den Abschnitten der Mitte.
@@ -1652,6 +1638,8 @@ func _build_pit_score() -> void:
 	pit_total = PitTotalView.new()
 	pit_total.name = "PitTotal"
 	add_child(pit_total)
+	count_view = CountView.new()
+	count_view.name = "Count"
 
 func _make_counter(node_name: String, counter_color: Color, k: float) -> PitScoreView:
 	var counter := PitScoreView.new()
@@ -1669,20 +1657,36 @@ func _make_counter(node_name: String, counter_color: Color, k: float) -> PitScor
 func set_counters_shown(on: bool) -> void:
 	counter_layer.visible = on
 
+var _pit_well := Rect2()
+
 ## Stellt die Zähler in die oberen Ecken des Schachts (Display-Pixel): BASIS links-, MULT rechtsbündig.
 func place_pit_counters(well: Rect2) -> void:
+	_pit_well = well
 	base_counter.align = -1
 	mult_counter.align = 1
 	var half := PIT_SCORE_SIZE * 0.5
 	configure_pit_score(well.position + PIT_SCORE_INSET + half,
 		Vector2(well.end.x - PIT_SCORE_INSET.x - half.x, well.position.y + PIT_SCORE_INSET.y + half.y), PIT_SCORE_SIZE)
+	pit_total.place(well)
+	count_view.place(well, _pit_rim())
+
+## Der Umriß der Mulde in Display-Pixeln, geschlossen.
+func _pit_rim() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if pit_window == null or pit_window.size.y <= 0.0:
+		return out
+	var mid := pit_window.position + pit_window.size * 0.5
+	var steps := 72
+	for k in steps + 1:
+		var turn := TAU * float(k) / float(steps)
+		var y := mid.y + sin(turn) * pit_window.size.y * 0.5
+		out.append(Vector2(mid.x + signf(cos(turn)) * maxf(pit_half_width_px(y), 0.0), y))
+	return out
 
 ## Setzt Größe und Mitte BEIDER Zähler.
 func configure_pit_score(base_center_px: Vector2, mult_center_px: Vector2, new_size: Vector2) -> void:
 	_place_counter(base_counter, base_center_px, new_size)
 	_place_counter(mult_counter, mult_center_px, new_size)
-	_base_home = base_counter.position
-	_mult_home = mult_counter.position
 
 func _place_counter(counter: PitScoreView, center_px: Vector2, new_size: Vector2) -> void:
 	counter.size = new_size
@@ -1698,8 +1702,6 @@ func update_pit_score(base: float, mult: float) -> void:
 	var base_up := float(base) > base_counter.value
 	var mult_up := mult > mult_counter.value
 	_show_total(false)
-	base_counter.position = _base_home
-	mult_counter.position = _mult_home
 	base_counter.visible = true
 	mult_counter.visible = true
 	base_counter.set_value(base)
@@ -1728,135 +1730,47 @@ func ask_pit_total(card: Dictionary, value: float) -> void:
 	pit_total.seat(value, String(card.get("question", "")), String(card.get("tone", StageText.TONE_ASK)),
 		String(card.get("headline", "")))
 	pit_total.visible = true
+	_sync_formula()
 
-var _crit_tween: Tween
+## Zeigt die Zählung zum Zeitpunkt clock; solange sie steht, sind die Zähler in den Ecken fort.
+func show_count(plan: Dictionary, clock: float) -> void:
+	counter_layer.visible = false
+	count_view.seat(plan, clock)
 
-## Krit-Einschlag (Ankunft eines Krit-Kometen): die Basis zieht normal nach,
-## der Mult-Orb spannt sich überhell an (Hit-Stop), slammt dann auf den neuen
-## Wert - Stoßwelle + Nachhall-Welle in Krit-Farbe, ×N-Zahl, abklingendes
-## Beben, sauber zurück auf den Ruheplatz. Liefert die Gesamtdauer.
-func crit_pit_mult(base: float, mult_after: float, crit_x: float) -> float:
-	update_pit_score(base, mult_counter.value)
-	if _crit_tween != null and _crit_tween.is_valid():
-		_crit_tween.kill()
-	var center := _mult_home + mult_counter.value_anchor()
-	_crit_tween = create_tween()
-	# 1) Hit-Stop: der Orb spannt sich an, die Zeit steht kurz still.
-	_crit_tween.tween_callback(func() -> void:
-		mult_counter.set_overbright(true)
-		mult_counter.scale = Vector2.ONE * 1.3)
-	_crit_tween.tween_interval(CRIT_HITSTOP)
-	# 2) Slam: neuer Wert, Stoßwelle, ×N in Krit-Farbe.
-	_crit_tween.tween_callback(func() -> void:
-		mult_counter.scale = Vector2.ONE
-		mult_counter.set_value(mult_after)
-		pit_crit.emit()
-		_spawn_crit_wave(center, 1.1, 0.45, 1.0)
-		pit_impulse(center, "crit")  # die Stoßwelle wäscht durch die Grube
-		spawn_gain_number(center, ScoreBreakdown.format_mult(crit_x), CRIT_COLOR, 1.5))
-	# Nachhall: zweite, kleinere Welle kurz versetzt.
-	_crit_tween.tween_interval(CRIT_ECHO_DELAY)
-	_crit_tween.tween_callback(func() -> void: _spawn_crit_wave(center, 0.7, 0.35, 0.6))
-	# 3) Beben: abklingender Versatz, dann exakt auf den Ruheplatz zurück.
-	_crit_tween.tween_method(func(p: float) -> void:
-		var amp := CRIT_SHAKE_PX * (1.0 - p)
-		mult_counter.position = _mult_home + Vector2(randf_range(-amp, amp), randf_range(-amp, amp)),
-		0.0, 1.0, CRIT_SHAKE_TIME)
-	_crit_tween.tween_callback(func() -> void:
-		mult_counter.position = _mult_home
-		mult_counter.set_overbright(false))
-	return CRIT_HITSTOP + CRIT_ECHO_DELAY + CRIT_SHAKE_TIME
+func start_merge(lead: float) -> void:
+	pit_merge_started.emit(lead)
 
-func _spawn_crit_wave(center: Vector2, radius_frac: float, duration: float, alpha: float) -> void:
-	var wave := ScoreShockwave.new()
-	add_child(wave)
-	wave.setup(center, Color(CRIT_COLOR.r, CRIT_COLOR.g, CRIT_COLOR.b, CRIT_COLOR.a * alpha),
-		CRIT_WAVE_PX * radius_frac, duration)
-
-## Verschmelzungs-Zeremonie (siehe MERGE_*-Konstanten): Aufladen -> Umkreisen
-## (beschleunigend) -> Hit-Stop -> Einschlag (überheiß, Stoßwelle) -> Halten.
-## Liefert die GESAMTDAUER, damit der Aufrufer exakt so lange wartet.
-func merge_orbs(total: float, clears_goal: bool) -> float:
-	var gc := pit_total.center()
-	var base_target := gc - base_counter.value_anchor()
-	var mult_target := gc - mult_counter.value_anchor()
-	var base_start := base_counter.position
-	var mult_start := mult_counter.position
-	var tween := create_tween()
-	pit_merge_started.emit()
-	# 1) Aufladen: beide Orbs leuchten heller, schwellen an und zittern.
-	tween.tween_method(_apply_merge_charge, 0.0, 1.0, MERGE_CHARGE_TIME)
-	# 2) Umkreisen: hart eingeblendet -> sichtbar in den Einschlag beschleunigen.
-	tween.tween_method(func(p: float) -> void:
-		base_counter.position = _merge_arc(base_start, base_target, p, -1.0)
-		mult_counter.position = _merge_arc(mult_start, mult_target, p, 1.0),
-		0.0, 1.0, MERGE_ORBIT_TIME).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
-	# 3) Hit-Stop: kurzer Freeze am Kontaktpunkt, dann 4) Einschlag.
-	tween.tween_interval(MERGE_HITSTOP)
-	tween.tween_callback(func() -> void: _slam_total(total, clears_goal))
-	# 5) Halten: das Produkt wirkt nach, bevor irgendetwas weiterläuft.
-	tween.tween_interval(MERGE_HOLD)
-	return MERGE_CHARGE_TIME + MERGE_ORBIT_TIME + MERGE_HITSTOP + MERGE_HOLD
-
-## Auflade-Takt: Basis/Mult heller (überhell -> bloomt), größer, mit feinem Zittern.
-func _apply_merge_charge(c: float) -> void:
-	var glow := 1.0 + 0.9 * c
-	base_counter.modulate = Color(glow, glow, glow)
-	mult_counter.modulate = Color(glow, glow, glow)
-	var s := 1.0 + 0.14 * c
-	base_counter.scale = Vector2(s, s)
-	mult_counter.scale = Vector2(s, s)
-	var tr := c * 7.0
-	base_counter.position = _base_home + Vector2(randf_range(-tr, tr), randf_range(-tr, tr))
-	mult_counter.position = _mult_home + Vector2(randf_range(-tr, tr), randf_range(-tr, tr))
-
-## Bogen von a nach b: Grundfahrt plus seitlicher Ausschlag (sin), Seite je Orb; beide holen nach außen aus.
-func _merge_arc(a: Vector2, b: Vector2, p: float, side: float) -> Vector2:
-	var straight := a.lerp(b, p)
-	var span := a.distance_to(b)
-	var dir := (b - a).normalized() if span > 0.001 else Vector2.RIGHT
-	var perp := Vector2(-dir.y, dir.x) * side
-	return straight + perp * sin(p * PI) * span * MERGE_ARC_FRAC
-
-func _slam_total(total: float, clears_goal: bool) -> void:
-	base_counter.visible = false
-	mult_counter.visible = false
-	base_counter.position = _base_home
-	mult_counter.position = _mult_home
-	# Auflade-Effekte zurücksetzen (die Orbs werden nächste Runde wiederverwendet).
-	base_counter.modulate = Color.WHITE
-	mult_counter.modulate = Color.WHITE
-	base_counter.scale = Vector2.ONE
-	mult_counter.scale = Vector2.ONE
-	var gc := pit_total.center()
+## Die Gesamtzahl schlägt im Feld der Zählung ein.
+func slam_total(total: float, clears_goal: bool) -> void:
 	pit_total.seat(total)
 	pit_total.visible = true
 	pit_total.pop()
+	_sync_formula()
 	pit_total_slammed.emit(clears_goal)
 	var wave := ScoreShockwave.new()
 	add_child(wave)
 	var wave_color := Color(2.4, 2.2, 1.6, 0.9) if clears_goal else Color(2.0, 1.6, 0.3, 0.85)
-	wave.setup(gc, wave_color, pit_total.size.y * 1.6, 0.5)
+	wave.setup(pit_total.center(), wave_color, pit_total.size.y * 1.6, 0.5)
+
+## Die Rechnung steht nur über der Zahl, die sie ergibt.
+func _sync_formula() -> void:
+	count_view.formula_shown = not count_view.running() or not pit_total.visible \
+		or is_equal_approx(pit_total.value, float(count_view.plan["total"]))
+	count_view.queue_redraw()
 
 ## Aktualisiert die Gesamtzahl (Nach-Schritte auf der Summe) - kein neuer Merge.
 func update_pit_total(total: float) -> void:
 	if total > pit_total.value:
 		pit_total_raised.emit()
 	pit_total.set_value(total)
+	_sync_formula()
 
 ## Setzt die Daueranzeige still auf 0 / 0 und blendet den Gesamt-Orb aus.
-## Bricht auch einen laufenden Krit-Einschlag ab (sonst setzte er nach dem
-## Reset noch seinen alten Wert).
 func reset_pit_score() -> void:
-	if _crit_tween != null and _crit_tween.is_valid():
-		_crit_tween.kill()
+	count_view.clear()
 	_show_total(false)
-	base_counter.position = _base_home
-	mult_counter.position = _mult_home
 	base_counter.visible = true
 	mult_counter.visible = true
-	mult_counter.scale = Vector2.ONE
-	mult_counter.set_overbright(false)
 	base_counter.set_value_silent(0)
 	mult_counter.set_value_silent(0)
 
@@ -1926,7 +1840,7 @@ func spawn_gain_number(from_px: Vector2, text: String, color: Color, font_scale:
 	# noch aus - genau in diesem Auslauf blendet sie weg.
 	tween.tween_method(
 		func(dist: float) -> void: _advance_gain_number(label, streak, start, center_x, width, half_h, dist, rise),
-		0.0, GAIN_DRIFT if rise else _gain_drift(center_x, start.y + half_h), GAIN_TIME).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		0.0, _gain_rise(start.y) if rise else _gain_drift(center_x, start.y + half_h), GAIN_TIME).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "scale", Vector2.ONE, 0.3) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "modulate:a", 0.0, GAIN_FADE_TIME).set_delay(GAIN_FADE_DELAY) \
@@ -1936,6 +1850,13 @@ func spawn_gain_number(from_px: Vector2, text: String, color: Color, font_scale:
 	tween.chain().tween_callback(func() -> void:
 		label.queue_free()
 		streak.queue_free())
+
+## Aus der Grube steigt eine Zahl nur bis unter ihren Rahmen.
+func _gain_rise(top: float) -> float:
+	var frame := _pit_well.position.y
+	if not _pit_well.has_area() or top < frame or top > _pit_well.end.y:
+		return GAIN_DRIFT
+	return clampf(top - frame - GAIN_NET_GAP, 0.0, GAIN_DRIFT)
 
 ## Gleitweg, gekappt an der Oberkante der Würfelnetz-Karte: die Zahl darf nie
 ## in den Netz-Screen hineinlaufen.
@@ -2263,10 +2184,13 @@ func _score_target_px(target: String) -> Vector2:
 ## Vollständige Route eines Zähl-Kometen: Quelle -> Zähler, achsenparallel. Würfel steigen gerade
 ## auf den oberen Rahmen, Kombinationen und Charms kommen über den Bus zwischen Balken und Grube, die Charms am
 ## mittleren Balken entlang auf der Seite ihres Zählers.
-func score_route(from_px: Vector2, source: String, target: String) -> PackedVector2Array:
-	var to_px := _score_target_px(target)
+## to_px = eine Platte der Zählung statt des Zählers in der Ecke.
+func score_route(from_px: Vector2, source: String, target: String, to_px := Vector2.INF) -> PackedVector2Array:
+	var in_field := to_px.is_finite()
+	if not in_field:
+		to_px = _score_target_px(target)
 	if target != "total" and source != "expansion" and stage_bars_placed() and pit_window != null and hub.size.x > 0.0:
-		return _counter_route(from_px, source, to_px)
+		return _counter_route(from_px, source, to_px, COUNT_RAIL if in_field else 0.0)
 	if source == "charm":
 		return _charm_route(from_px, to_px)
 	# Die Expansions flankieren die Wertung: ihr Licht tritt waagerecht ein.
@@ -2284,7 +2208,10 @@ func score_route(from_px: Vector2, source: String, target: String) -> PackedVect
 	path.append(to_px)
 	return path
 
-func _counter_route(from_px: Vector2, source: String, to_px: Vector2) -> PackedVector2Array:
+## So weit über dem Feld der Zählung läuft das Licht der Würfel quer.
+const COUNT_RAIL := 9.0 * SUPERSAMPLE
+
+func _counter_route(from_px: Vector2, source: String, to_px: Vector2, rail_gap := 0.0) -> PackedVector2Array:
 	var lane := _score_lane_y()
 	var path := PackedVector2Array([from_px])
 	match source:
@@ -2299,9 +2226,33 @@ func _counter_route(from_px: Vector2, source: String, to_px: Vector2) -> PackedV
 			for corner: Vector2 in [Vector2(rail, from_px.y), Vector2(rail, lane), Vector2(to_px.x, lane)]:
 				path.append(corner)
 		_:
-			path.append(Vector2(from_px.x, to_px.y))
+			path.append(Vector2(from_px.x, to_px.y - rail_gap))
+			if rail_gap > 0.0:
+				path.append(Vector2(to_px.x, to_px.y - rail_gap))
 	path.append(to_px)
 	return path
+
+## Das Licht eines Schlags in eine Platte der Zählung; ein Krit fährt als Bündel aus so vielen Strängen, wie er vervielfacht.
+func count_comet(from_px: Vector2, source: String, target: String, to_px: Vector2, travel: float, crit := 1.0) -> void:
+	var path := score_route(from_px, source, target, to_px)
+	if path.size() < 2:
+		return
+	var color := SCORE_BASE_COLOR if target == "base" else SCORE_MULT_COLOR
+	var strands := 1
+	if crit > 1.0:
+		color = CRIT_COLOR
+		strands = clampi(ceili(crit), 2, COUNT_STRANDS)
+	for k in strands:
+		var off := Vector2.ONE * (float(k) - float(strands - 1) * 0.5) * COUNT_STRAND_GAP
+		var line := PackedVector2Array()
+		for point in path:
+			line.append(point + off)
+		var pulse := TracePulseView.new()
+		add_child(pulse)
+		pulse.setup(line, color, SCORE_PULSE_CORE, SCORE_PULSE_GLOW, maxf(travel, 0.05), SCORE_COMET, 1 if strands > 1 else LedStripView.TRACKS)
+
+const COUNT_STRANDS := 5
+const COUNT_STRAND_GAP := 4.0 * SUPERSAMPLE
 
 ## Feuert einen Zähl-Kometen entlang der Route und liefert seine Laufzeit
 ## (Ankunft = wenn der Aufrufer die Zahl setzt). color_override (Alpha > 0)

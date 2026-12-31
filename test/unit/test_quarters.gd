@@ -283,7 +283,11 @@ func test_a_won_run_keeps_showing_its_last_quarter() -> void:
 	_goal_stage([12, 12, 12])
 	Drive.fill_center(run, 15)
 	run.finish_stage(_rng())
-	assert_eq(run.stage_state(), run.stage_state(true))
+	# Solange der Tisch es zeigt, läuft auch das letzte Viertel noch; sonst ist der Stand derselbe.
+	var closing := run.stage_state(true)
+	assert_eq(closing["goal"]["quarters"].back()["state"], "now")
+	closing["goal"]["quarters"].back()["state"] = "done"
+	assert_eq(run.stage_state(), closing)
 	var goal: Dictionary = run.stage_state()["goal"]
 	assert_eq([goal["quarter"], goal["level"], goal["target"], goal["away"]], [4, 15, 14, 0])
 	assert_eq(goal["quarters"].map(func(q: Dictionary) -> Array: return [q["state"], q["levels"]]), [["done", 12], ["done", 12], ["done", 12], ["done", 15]])

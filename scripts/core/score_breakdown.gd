@@ -320,7 +320,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					crits += 1
 					mult *= mat_crit_now
 					crit_once *= mat_crit_now
-					crit_steps.append(_crit_step(mat_crit_now, -1, base, mult, charm_ids))
+					crit_steps.append(_crit_step(mat_crit_now, -1, base, mult, charm_ids, {"material": face_material, "level": level}))
 				# Essenz-Krit in derselben Substufe; Ozon liest die Krits VOR der Salve.
 				# Manometer: je Wiederholung ein EIGENER Schlag, nie einer im Quadrat -
 				# und je Schlag der frische Energierest (Tscherenkow).
@@ -338,7 +338,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					crits += 1
 					mult *= essence_crit
 					crit_once *= essence_crit
-					crit_steps.append(_crit_step(essence_crit, -1, base, mult, charm_ids))
+					crit_steps.append(_crit_step(essence_crit, -1, base, mult, charm_ids, {"essences": essence_ids}))
 				var crit_indices_now: Array[int] = []
 				for j in charm_ids.size():
 					var cx := CharmEffects.die_charm_crit_at(j, i, dice, charm_ids, key, scored, shown, paths, t == 0 and f == 0)
@@ -449,7 +449,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					crits += 1
 					mult *= link_mat_crit
 					link_crit *= link_mat_crit
-					link_crit_steps.append(_crit_step(link_mat_crit, -1, base, mult, charm_ids))
+					link_crit_steps.append(_crit_step(link_mat_crit, -1, base, mult, charm_ids, {"material": link_material, "level": link_level}))
 				var link_crit_indices: Array[int] = []
 				if has_die_bonus:
 					for j in charm_ids.size():
@@ -718,12 +718,12 @@ static func _merge_indices(into: Array[int], extra: Array[int]) -> void:
 	into.sort()
 
 ## Ein einzelner Krit-Schlag einer Zündung. charm_index < 0 = der Schlag kommt vom
-## Würfel selbst (Material, Essenz) und hat kein Dock-Pad, aus dem er fliegen könnte.
-static func _crit_step(crit_x: float, charm_index: int, base_after: float, mult_after: float, charm_ids: Array[String] = []) -> Dictionary:
+## Würfel selbst und nennt seine Ursache: {material, level} oder {essences}.
+static func _crit_step(crit_x: float, charm_index: int, base_after: float, mult_after: float, charm_ids: Array[String] = [], cause := {}) -> Dictionary:
 	var indices: Array[int] = []
 	if charm_index >= 0:
 		indices.append(charm_index)
-	return {
+	var step := {
 		"crit_x": crit_x,
 		"charm_indices": indices,
 		"from_die": charm_index < 0,
@@ -733,6 +733,8 @@ static func _crit_step(crit_x: float, charm_index: int, base_after: float, mult_
 		# Zeremonie bucht ihn Paket für Paket bei Ankunft.
 		"tip_money": CharmEffects.tip_money(crit_x, charm_ids),
 	}
+	step.merge(cause)
+	return step
 
 ## EINE Formatregel für jede gedruckte Mult-Zahl, seit Krits Bruchzahlen sein
 ## dürfen: höchstens zwei Nachkommastellen, nachlaufende Nullen und das ".0"
