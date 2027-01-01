@@ -1,40 +1,42 @@
 class_name PressBenchBody
 extends Node3D
-## Der Körper der PRÄGEBANK (Plan docs/plan_block_brett.md): ein
-## SOCKEL, SOCKEL Welt hoch, trägt das BRETT - je Würfel eine SPALTE als KONTAKTBETT (Bucht =
-## Brett × 6 + Spalte), darüber die Fassung der Essenz und ganz oben das Nummernschild. Vorn am
-## Sockel das BAND: vier LESER (Fenster
-## mit Mini-Form und Wert, darunter Schlitz, Lampe, Klemme und Lippe); die TASTEN (PRÄGEN,
-## ENDZIFFER, ENTLADEN nur mit dem Entlader, FERTIG) stehen auf dem Tisch. Die
-## aufgeklappten Würfel und die Riegel gehören scene_root. Gebaut aus den gemeldeten
-## Display-Rechtecken der PressBenchView, geschrieben nur über seat(). Unbeleuchtet.
+## Das GEHÄUSE der PRÄGEBANK (Pläne docs/plan_block_brett.md, docs/plan_werkstatt_kreuz.md): EIN Körper, SOCKEL Welt
+## hoch. Links das BRETT als Wanne mit Metallkante, darin je Würfel eine SCHIENE mit Kontaktbett (Bucht = Brett × 6 +
+## Spalte), darüber die Ampulle der Essenz und die Nummer mit dem Strich des Würfelrahmens; die Blocknummer steht als
+## Plakette im Rand. Rechts daneben die Öffnung der Matrix (DigitMatrixBody), der INFO-SCHIRM im erhabenen Rahmen und die
+## TASTEN. Schirm und Tasten tragen das Bild der Anzeige auf ihrer Oberseite. Die aufgeklappten Würfel gehören
+## scene_root. Gebaut aus den gemeldeten Display-Rechtecken der PressBenchView, geschrieben nur über seat().
 
-## Der Sockel: so hoch steht das Brett, auf dieser Höhe liegt der Schlitz eines Lesers.
+## Oberseite des Gehäuses und Boden des Bretts.
 const SOCKEL := 1.0
+## Oberseite der Tasten und des Schirms (dort mißt der Zeiger), ihr Rahmen.
+const KEY_TOP := 1.14
+const INFO_TOP := 1.03
+const INFO_FRAME := Vector2(0.16, 0.14)
+const INFO_ACCENT := Color(1.0, 0.8, 0.24)
+const SURFACE := Color(0.13, 0.145, 0.2)
+const TUB := Color(0.03, 0.033, 0.045)
+## Die Schiene eines Würfels: Breite als Anteil der Zelle, Metall, und matt, wenn der Block geprägt ist.
+const RAIL_SHARE := 0.93
+const RAIL_H := 0.02
+const RAIL_COLOR := Color(0.17, 0.185, 0.24)
+const RAIL_SPENT := Color(0.07, 0.075, 0.095)
+const TUB_EDGE := Color(0.44, 0.5, 0.7)
+const TUB_EDGE_SPENT := Color(0.13, 0.14, 0.17)
 const WALL_PROUD := 0.008
 const WALL_RIB := 0.06
 const WALL_RIB_PITCH := 1.92
 const WALL_LINE := 0.035
 const WALL_COLOR := Color(0.34, 0.37, 0.44)
 const WALL_GLOW := Color(0.16, 0.6, 0.62)
-const SLOT_Y := 0.5
 ## Oberkante des Betts über dem Sockel - darauf ruht die Unterseite der Platten.
 const BED_TOP := 0.05
 ## Was auf dem Brett steht, steht so hoch über dem Tisch.
 const BOARD_TOP := SOCKEL + BED_TOP
-const MAW := Vector2(0.34, 1.86)
-const LAMP_R := 0.11
-const LIP_H := 0.05
-const RAIL_W := 0.08
-const READER_EMPTY := Color(0.23, 0.27, 0.44)
-const WINDOW_COLOR := Color(0.012, 0.016, 0.026)
-const VALUE_H := 0.42
 const BEVEL := 0.06
-## Fassung einer Taste: Breite und Höhe des Stahlrings, die Schutzbügel von PRÄGEN höher.
+## Der Stahlring einer Taste.
 const KEY_BEZEL := 0.12
-const KEY_HEIGHT := 0.16
-const GUARD_HEIGHT := 0.3
-const KEYS: Array[String] = ["press", "digits", "discharge", "done", "merge"]
+const KEYS: Array[String] = ["press", "digits", "discharge", "done"]
 ## ENTLADEN: Saum am Ring, violett wie Energie, solange es an ist.
 const DISCHARGE_IDLE := Color(0.12, 0.1, 0.18)
 const DISCHARGE_ON := Color(0.6, 0.38, 0.95)
@@ -42,13 +44,10 @@ const DISCHARGE_ON := Color(0.6, 0.38, 0.95)
 const DONE_CALL := Color(1.0, 0.72, 0.15)
 const KEY_DULL := Color(0.16, 0.17, 0.2)
 const TAG_SPENT := Color(0.34, 0.37, 0.45)
-## Der Verschmelzer ruht.
-const KEY_ASLEEP := Color(0.075, 0.082, 0.1)
-const DOCK_EDGE := Color(0.68, 0.45, 1.0)
 const DENY_COLOR := Color(1.0, 0.3, 0.3)
 const FIELD_INSET := 0.06
-const SEAM := 0.035
-const SEAM_HEIGHT := 0.056
+## Der Strich unter der Nummer, in der Farbe des Würfelrahmens.
+const STROKE := Vector2(0.09, 0.72)
 const PIN_SIZE := 0.07
 const PIN_HEIGHT := 0.018
 const PIN_GRID := 3
@@ -62,21 +61,16 @@ const SPOUT := Vector2(0.09, 0.12)
 const SPOUT_AT := 0.88
 const SPOUT_REACH := 0.24
 const SPOUT_GAIN := 0.9
-const WINDOW_VIAL_LEN := 1.9
-const WINDOW_VIAL_HALF := Vector2(0.38, 0.16)
-const WINDOW_VIAL_SIGN := 0.74
 
 const BED_COLOR := Color(0.05, 0.055, 0.07)
 const FIELD_COLOR := Color(0.085, 0.09, 0.11)
 const BRASS := Color(0.78, 0.6, 0.3)
 const PIN_COLOR := Color(0.7, 0.56, 0.3)
-const SEAM_IDLE := Color(0.12, 0.3, 0.36)
-const SEAM_ON := Color(0.3, 0.75, 0.88)
-const NEXT_FILL := 0.7
-const SEAM_DISCHARGE := Color(0.62, 0.4, 1.0)
-const SEAM_EMPTY := Color(0.05, 0.06, 0.08)
+const STROKE_PLAIN := Color(0.62, 0.66, 0.78)
+const STROKE_DARK := Color(0.14, 0.15, 0.19)
+const STROKE_DISCHARGE := Color(0.62, 0.4, 1.0)
 const SOCKET_DARK := Color(0.12, 0.12, 0.14)
-const INK := Color(0.75, 0.78, 0.86)
+const INK := Color(0.9, 0.92, 1.0)
 const MUTED := Color(0.4, 0.42, 0.5)
 ## Der Würfel-Geist einer Essenz-Karte: angeheftet voll, unter dem Zeiger gedämpft; so viel steht
 ## schon in der Ampulle.
@@ -111,9 +105,6 @@ var _press_metal: Array[GeometryInstance3D] = []
 var _press_brass: Material
 var _press_dull: Material
 var _done_seam: Node3D
-var _merge_seam: MultiMeshInstance3D
-var _merge_want := {}
-var _merge_metal: Array[GeometryInstance3D] = []
 var _tag := {}
 var _tag_want := {}
 var _calls := {}
@@ -124,10 +115,8 @@ var _soul_preview: Array = []
 ## Je Bucht, was der Ampulle noch fehlt (1 → 0).
 var _ignite: Array = []
 var _sockel: Node3D
-## Je Leser: {window (Node3D), lamp, maw, center}.
-var _readers: Array[Dictionary] = []
-var _reader_keys: Array = []
-var _front_x := 0.0
+var _tub_edge: GeometryInstance3D
+var _spent: Variant = null
 var _ghost_node: Node3D
 var _ghost_key: Variant = null
 var _pins_node: Node3D
@@ -139,12 +128,10 @@ var _ghost_tint := Color.WHITE
 func _ready() -> void:
 	set_process(false)
 
-## parts: PressBenchView.layout in Display-Pixeln; to_world(px) -> Weltpunkt auf dem Tisch. Nur ein
-## neuer Grundriß baut.
-func setup(parts: Dictionary, to_world: Callable) -> void:
-	var key := var_to_str([parts.get("bench"), parts.get("nets"), parts.get("cell"),
-		parts.get("press"), parts.get("digits"), parts.get("discharge"), parts.get("windows"), parts.get("sockel"),
-		parts.get("done"), parts.get("merge")])
+## parts: PressBenchView.layout in Display-Pixeln; to_world(px) -> Weltpunkt auf dem Tisch; skin trägt das Bild der
+## Anzeige (null = dunkel). Nur ein neuer Grundriß baut.
+func setup(parts: Dictionary, to_world: Callable, skin: Material = null) -> void:
+	var key := var_to_str([parts.get("bench"), parts.get("nets"), parts.get("cell"), parts.get("press"), parts.get("matrix"), parts.get("discharge")])
 	if key == _built_key:
 		return
 	_built_key = key
@@ -154,9 +141,6 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	_press_metal.clear()
 	_press_dull = StationParts.steel(KEY_DULL, 0.25, 0.0)
 	_done_seam = null
-	_merge_seam = null
-	_merge_want = {}
-	_merge_metal.clear()
 	_tag = {}
 	_tag_want = {}
 	_calls = {}
@@ -166,8 +150,8 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	_state.clear()
 	_soul_preview.clear()
 	_ignite.clear()
-	_readers.clear()
-	_reader_keys.clear()
+	_tub_edge = null
+	_spent = null
 	_sockel = null
 	_ghost_node = null
 	_ghost_key = null
@@ -178,19 +162,23 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 		return
 	var steel := StationParts.steel()
 	var brass := StationParts.steel(BRASS, 0.25, 0.15)
+	var face: Material = skin if skin != null else StationParts.lit(TUB)
 	for name: String in KEYS:
 		if parts.has(name):
-			_build_key(name, _world_rect(parts[name], to_world), steel, brass)
-	var sockel_px: Rect2 = parts.get("sockel", Rect2())
-	if sockel_px.size.x <= 0.0:
-		return
-	var s := _world_rect(sockel_px, to_world)
-	_front_x = s.position.x
-	StationParts.box(self, "Sockel", Vector3(s.size.x, SOCKEL, s.size.y),
-		Vector3(s.get_center().x, SOCKEL * 0.5, s.get_center().y), DrumView.lacquer())
-	StationParts.swarm(self, "Sockelkante", StationParts.frame_boxes(s.get_center(),
-		s.size + Vector2.ONE * BEVEL * 2.0, s.size, SOCKEL + 0.01, 0.04), steel)
+			_build_key(name, _world_rect(parts[name], to_world), steel, brass, face)
+	var s := _world_rect(bench, to_world)
+	var tub := _world_rect(parts.get("board", Rect2()), to_world)
+	var body: Array[Transform3D] = []
+	for part in StationParts.around(s, _world_rect(parts.get("matrix", Rect2(bench.end, Vector2.ZERO)), to_world)):
+		body.append(StationParts.slab(part, 0.0, SOCKEL))
+	StationParts.swarm(self, "Gehaeuse", body, StationParts.lit(SURFACE))
+	StationParts.swarm(self, "Gehaeusekante", StationParts.frame_boxes(s.get_center(), s.size, s.size - Vector2.ONE * BEVEL * 2.0,
+		SOCKEL + 0.01, 0.04), steel)
 	_build_walls(s)
+	StationParts.swarm(self, "Wanne", [StationParts.slab(tub, SOCKEL, SOCKEL + 0.004)] as Array[Transform3D], StationParts.lit(TUB))
+	_tub_edge = StationParts.swarm(self, "Wannenkante", StationParts.frame_boxes(tub.get_center(), tub.size + Vector2.ONE * BEVEL * 2.0, tub.size,
+		SOCKEL + 0.02, 0.06), StationParts.lit(TUB_EDGE))
+	_build_info(_world_rect(parts.get("info", Rect2()), to_world), steel, face)
 	_build_tag(parts.get("tag", Rect2()), to_world)
 	_sockel = Node3D.new()
 	_sockel.name = "Brett"
@@ -206,26 +194,30 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 		_state.append({})
 		_soul_preview.append({})
 		_ignite.append(0.0)
-	var windows: Array = parts.get("windows", [])
-	var lips: Array = parts.get("lips", [])
-	for k in windows.size():
-		_readers.append(_build_reader(k, windows[k], lips[k] if k < lips.size() else Rect2(),
-			to_world, steel))
-		_reader_keys.append(null)
 
-## Das TÄFELCHEN links am Brett nennt den Block, der aufliegt: golden, solange er eine Prägung
+## Der INFO-SCHIRM: erhabener Rahmen, links der goldene Strich, darin das Bild der Anzeige.
+func _build_info(w: Rect2, steel: Material, face: Material) -> void:
+	if w.size.x <= 0.0:
+		return
+	StationParts.swarm(self, "Schirm", [StationParts.slab(w, SOCKEL, INFO_TOP)] as Array[Transform3D], face)
+	StationParts.swarm(self, "Schirmrahmen", StationParts.frame_boxes(w.get_center(), w.size + Vector2.ONE * INFO_FRAME.x * 2.0, w.size,
+		SOCKEL + INFO_FRAME.y * 0.5, INFO_FRAME.y), steel)
+	StationParts.swarm(self, "Schirmstrich", [StationParts.slab(Rect2(w.position, Vector2(w.size.x, 0.14)), SOCKEL, INFO_TOP + 0.05)] as Array[Transform3D],
+		StationParts.lit(INFO_ACCENT))
+
+## Die PLAKETTE im Rand links am Brett nennt den Block, der aufliegt: golden, solange er eine Prägung
 ## nimmt, sonst grau.
 func _build_tag(px: Rect2, to_world: Callable) -> void:
 	if px.size.x <= 0.0:
 		return
 	var w := _world_rect(px, to_world)
 	var c := w.get_center()
-	StationParts.box(self, "Taefelchen", Vector3(w.size.x, SOCKEL, w.size.y), Vector3(c.x, SOCKEL * 0.5, c.y), DrumView.lacquer())
+	StationParts.swarm(self, "Plakette", [StationParts.slab(w, SOCKEL, SOCKEL + 0.02)] as Array[Transform3D], StationParts.lit(TUB))
 	var rim := StationParts.lit(TAG_SPENT)
-	StationParts.swarm(self, "Taefelchenrand", StationParts.frame_boxes(c, w.size, w.size - Vector2.ONE * 0.12,
-		SOCKEL + 0.02, 0.04), rim)
-	_tag = {"rim": rim, "label": StationParts.label(self, "Blocknummer", "", Vector3(c.x, SOCKEL + 0.01, c.y),
-		w.size.x * 0.72, TAG_SPENT)}
+	StationParts.swarm(self, "Plakettenrand", StationParts.frame_boxes(c, w.size, w.size - Vector2.ONE * 0.12,
+		SOCKEL + 0.03, 0.04), rim)
+	_tag = {"rim": rim, "label": StationParts.label(self, "Blocknummer", "", Vector3(c.x, SOCKEL + 0.03, c.y),
+		w.size.x * 0.8, TAG_SPENT)}
 
 func _write_tag(want: Dictionary, hard: bool) -> void:
 	if _tag.is_empty() or (want == _tag_want and not hard):
@@ -237,7 +229,7 @@ func _write_tag(want: Dictionary, hard: bool) -> void:
 	(_tag["label"] as Label3D).text = String(want.get("text", ""))
 	(_tag["label"] as Label3D).modulate = tone
 
-## Die vier Wände des Sockels: gebürstete Paneele mit Rippen und einer Lichtlinie am Fuß - der
+## Die vier Wände des Gehäuses: gebürstete Paneele mit Rippen und einer Lichtlinie am Fuß - der
 ## Lack allein liest als schwarzes Loch.
 func _build_walls(s: Rect2) -> void:
 	var c := s.get_center()
@@ -256,67 +248,17 @@ func _build_walls(s: Rect2) -> void:
 		for i in range(1, count):
 			ribs.append(StationParts.cube(Vector3(WALL_RIB, h, WALL_PROUD + 0.012),
 				Vector3(s.position.x + s.size.x * float(i) / float(count), h * 0.5, z)))
-		# Die Front trägt die Leser, nur die Rückwand bekommt Rippen.
-		if side > 0.0:
-			var across := maxi(1, int(round(s.size.y / WALL_RIB_PITCH)))
-			for i in range(1, across):
-				ribs.append(StationParts.cube(Vector3(WALL_PROUD + 0.012, h, WALL_RIB),
-					Vector3(x, h * 0.5, s.position.y + s.size.y * float(i) / float(across))))
+		var across := maxi(1, int(round(s.size.y / WALL_RIB_PITCH)))
+		for i in range(1, across):
+			ribs.append(StationParts.cube(Vector3(WALL_PROUD + 0.012, h, WALL_RIB),
+				Vector3(x, h * 0.5, s.position.y + s.size.y * float(i) / float(across))))
 	StationParts.swarm(self, "Sockelwand", panels, StationParts.steel(WALL_COLOR, 0.55))
 	StationParts.swarm(self, "Sockelrippen", ribs, StationParts.steel())
 	StationParts.swarm(self, "Sockellicht", lines, StationParts.lit(WALL_GLOW))
 
-## Ein LESER: Fenster auf dem Band, darunter in der Sockelfront Schlitz mit Stahlrand, Lampe,
-## Klemme, davor die Lippe mit zwei Schienen.
-func _build_reader(k: int, window_px: Rect2, lip_px: Rect2, to_world: Callable, steel: Material) -> Dictionary:
-	var node := Node3D.new()
-	node.name = "Leser%d" % k
-	add_child(node)
-	var w := _world_rect(window_px, to_world)
-	var wc := w.get_center()
-	var edge := READER_EMPTY
-	var glass := StationParts.lit(WINDOW_COLOR)
-	StationParts.box(node, "Fenster", Vector3(w.size.x, 0.01, w.size.y), Vector3(wc.x, SOCKEL + 0.005, wc.y), glass)
-	var rim := StationParts.lit(edge * 0.55)
-	StationParts.swarm(node, "Fensterrand", StationParts.frame_boxes(wc, w.size + Vector2.ONE * 0.05, w.size,
-		SOCKEL + 0.012, 0.012), rim)
-	var shown := Node3D.new()
-	shown.name = "Anzeige"
-	shown.position = Vector3(wc.x, SOCKEL + 0.016, wc.y)
-	node.add_child(shown)
-	# Die Sockelfront zeigt zum Betrachter (Welt −X).
-	var mouth := Vector3(_front_x, SLOT_Y, wc.y)
-	StationParts.box(node, "Maul", Vector3(0.02, MAW.x, MAW.y), mouth + Vector3(-0.01, 0.0, 0.0),
-		StationParts.lit(Color(0.01, 0.01, 0.014)))
-	StationParts.swarm(node, "Maulrand", [
-		StationParts.cube(Vector3(0.05, 0.05, MAW.y + 0.1), mouth + Vector3(-0.02, MAW.x * 0.5 + 0.025, 0.0)),
-		StationParts.cube(Vector3(0.05, 0.05, MAW.y + 0.1), mouth + Vector3(-0.02, -MAW.x * 0.5 - 0.025, 0.0)),
-	] as Array[Transform3D], steel)
-	var lamp := StationParts.lit(edge * 0.5)
-	StationParts.box(node, "Lampe", Vector3(0.03, LAMP_R, LAMP_R * 2.0),
-		Vector3(_front_x - 0.015, SLOT_Y + MAW.x * 0.5 + 0.17, wc.y + MAW.y * 0.5 - 0.15), lamp)
-	StationParts.box(node, "Klemme", Vector3(0.12, 0.08, 0.3),
-		Vector3(_front_x - 0.06, SLOT_Y + MAW.x * 0.5 + 0.06, wc.y - MAW.y * 0.5 + 0.25), steel)
-	var l := _world_rect(lip_px, to_world)
-	var lip_y := SLOT_Y - StampStick.THICK * 0.5 - LIP_H * 0.5
-	StationParts.box(node, "Lippe", Vector3(l.size.x, LIP_H, l.size.y * 0.92),
-		Vector3(_front_x - l.size.x * 0.5, lip_y, wc.y), DrumView.lacquer())
-	var rails: Array[Transform3D] = []
-	for side: float in [-1.0, 1.0]:
-		rails.append(StationParts.cube(Vector3(l.size.x, 0.06, RAIL_W),
-			Vector3(_front_x - l.size.x * 0.5, lip_y + LIP_H * 0.5 + 0.03,
-				wc.y + side * (StampStick.WIDTH * 0.5 + RAIL_W * 0.5 + 0.02))))
-	StationParts.swarm(node, "Schienen", rails, steel)
-	return {"node": node, "window": shown, "glass": glass, "lamp": lamp, "rim": rim, "center": wc,
-		"edge": edge}
-
 ## Display-Rechteck -> Welt-Rechteck (x = Welt-X, y = Welt-Z).
 static func _world_rect(rect: Rect2, to_world: Callable) -> Rect2:
-	var a: Vector3 = to_world.call(rect.position)
-	var b: Vector3 = to_world.call(rect.end)
-	var lo := Vector2(minf(a.x, b.x), minf(a.z, b.z))
-	var hi := Vector2(maxf(a.x, b.x), maxf(a.z, b.z))
-	return Rect2(lo, hi - lo)
+	return StationParts.world_rect(rect, to_world)
 
 func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 		to_world: Callable) -> Dictionary:
@@ -325,7 +267,6 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 	_sockel.add_child(node)
 	var field := StationParts.lit(FIELD_COLOR)
 	var pins: Array[Transform3D] = []
-	var seams: Array[Transform3D] = []
 	var cell_w := 0.0
 	var cells: Array[Rect2] = []
 	cells.resize(DieNet.LINE.size())
@@ -346,22 +287,12 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 				pins.append(StationParts.cube(Vector3(PIN_SIZE, PIN_HEIGHT, PIN_SIZE),
 					Vector3(c.x + (float(gx) - 1.0) * step, BED_TOP - PIN_HEIGHT * 0.25,
 						c.y + (float(gz) - 1.0) * step)))
-		# Lichtfuge: wo die Spalte an ein Nicht-Feld grenzt.
-		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var next := at + d
-			if next.x == 0 and next.y >= 0 and next.y < DieNet.LINE.size():
-				continue
-			# Display +x = Welt +Z, Display +y = Welt -X.
-			var off := Vector3(-float(d.y) * r.size.x * 0.5, SEAM_HEIGHT * 0.5, float(d.x) * r.size.y * 0.5)
-			var size := Vector3(SEAM, SEAM_HEIGHT, r.size.y) if d.y != 0 else Vector3(r.size.x, SEAM_HEIGHT, SEAM)
-			if d.y != 0:
-				size.z = r.size.y + SEAM
-			else:
-				size.x = r.size.x + SEAM
-			seams.append(StationParts.cube(size, Vector3(c.x, 0.0, c.y) + off))
 	StationParts.swarm(node, "Kontakte", pins, StationParts.steel(PIN_COLOR, 0.2, 0.1))
-	var seam_material := StationParts.lit(SEAM_IDLE)
-	StationParts.swarm(node, "Lichtfuge", seams, seam_material)
+	# Die Schiene trägt alles, was zu diesem Würfel gehört.
+	var whole := _world_rect(bed.merge(plate), to_world)
+	var wide := whole.size.y * RAIL_SHARE
+	var rail := StationParts.swarm(node, "Schiene", [StationParts.slab(Rect2(whole.position.x, whole.get_center().y - wide * 0.5, whole.size.x, wide), 0.0, RAIL_H)] as Array[Transform3D],
+		StationParts.steel(RAIL_COLOR, 0.3))
 	var s := _world_rect(socket, to_world)
 	var sc := s.get_center()
 	StationParts.box(node, "Fassung", Vector3(VIAL_HALF.x * 2.0 + 0.3, BED_TOP, VIAL_LEN + 0.16),
@@ -377,48 +308,36 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 	StationParts.swarm(node, "Stutzen", spouts, spout_material)
 	var p := _world_rect(plate, to_world)
 	var pc := p.get_center()
-	StationParts.box(node, "Schild", Vector3(p.size.x * 0.9, 0.02, p.size.y - FIELD_INSET * 2.0),
-		Vector3(pc.x, 0.01, pc.y), StationParts.lit(BED_COLOR))
-	# Die Ziffer füllt das Schild fast ganz (die Ziffernhöhe ist rund 0,75 des Grads).
-	var number := StationParts.label(node, "Nummer", "", Vector3(pc.x, 0.026, pc.y),
-		minf(p.size.x * 0.62, (p.size.y - FIELD_INSET * 2.0) * 1.25), INK)
-	return {"node": node, "seam": seam_material, "vial": vial, "spouts": spout_material, "tone": SOCKET_DARK,
+	var stroke := StationParts.lit(STROKE_DARK)
+	StationParts.swarm(node, "Strich", [StationParts.slab(Rect2(p.position.x + 0.03, pc.y - wide * STROKE.y * 0.5, STROKE.x, wide * STROKE.y), 0.0, 0.05)] as Array[Transform3D], stroke)
+	var number := StationParts.label(node, "Nummer", "", Vector3(pc.x + 0.06, 0.03, pc.y), p.size.x * 0.84, INK)
+	number.font = DieFaceDisplay.NUMBER_FONT
+	return {"node": node, "stroke": stroke, "rail": rail, "vial": vial, "spouts": spout_material, "tone": SOCKET_DARK,
 		"number": number, "cell": cell_w, "cells": cells}
 
-## Eine Taste als Körper: Stahlfassung um ihr Feld der Anzeige; PRÄGEN trägt zwei Schutzbügel.
-func _build_key(part: String, w: Rect2, steel: Material, brass: Material) -> void:
+## Eine Taste als Körper: ein Block mit Stahlring, oben das Bild der Anzeige; ANWENDEN trägt einen Messingring.
+func _build_key(part: String, w: Rect2, steel: Material, brass: Material, face: Material) -> void:
 	if w.size.x <= 0.0:
 		return
 	var node := Node3D.new()
 	node.name = "Taste_%s" % part
 	add_child(node)
 	var c := w.get_center()
-	var bezel := StationParts.swarm(node, "Fassung", StationParts.frame_boxes(c,
-		w.size + Vector2.ONE * KEY_BEZEL * 2.0, w.size, KEY_HEIGHT * 0.5, KEY_HEIGHT), steel)
-	var foot := StationParts.swarm(node, "Sockel", StationParts.frame_boxes(c,
-		w.size + Vector2.ONE * (KEY_BEZEL * 2.0 + 0.1), w.size + Vector2.ONE * KEY_BEZEL * 2.0,
-		0.02, 0.04), brass)
+	StationParts.swarm(node, "Flaeche", [StationParts.slab(w, SOCKEL, KEY_TOP)] as Array[Transform3D], face)
+	var ring := StationParts.swarm(node, "Fassung", StationParts.frame_boxes(c, w.size + Vector2.ONE * KEY_BEZEL * 2.0, w.size,
+		(SOCKEL + KEY_TOP) * 0.5 + 0.02, KEY_TOP - SOCKEL + 0.04), steel)
 	if part == "press":
-		var bars: Array[Transform3D] = []
-		for side: float in [-1.0, 1.0]:
-			bars.append(StationParts.cube(Vector3(w.size.x + KEY_BEZEL, GUARD_HEIGHT, KEY_BEZEL * 0.6),
-				Vector3(c.x, GUARD_HEIGHT * 0.5, c.y + side * (w.size.y * 0.5 + KEY_BEZEL * 0.5))))
 		_press_brass = brass
-		_press_metal = [foot, StationParts.swarm(node, "Buegel", bars, brass)]
+		_press_metal = [ring]
 	if part == "done":
 		_done_seam = StationParts.swarm(node, "Saum", StationParts.frame_boxes(c, w.size,
-			w.size - Vector2.ONE * 0.16, 0.03, 0.06), StationParts.lit(DONE_CALL))
+			w.size - Vector2.ONE * 0.16, KEY_TOP + 0.01, 0.04), StationParts.lit(DONE_CALL))
 		_done_seam.visible = false
-	if part == "merge":
-		_merge_seam = StationParts.swarm(node, "Saum", StationParts.frame_boxes(c, w.size,
-			w.size - Vector2.ONE * 0.16, 0.03, 0.06), StationParts.lit(Color.BLACK))
-		_merge_seam.visible = false
-		_merge_metal = [bezel, foot]
 	if part == "discharge":
 		# Ein Leuchtsaum innen am Ring; die Schrift malt die Anzeige darunter.
 		var field := StationParts.lit(DISCHARGE_IDLE)
 		StationParts.swarm(node, "Saum", StationParts.frame_boxes(c, w.size, w.size - Vector2.ONE * 0.16,
-			0.03, 0.06), field)
+			KEY_TOP + 0.01, 0.04), field)
 		node.visible = false
 		_discharge_key = {"node": node, "field": field}
 	_key_rects[part] = w
@@ -430,73 +349,22 @@ func key_rect(part: String) -> Rect2:
 func bay_count() -> int:
 	return _bays.size()
 
-func reader_count() -> int:
-	return _readers.size()
-
-## Der Mund von Leser k in Welt (Mitte des Schlitzes in der Sockelfront).
-func reader_mouth(k: int) -> Vector3:
-	if k < 0 or k >= _readers.size():
-		return Vector3.ZERO
-	var c: Vector2 = _readers[k]["center"]
-	return Vector3(_front_x, SLOT_Y, c.y)
-
-## Wo ein gesteckter Riegel liegt: flach, Steckende im Sockel, der Stummel STUB vor der Front.
-func reader_pose(k: int) -> Transform3D:
-	var b := StampStick.basis_plugged()
-	var end := reader_mouth(k) + Vector3(-StampStick.STUB, -StampStick.THICK * 0.5, 0.0)
-	return Transform3D(b, StampStick.origin_for_end(end, b))
-
-## Wo ein Riegel vor dem Einschieben wartet: ganz vor dem Schlitz.
-func reader_approach(k: int) -> Transform3D:
-	var b := StampStick.basis_plugged()
-	var end := reader_mouth(k) + Vector3(-StampStick.LENGTH - 0.15, -StampStick.THICK * 0.5, 0.0)
-	return Transform3D(b, StampStick.origin_for_end(end, b))
-
-## Die Oberkante des Bretts in Welt-Y (Platten, Essenzen, Geister stehen darauf).
-func board_top() -> float:
-	return BOARD_TOP
-
-func reader_lamp(k: int) -> Color:
-	return (_readers[k]["lamp"] as StandardMaterial3D).albedo_color if k >= 0 and k < _readers.size() else Color.BLACK
-
-func reader_glass(k: int) -> Color:
-	return (_readers[k]["glass"] as StandardMaterial3D).albedo_color
-
-## Was das Fenster von Leser k zeigt: {uid, word, parts}.
-func reader_window(k: int) -> Dictionary:
-	if k < 0 or k >= _readers.size():
-		return {}
-	var shown: Node3D = _readers[k]["window"]
-	var word := ""
-	for child in shown.get_children():
-		if child is Label3D:
-			word = (child as Label3D).text
-	var key: Variant = _reader_keys[k]
-	return {"uid": int((key as Dictionary).get("uid", -1)) if key is Dictionary else -1, "word": word,
-		"parts": shown.get_child_count()}
-
-## state: {bays: [{exists, number, soul_tint (Color oder null), symbol, lit}], readers: [je Leser
-## PressBenchView.reader_state], marks: [6 Farben]} - der EINE Schreiber; nur der Wechsel schreibt.
+## state: {bays: [{exists, number, soul_tint (Color oder null), symbol, rarity, lit, discharge}], spent (der Block ist
+## geprägt), ghost, pins, keys, tag, discharge_key} - der EINE Schreiber; nur der Wechsel schreibt.
 func seat(state: Dictionary, hard := false) -> void:
 	_write_discharge_key(state.get("discharge_key", {}), hard)
 	_write_calls(state.get("keys", {}), hard)
-	_write_merge_key(state.get("merge_key", {}), hard)
 	_write_tag(state.get("tag", {}), hard)
 	_write_pins(state.get("pins", []), hard)
 	_write_ghost(state.get("ghost", {}), hard)
-	var readers: Array = state.get("readers", [])
-	for k in _readers.size():
-		var want: Dictionary = readers[k] if k < readers.size() else {"uid": -1}
-		var key := {"uid": want.get("uid", -1), "cells": want.get("cells", []), "level": want.get("level", 1),
-			"word": want.get("word", ""), "essence": want.get("essence", ""),
-			"tint": want.get("tint", Color.BLACK), "active": want.get("active", false),
-			"pinned": want.get("pinned", false), "discharge": want.get("discharge", false),
-			"next": want.get("next", false), "deny": snappedf(float(want.get("deny", 0.0)), 0.05)}
-		if not hard and key == _reader_keys[k]:
-			continue
-		_reader_keys[k] = key
+	var spent := bool(state.get("spent", false))
+	if _tub_edge != null and (hard or spent != _spent):
+		_spent = spent
 		_writes += 1
-		_write_reader(k, key)
+		_tub_edge.material_override = StationParts.lit(TUB_EDGE_SPENT if spent else TUB_EDGE)
+		for i in _bays.size():
+			(_bays[i]["rail"] as GeometryInstance3D).material_override = StationParts.steel(RAIL_SPENT if spent else RAIL_COLOR, 0.3)
+			_write_bay(i, _state[i])
 	var bays: Array = state.get("bays", [])
 	for i in _bays.size():
 		var want: Dictionary = bays[i] if i < bays.size() else {}
@@ -620,21 +488,6 @@ func _write_calls(want: Dictionary, hard: bool) -> void:
 	for part in _press_metal:
 		part.material_override = _press_brass if bool(want.get("press", false)) else _press_dull
 
-## VERSCHMELZEN: ohne drei gleiche im Lager ruht das Metall dunkel; bereit leuchtet der Saum in der Farbe der nächsten Seltenheit.
-func _write_merge_key(want: Dictionary, hard: bool) -> void:
-	if _merge_seam == null or (want == _merge_want and not hard):
-		return
-	_merge_want = want.duplicate()
-	_writes += 1
-	_merge_seam.visible = bool(want.get("ready", false))
-	(_merge_seam.material_override as StandardMaterial3D).albedo_color = want.get("tint", Color.BLACK)
-	for k in _merge_metal.size():
-		_merge_metal[k].material_override = StationParts.steel(KEY_ASLEEP) if not bool(want.get("awake", true)) \
-			else (StationParts.steel() if k == 0 else StationParts.steel(BRASS, 0.25, 0.15))
-
-func merge_key_lit() -> bool:
-	return _merge_seam != null and _merge_seam.visible
-
 ## Was gerade ruft: {press, done}.
 func key_calls() -> Dictionary:
 	return {"press": not _press_metal.is_empty() and _press_metal[0].material_override == _press_brass,
@@ -647,58 +500,18 @@ func discharge_key_state() -> Dictionary:
 	return {"shown": (_discharge_key["node"] as Node3D).visible,
 		"on": (_discharge_key["field"] as StandardMaterial3D).albedo_color == DISCHARGE_ON}
 
-## Fenster und Lampe eines Lesers: Mini-Form wie auf dem Brett gedreht, dazu der Wert; aktiv hell,
-## geheftet gedämpft, leer dunkel; eine Abweisung färbt rot.
-func _write_reader(k: int, key: Dictionary) -> void:
-	var reader := _readers[k]
-	var shown: Node3D = reader["window"]
-	for child in shown.get_children():
-		child.free()
-	var uid := int(key["uid"])
-	# Entlädt die Zeremonie, leuchtet jeder Leser violett.
-	var edge: Color = DOCK_EDGE if bool(key.get("discharge", false)) else reader["edge"]
-	var lamp: StandardMaterial3D = reader["lamp"]
-	var rim: StandardMaterial3D = reader["rim"]
-	var deny := float(key.get("deny", 0.0))
-	# Ein Saum allein fiele nicht auf: das ganze Fenster des nächsten Lesers leuchtet.
-	(reader["glass"] as StandardMaterial3D).albedo_color = Color(SEAM_ON * NEXT_FILL, 1.0) \
-		if uid < 0 and bool(key.get("next", false)) else WINDOW_COLOR
-	if uid < 0:
-		if bool(key.get("next", false)):
-			lamp.albedo_color = SEAM_ON
-			rim.albedo_color = SEAM_ON
-			return
-		lamp.albedo_color = Color(edge * 0.35, 1.0).lerp(DENY_COLOR, deny)
-		rim.albedo_color = Color(edge * 0.45, 1.0).lerp(DENY_COLOR, deny)
-		return
-	var tint: Color = key["tint"]
-	var share := 1.0 if bool(key["active"]) else (0.8 if bool(key["pinned"]) else 0.55)
-	var glow: Color = edge if bool(key.get("discharge", false)) else tint
-	lamp.albedo_color = Color(glow * share, 1.0).lerp(DENY_COLOR, deny)
-	rim.albedo_color = Color(glow * share, 1.0).lerp(DENY_COLOR, deny)
-	var cells: Array = key["cells"]
-	var word := String(key["word"])
-	var essence := String(key.get("essence", ""))
-	if essence != "":
-		var vial := EssenceVial.lying(shown, WINDOW_VIAL_LEN, WINDOW_VIAL_HALF, Vector3.ZERO, WINDOW_VIAL_SIGN)
-		EssenceVial.seat(vial, word, tint, EssenceVial.rarity_of(essence), 1.0, share)
-		return
-	# Die Form links im Fenster, der Wert rechts (Display +x = Welt +Z).
-	var form_at := Vector3(0.0, 0.0, -0.42 if word != "" else 0.0)
-	StampStoreBody.write_mini(shown, cells, form_at, tint * share, int(key.get("level", 1)))
-	if word != "":
-		StationParts.label(shown, "Wert", word, Vector3(0.0, 0.004, 0.55), VALUE_H, Color(tint, 1.0).lerp(INK, 0.4))
-
 func _write_bay(i: int, want: Dictionary) -> void:
 	var bay := _bays[i]
 	var exists := bool(want.get("exists", false))
-	var seam: StandardMaterial3D = bay["seam"]
-	var on := SEAM_DISCHARGE if bool(want.get("discharge", false)) else SEAM_ON
-	seam.albedo_color = SEAM_EMPTY if not exists else (on if bool(want.get("lit", false)) else SEAM_IDLE)
+	var tint: Variant = want.get("soul_tint")
+	var tone: Color = tint if tint is Color else STROKE_PLAIN
+	if bool(want.get("discharge", false)):
+		tone = STROKE_DISCHARGE
+	(bay["stroke"] as StandardMaterial3D).albedo_color = Color(tone, 1.0) if exists and not bool(_spent) else STROKE_DARK
 	_write_socket(i)
 	var number: Label3D = bay["number"]
 	number.text = str(want.get("number", ""))
-	number.modulate = INK if exists else MUTED
+	number.modulate = INK if exists and not bool(_spent) else MUTED
 
 ## Ampulle und Stutzen: die vorgeführte Essenz schlägt die gebuchte und steht erst am Boden der
 ## Ampulle; die Stutzen leuchten, sobald sie voll ist.
@@ -771,8 +584,11 @@ func _process(delta: float) -> void:
 	if not busy:
 		set_process(false)
 
-func seam_color(i: int) -> Color:
-	return (_bays[i]["seam"] as StandardMaterial3D).albedo_color
+func stroke_color(i: int) -> Color:
+	return (_bays[i]["stroke"] as StandardMaterial3D).albedo_color
+
+func spent() -> bool:
+	return bool(_spent)
 
 ## Der Ton der Ampulle (SOCKET_DARK = leer), ihr Zeichen und ihr Füllstand.
 func vial_color(i: int) -> Color:
@@ -792,8 +608,7 @@ func writes() -> int:
 
 ## Harter Weg: nichts fährt, also nur die Zustände vergessen und neu schreiben lassen.
 func settle_hard() -> void:
-	for k in _reader_keys.size():
-		_reader_keys[k] = null
+	_spent = null
 	_discharge_want = {"_": true}
 	_calls = {"_": true}
 	for i in _state.size():

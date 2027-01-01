@@ -84,6 +84,8 @@ const HUB_BASE_HEIGHT_WORLD := 30.0  # ohne das Wachstum bis zur Grube (_hub_gro
 ## Luft zwischen der Werkstatt und der rechten Anzeigekante: der Tisch ist endlich,
 ## und was darüber hinausliefe, wäre halb weg.
 const WORKSHOP_RIGHT_MARGIN := 20.0
+## Luft zwischen dem Rahmen des Hubs und den linken Lagern (Welt).
+const WORKSHOP_HUB_AIR := 0.35
 ## Gefaktes Screen-Abstrahlen: gl_compatibility hat kein GI, also steht über
 ## jedem großen Fenster ein kurzes, getöntes Omni-Licht (Schatten aus) - Würfel,
 ## Chips und Props baden im Farbton "ihres" Screens (dunkler Raum, Lichtquelle
@@ -347,7 +349,9 @@ var _rising_packs: Dictionary = {}
 var _flying_stamps: Dictionary = {}
 ## Das STEMPELLAGER: das Pult und je gelagertem Stempel EIN StampStick (uid -> Riegel). Ein
 ## Riegel gehört immer genau einem von store_stamps, _bench_stamps und _bench_stamps_homing.
-var store_body: StampStoreBody
+## Je Platz der Prägebank sein Lager, und der Block in ihrer Mitte.
+var store_bodies: Array[StampStoreBody] = []
+var stamp_block_body: StampBlockBody
 var store_stamps: Dictionary = {}
 ## Die PAKET-WANNEN der Theke: je belegtem Platz eine LIEGENDE Hülle bzw. Karte
 ## (Platz-Index -> Körper). Das Regal meldet den Stellplatz, die Körper gehören scene_root.
@@ -949,18 +953,18 @@ var _pool_seam_px := 0.0
 ## Die PRÄGEBANK samt Streifen in Display-Pixeln (Bank-Kette aus drum_layout).
 var _bank_px: Dictionary = {}
 
-## Der EINE Schreiber der WERKSTATT: die Kette (WorkshopView.drum_layout) - die PRÄGEBANK
-## rechts am Pool, darunter Matrix und Info, darunter das STEMPELLAGER -, Loch, Klickzone und
-## die beiden Kamera-Rahmen. Das Fenster des Lagers endet auf der Hub-Unterkante. Idempotent. Gibt die Ecke zurück, an der das Spill-Licht misst.
+## Der EINE Schreiber der WERKSTATT: die Kette (WorkshopView.drum_layout) - das GEHÄUSE der Prägebank rechts am Pool,
+## darunter das KREUZ aus Block und vier Lagern -, Klickzone und die beiden Kamera-Rahmen. Das Kreuz endet auf der
+## Hub-Unterkante und beginnt links am Rahmen des Hubs. Idempotent. Gibt die Ecke zurück, an der das Spill-Licht misst.
 func _place_workshop_strip() -> Rect2:
 	var workshop: WorkshopView = table_screen.workshop_window
 	var u := _workshop_unit()
 	# Die sichtbare Unterkante des Hubs ist die Außenkante seines Deckelrahmens.
 	var hub_bottom := table_screen.hub.position.y + table_screen.hub.size.y \
 		+ _world_len_px(ChipFrameView.LID_OUT)
+	var hub_right := table_screen.hub.position.x + table_screen.hub.size.x + _world_len_px(ChipFrameView.LID_OUT)
 	var frame := WorkshopView.drum_layout(_pool_row_px, _die_edge_px(), u, hub_bottom,
-		_world_len_px(PoolFeederFrame.TOP),
-		float(TableScreen.RESOLUTION.x) - WORKSHOP_RIGHT_MARGIN)
+		_world_len_px(PoolFeederFrame.TOP), hub_right + _world_len_px(WORKSHOP_HUB_AIR))
 	_bank_px = frame["bank"]
 	var bounds: Rect2 = frame["bounds"]
 	if workshop != null:
@@ -972,32 +976,20 @@ func _place_workshop_strip() -> Rect2:
 	table_screen.place_press_bench(_bank_px)
 	_place_press_bench_body()
 	_place_digit_matrix_body()
-	_place_merger_body()
 	var quiet: Array[Rect2] = []
-	# Ruhig liegt nur, was die Bank wirklich belegt: Brett samt Steigleitung, Tasten, Band, Info; die Matrix ist ein Möbel.
-	var bank_bench: Rect2 = _bank_px["bench"]
-	var bank_board: Rect2 = _bank_px["board"]
-	quiet.append(Rect2(bank_bench.position, Vector2(bank_board.end.x - bank_bench.position.x,
-		bank_bench.size.y)).grow(u))
-	for part: String in ["keys", "band", "info", "digits", "done", "merger", "merge"]:
-		quiet.append((_bank_px.get(part, Rect2()) as Rect2).grow(u))
-	quiet.append((frame["store"] as Rect2).grow(u))
-	table_screen.store_rect = frame["store"]
-	var bench_rect := workshop.bench_rect() if workshop != null else bounds
-	bench_rect = bench_rect.merge(_bank_px["bench"])
-	# Das Lager endet auf der Hub-Unterkante.
-	var window_end := (frame["store_window"] as Rect2).end.y
-	if window_end > hub_bottom + 0.5:
-		push_warning("Lager-Fenster reicht unter den Hub: %.1f gegen %.1f px"
-			% [window_end, hub_bottom])
-	if (frame["store"] as Rect2).end.y > float(TableScreen.RESOLUTION.y):
-		push_warning("Lager reicht über den Displayrand: %.1f px"
-			% (frame["store"] as Rect2).end.y)
+	quiet.append((_bank_px["bench"] as Rect2).grow(u))
+	quiet.append(bounds.grow(u))
+	table_screen.store_rect = bounds
+	var bench_rect := workshop.bench_rect() if workshop != null else bounds.merge(_bank_px["area"])
+	if bounds.end.y > hub_bottom + 0.5:
+		push_warning("Die Lager reichen unter den Hub: %.1f gegen %.1f px" % [bounds.end.y, hub_bottom])
+	if bounds.end.y > float(TableScreen.RESOLUTION.y):
+		push_warning("Die Lager reichen über den Displayrand: %.1f px" % bounds.end.y)
 	if bench_rect.end.x > float(TableScreen.RESOLUTION.x) - WORKSHOP_RIGHT_MARGIN:
 		push_warning("Werkstatt reicht über die Anzeige: %.1f px" % bench_rect.end.x)
 	table_screen.set_deck_quiet_rects(quiet)
 	if workshop != null:
-		_place_store_body(workshop)
+		_place_store_bodies(workshop)
 	_free_own_child("WorkshopClickZone")  # eine Neuplatzierung ersetzt sie
 	var hits: Array[Rect2] = workshop.hit_rects() if workshop != null \
 		else [bench_rect] as Array[Rect2]
@@ -2125,6 +2117,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_wheel_drag_input(event)
 		return
 
+	if _store_grab != null:
+		_handle_store_drag_input(event)
+		return
+
 	if shell_drag_active:
 		_handle_shell_drag_input(event)
 		return
@@ -2233,6 +2229,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Die Rückfrage vor dem Beenden nimmt ein Rechtsklick überall zurück.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
 			and camera_rig.mode != CameraRig.Mode.TITLE and _cancel_finish_question():
+		return
+
+	if _try_store_press(event):
 		return
 
 	if event is InputEventMouse and _forward_screen_mouse(event):
@@ -2482,12 +2481,11 @@ func _sync_data_cells() -> void:
 	if workshop == null or not is_instance_valid(workshop) or run == null:
 		_drop_data_cells()
 		return
-	_place_store_body(workshop)
+	_place_store_bodies(workshop)
 
-## Rechtsklick an der Bank (nur an der Werkstatt-Station): über einem Leser fährt sein Riegel
-## heraus und heim, ein gelagerter Stempel geht in den Verschmelzer, dessen Schlitz gibt ihn zurück; sonst
-## dreht der geführte Stempel, egal wo. false = der Klick führt hinaus: nie mit einem Stempel in
-## der Hand und nie über Lesern, Lager und Verschmelzer (daneben getroffen).
+## Rechtsklick an der Bank (nur an der Werkstatt-Station): über einem Platz fährt sein Riegel heraus und heim; sonst
+## dreht der geführte Stempel, egal wo; ohne ihn bekommt ein gelagerter Stempel sein Schloß oder verliert es.
+## false = der Klick führt hinaus: nie mit einem Stempel in der Hand und nie über Plätzen und Lager.
 func _bench_right_click(screen_pos: Vector2) -> bool:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or not bench.visible or bench.ceremony_running():
@@ -2498,19 +2496,19 @@ func _bench_right_click(screen_pos: Vector2) -> bool:
 	if bench.reader_at(pixel) >= 0:
 		bench.right_click(pixel)  # der Riegel unter dem Zeiger fährt heraus und heim
 		return true
-	var stored := table_screen.workshop_window.store_hover_uid_at(pixel)
-	if stored != 0:
-		_sfx(&"pack_pick" if bench.merger().add(stored) else &"card_drop")
-		return true
-	if bench.merger().eject(bench.merger().slot_at(pixel)):
-		return true
 	if bench.can_rotate():
 		bench.right_click(pixel)
 		_sfx(&"pack_pick", 0.0, 1.2)
 		return true
+	var workshop := table_screen.workshop_window
+	var stored := workshop.store_hover_uid_at(pixel)
+	if stored != 0 and run.toggle_kept(stored):
+		workshop.refresh()
+		_sfx(&"pool_latch")
+		return true
 	if bench.aiming():
 		return not camera_rig.workshop_close  # eine Zelle dreht nicht; aus der Nahsicht geht es zurück
-	return bench.merger().covers(pixel) or table_screen.workshop_window.store_rect_global().has_point(pixel)
+	return workshop.store_at(pixel) != null or table_screen.press_bench.cross_rect().has_point(pixel)
 
 ## Die halbe Welt-Ausdehnung eines Display-Rechtecks (x quer, y längs).
 func _pit_half(rect: Rect2) -> Vector2:
@@ -2524,42 +2522,112 @@ func _pit_half(rect: Rect2) -> Vector2:
 # der EINE Abgleich je Bild, _store_stamps_hard der EINE harte Weg.
 
 var _store_hover_uid := 0
-## Der Platz je gelagertem Riegel beim letzten Abgleich (uid -> Vector2i(row, col)).
+## Das Lager unter dem Zeiger (-1 = keines): es leuchtet auch hell, wenn sein Platz voll ist.
+var _store_pointed := -1
+## Der Platz je gelagertem Riegel beim letzten Abgleich (uid -> Vector3i(Lager, row, col)).
 var _store_slots: Dictionary = {}
 
-## Das Pult der Speicherbank (kein Loch). Möbel, idempotent.
-func _place_store_body(workshop: WorkshopView) -> void:
-	if table_screen == null:
-		return
-	var rect := workshop.store_rect_global()
-	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
-		return
-	if store_body == null or not is_instance_valid(store_body):
-		store_body = StampStoreBody.new()
-		store_body.name = "Stempellager"
-		add_child(store_body)
-	store_body.setup(rect, workshop.store_cell_px(), table_screen.pixel_to_world)
-	table_screen.set_raised_floor(rect, StampStoreBody.TOP, &"store")
+## Das gegriffene Lager (null = keines) und der letzte Zeiger darauf.
+var _store_grab: StampStoreView
+var _store_pointer := Vector2.ZERO
 
-## Je Bild: die gelagerten Riegel gegen run.owned_packs und die festen Plätze; was auf der Bank,
+## Druck auf ein Lager an der eigenen Station (true = verbraucht): von da an gehört ihm die Maus bis zum Loslassen.
+func _try_store_press(event: InputEvent) -> bool:
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT or camera_rig.mode != CameraRig.Mode.WORKSHOP \
+			or camera_rig.is_animating or _deck_glass or table_screen == null or table_screen.workshop_window == null:
+		return false
+	var pixel := _screen_pixel(button.position)
+	var store := table_screen.workshop_window.store_at(pixel) if pixel.x >= 0.0 else null
+	if store == null or not _screen_forwards_pixel(pixel, true):
+		return false
+	_store_grab = store
+	_store_pointer = button.position
+	store.press(_band_pixel(button.position))
+	return true
+
+func _handle_store_drag_input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		_store_pointer = (event as InputEventMouse).position
+	var button := event as InputEventMouseButton
+	if button != null and button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
+		_drop_store_grab()
+
+func _drop_store_grab() -> void:
+	var store := _store_grab
+	_store_grab = null
+	if store.pressing():
+		store.release(_band_pixel(_store_pointer))
+
+## Je Bild: das gegriffene Band folgt dem Zeiger; fährt die Kamera weg, rastet es ein.
+func _sync_store_grab() -> void:
+	if _store_grab == null:
+		return
+	if not is_instance_valid(_store_grab):
+		_store_grab = null
+	elif camera_rig.mode != CameraRig.Mode.WORKSHOP or camera_rig.is_animating or not _table_operable():
+		_store_grab.settle_hard()
+		_store_grab = null
+	elif not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_drop_store_grab()
+	else:
+		_store_grab.drag(_band_pixel(_store_pointer))
+
+## Der Display-Pixel unter dem Zeiger auf der Höhe der Bänder, auch neben der Grube.
+func _band_pixel(screen_pos: Vector2) -> Vector2:
+	var from := camera_rig.project_ray_origin(screen_pos)
+	var dir := camera_rig.project_ray_normal(screen_pos)
+	return table_screen.world_to_pixel(from + dir * ((StampStoreBody.DESK - from.y) / dir.y))
+
+## Die Gruben der vier Lager samt Bändern und der Block dazwischen (nur ein neuer Grundriß baut); der Zeiger mißt auf
+## ihrer Höhe. Das Loch reicht bis an die Innenkante des Platzes, das Viertel des Blocks deckt den Rest.
+func _place_store_bodies(workshop: WorkshopView) -> void:
+	if table_screen == null or _bank_px.is_empty() or workshop.stores().is_empty():
+		return
+	while store_bodies.size() < workshop.stores().size():
+		var body := StampStoreBody.new()
+		body.name = "Stempellager%d" % store_bodies.size()
+		add_child(body)
+		store_bodies.append(body)
+	if stamp_block_body == null or not is_instance_valid(stamp_block_body):
+		stamp_block_body = StampBlockBody.new()
+		stamp_block_body.name = "PlatzBlock"
+		add_child(stamp_block_body)
+	stamp_block_body.setup(_bank_px, table_screen.pixel_to_world)
+	var inlets: Array = _bank_px["inlets"]
+	for k in store_bodies.size():
+		var rect: Rect2 = _bank_px["stores"][k]
+		var inlet: Rect2 = inlets[k]
+		store_bodies[k].setup(rect, inlet, workshop.store_cell_px(), workshop.store(k).shelf, table_screen.pixel_to_world)
+		var hole := rect.expand(Vector2(inlet.end.x if inlet.position.x > rect.position.x else inlet.position.x, rect.position.y))
+		table_screen.set_pit(TableScreen.PIT_STORE0 + k, hole)
+		table_screen.set_raised_floor(rect, StampStoreBody.DESK, StringName("store%d" % k))
+	table_screen.set_raised_floor(_bank_px["cross"], StampBlockBody.TOP, &"cross", inlets)
+	table_screen.set_raised_floor(_bank_px["all"], StampBlockBody.ALL_TOP, &"merge_all")
+
+func _store_body_of(uid: int) -> StampStoreBody:
+	var pack := run.pack_by_uid(uid) if run != null else null
+	var k := Pack.shelf_rank(pack) if pack != null else -1
+	return store_bodies[k] if k >= 0 and k < store_bodies.size() and store_bodies[k].built() else null
+
+## Je Bild: Riegel stecken nur auf den GEZEIGTEN Plätzen der Bänder; was auf der Bank,
 ## im Heimflug oder unterwegs ist, fehlt im Lager (sein Fenster dimmt).
 func _sync_store_stamps() -> void:
+	_sync_store_grab()
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if (workshop == null or not is_instance_valid(workshop) or run == null
-			or store_body == null or not store_body.built()):
+			or store_bodies.is_empty() or not store_bodies[0].built()):
 		return
-	var store := workshop.store()
-	store.set_hover(_store_hover_uid)
-	var slots: Array = []
+	workshop.set_hover(_store_hover_uid)
+	var bench := table_screen.press_bench
 	var wanted := {}
-	for row in StampStoreView.ROWS:
-		for col in StampStoreView.COLS:
-			var state := store.slot_state(row, col)
-			slots.append(state)
-			var uid := int(state["uid"])
-			if uid != 0 and not bool(state["away"]):
-				wanted[uid] = Vector2i(row, col)
-	store_body.seat({"slots": slots})
+	for k in store_bodies.size():
+		var store := workshop.store(k)
+		var state := store.body_state()
+		for slot: Dictionary in state["slots"]:
+			if int(slot["uid"]) != 0 and not bool(slot["away"]):
+				wanted[int(slot["uid"])] = Vector3i(k, slot["row"], slot["col"])
+		store_bodies[k].seat(state, store.offset(), bench.store_dimmed(k) and _store_pointed != k)
 	_sync_store_target(workshop)
 	for uid: int in store_stamps.keys():
 		if wanted.has(uid):
@@ -2569,9 +2637,12 @@ func _sync_store_stamps() -> void:
 		_store_slots.erase(uid)
 		if gone != null and is_instance_valid(gone):
 			gone.queue_free()
+	var owned := {}
+	for pack in run.owned_packs:
+		owned[pack.pack_uid] = pack
 	for uid: int in wanted:
-		var at: Vector2i = wanted[uid]
-		var pack := run.pack_by_uid(uid)
+		var at: Vector3i = wanted[uid]
+		var pack: Pack = owned.get(uid)
 		var stick: StampStick = store_stamps.get(uid)
 		# Ohne packs_changed verschwundener Stempel: das Fenster hängt nach, der Riegel geht jetzt.
 		if pack == null:
@@ -2588,17 +2659,26 @@ func _sync_store_stamps() -> void:
 			continue
 		_store_slots[uid] = at
 		var grown := stick.scale
-		stick.global_transform = store_body.slot_pose(at.x, at.y, store_body.slot_out(at.x, at.y))
+		var body := store_bodies[at.x]
+		var out := body.slot_out(at.y, at.z)
+		stick.set_tucked(out <= StampStoreBody.OUT_REST + 0.02)
+		stick.global_transform = body.slot_pose(at.y, at.z, out)
 		stick.scale = grown
+	_rising_packs.clear()  # was ungesehen ankam, steigt später nicht mehr auf
 
-## Ist an der Öffnung gewählt, rahmt das Lager den Platz, auf dem der Riegel landen wird.
+## Ist an der Öffnung gewählt, rahmt sein Lager den Platz, auf dem der Riegel landen wird, ungesehen die Leiste des Bands.
 func _sync_store_target(workshop: WorkshopView) -> void:
 	var pack := pack_choice_view.option_pack(pack_choice_view.selected_index()) \
 		if _pack_choice_modal() and pack_choice_view != null else null
-	var at := {}
-	if pack != null and run.owned_packs.size() < GameRun.STORE_CAPACITY:
-		at = workshop.store().slot_at(workshop.arrival_anchor_px(pack))
-	store_body.mark_target(int(at.get("row", -1)), int(at.get("col", 0)), StampStick.tint_of(pack))
+	for k in store_bodies.size():
+		var body := store_bodies[k]
+		if pack == null or Pack.shelf_rank(pack) != k:
+			body.mark_target(Rect2())
+			continue
+		var store := workshop.store(k)
+		var seat := workshop.arrival_seat(pack)
+		body.mark_target(store.slot_rect(seat["row"], seat["col"]) if bool(seat["visible"])
+			else store.bar_rect(), StampStick.tint_of(pack))
 
 func _spawn_store_stick(uid: int, pack: Pack) -> StampStick:
 	var stick := StampStick.new()
@@ -2615,7 +2695,7 @@ func _spawn_store_stick(uid: int, pack: Pack) -> StampStick:
 ## Ein Riegel steckt im Pult: gelagert, unter der Pult-Oberseite abgeschnitten.
 func _store_stick(stick: StampStick) -> void:
 	stick.set_state(StampStick.STATE_STORED)
-	stick.set_clip(store_body.clip_plane())
+	stick.set_clip(StampStoreBody.clip_plane())
 
 ## Gibt einen gelagerten Riegel an die Bank ab (null = es gab keinen).
 func _take_store_stamp(uid: int) -> StampStick:
@@ -2639,18 +2719,16 @@ func _give_store_stamp(uid: int, stick: StampStick) -> void:
 	_store_stick(stick)
 	store_stamps[uid] = stick
 
-## Wo ein Riegel im Lager steckt (Welt-Lage) und wo sein Maul ist. {} = kein Platz.
+## Wo ein Riegel im Lager steckt (Welt-Lage); sieht man seinen Platz nicht, vor der Leiste des Bands. {} = kein Platz.
 func _store_home(uid: int) -> Dictionary:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop == null or store_body == null or not store_body.built():
+	var body := _store_body_of(uid)
+	if workshop == null or body == null:
 		return {}
-	var at := workshop.store().slot_of(uid)
+	var at := workshop.store_of(run.pack_by_uid(uid)).seat_of(uid)
 	if at.is_empty():
 		return {}
-	var row := int(at["row"])
-	var col := int(at["col"])
-	return {"at": store_body.slot_point(row, col), "seen": true,
-		"pose": store_body.slot_pose(row, col, StampStoreBody.OUT_REST)}
+	return {"pose": body.slot_pose(at["row"], at["col"], StampStoreBody.OUT_REST) if bool(at["visible"]) else body.hidden_pose()}
 
 ## Der EINE harte Weg: jeder Lager-Riegel fort - der nächste Abgleich stellt neu.
 func _store_stamps_hard() -> void:
@@ -2660,14 +2738,47 @@ func _store_stamps_hard() -> void:
 			(body as Node).queue_free()
 	store_stamps.clear()
 	_store_slots.clear()
+	for ash: Variant in _merge_ash:
+		if is_instance_valid(ash):
+			(ash as Node).queue_free()
+	_merge_ash.clear()
 	_store_hover_uid = 0
-	if store_body != null and is_instance_valid(store_body):
-		store_body.settle_hard()
+	_store_grab = null
+	if table_screen != null and table_screen.workshop_window != null:
+		for store in table_screen.workshop_window.stores():
+			store.settle_hard()
+	for body in store_bodies:
+		body.settle_hard()
+
+## Beim Verschmelzen verbrennende Riegel (sie geben sich selbst frei).
+var _merge_ash: Array = []
+
+## VERSCHMELZEN: gebucht ist zuerst; dann brennen die gezeigten Zutaten kurz aus, und die Ergebnisse stehen hell
+## gerahmt schon auf ihren Plätzen.
+func _on_merge_pressed(sorts: Array[String]) -> void:
+	var workshop: WorkshopView = table_screen.workshop_window
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var done := run.merge_all(sorts, workshop.absent_uids(), rng)
+	if done.is_empty():
+		return
+	for pack: Pack in done["victims"]:
+		var stick := _take_store_stamp(pack.pack_uid)
+		if stick != null:
+			_merge_ash.append(stick)
+			stick.burn_out()
+	_merge_ash = _merge_ash.filter(func(ash: Variant) -> bool: return is_instance_valid(ash))
+	var fresh: Array[int] = []
+	for pack: Pack in done["results"]:
+		fresh.append(pack.pack_uid)
+		_rising_packs[pack.pack_uid] = true
+	workshop.mark_fresh(fresh)
+	_sfx(&"card_burnout")
 
 # --- Die EINE Ankunft des Lagers --------------------------------------------
 # Wer auch immer liefert - Laden, Hub-Prämie, Charm, Nebenwette, Hinterzimmer -,
 # die Landung ist derselbe Vorgang: das Licht endet auf dem reservierten Platz
-# (sein Schlitz in der Speicherbank), und dort erscheint der Riegel in seinem Maul.
+# (sein Schlitz im Lager), und dort erscheint der Riegel in seinem Maul.
 
 ## Wohin ein Liefer-Licht fliegt: auf den ANKER seines reservierten Platzes.
 func _pack_arrival_px(workshop: WorkshopView, uid: int) -> Vector2:
@@ -3365,15 +3476,14 @@ func _field_of(lo: Vector2, hi: Vector2) -> Dictionary:
 			(hi.y - lo.y) * 0.5 + TRAY_PIT_SEAM.y),
 	}
 
-## Wie weit der vordere Hohlraum des Vorrats reichen darf: bis vor die Prägebank - darunter
-## liegt die Prägebank.
+## Wie weit der vordere Hohlraum des Vorrats reichen darf: bis vor die Grube der Zahlen.
 func _pool_cavity_reach(field: Dictionary) -> float:
 	if table_screen == null or field.is_empty():
 		return 0.0
 	var workshop: WorkshopView = table_screen.workshop_window
 	if workshop == null or not is_instance_valid(workshop):
 		return 0.0
-	var area := workshop.store_rect_global()
+	var area := workshop.store_rect_global(0)
 	if area.size.x <= 0.0 or area.size.y <= 0.0:
 		return 0.0
 	var at: Vector3 = field["at"]
@@ -5803,18 +5913,20 @@ func _sync_bench_body() -> void:
 			"soul_tint": Essence.by_id(def.essence_id).glow if soul else null,
 			"symbol": Essence.symbol_of(def.essence_id) if soul else "",
 			"rarity": EssenceVial.rarity_of(def.essence_id), "lit": lit, "discharge": bench.discharging()})
-	var readers: Array = []
+	var slots: Array = []
 	for k in PressBenchView.READERS:
 		var state := bench.reader_state(k)
 		# Ein Fenster zeigt erst, wenn sein Riegel steckt.
 		if int(state["uid"]) >= 0 and _bench_gliding.has(int(state["uid"])):
-			state = {"uid": -1, "deny": state.get("deny", 0.0), "discharge": state.get("discharge", false)}
-		readers.append(state)
-	press_bench_body.seat({"bays": bays, "readers": readers, "ghost": bench.ghost_area(), "pins": bench.pin_areas(), "keys": bench.key_state(),
-		"merge_key": bench.merger().key_state(), "tag": bench.tag_state(), "discharge_key": {"shown": bench.discharge_available(), "on": bench.discharge}})
+			state["uid"] = -1
+		slots.append(state)
+	press_bench_body.seat({"bays": bays, "spent": bench.print_lamp(bench.row_of(0)) == 0, "ghost": bench.ghost_area(), "pins": bench.pin_areas(), "keys": bench.key_state(),
+		"tag": bench.tag_state(), "discharge_key": {"shown": bench.discharge_available(), "on": bench.discharge}})
+	if stamp_block_body != null and stamp_block_body.built():
+		stamp_block_body.seat({"slots": slots, "all": bench.all_ready, "armed": bench.armed})
 
-## Baut Sockel, Band und Leser der Bank aus den gemeldeten Rechtecken (nur ein neuer Grundriß
-## baut); über dem Sockel mißt der Zeiger auf seiner Höhe.
+## Baut das Gehäuse der Bank aus den gemeldeten Rechtecken (nur ein neuer Grundriß baut); der Zeiger mißt auf der Höhe
+## von Brett, Schirm und Tasten.
 func _place_press_bench_body() -> void:
 	if table_screen == null or _bank_px.is_empty():
 		return
@@ -5822,10 +5934,12 @@ func _place_press_bench_body() -> void:
 		press_bench_body = PressBenchBody.new()
 		press_bench_body.name = "PressBenchBody"
 		add_child(press_bench_body)
-	press_bench_body.setup(_bank_px, table_screen.pixel_to_world)
-	table_screen.set_raised_floor(_bank_px.get("sockel", Rect2()), PressBenchBody.SOCKEL, &"bench")
+	press_bench_body.setup(_bank_px, table_screen.pixel_to_world, table_screen.display_skin())
+	table_screen.set_raised_floor(_bank_px["bench"], PressBenchBody.SOCKEL, &"bench", [_bank_px["matrix"]])
+	table_screen.set_raised_floor(_bank_px["info"], PressBenchBody.INFO_TOP, &"info")
+	table_screen.set_raised_floor(_bank_px["keys"], PressBenchBody.KEY_TOP, &"keys")
 
-## Baut die Ziffern-Matrix aus dem gemeldeten Grundriß (nur ein neuer baut); über dem Sockel
+## Baut die Ziffern-Matrix aus dem gemeldeten Grundriß (nur ein neuer baut); darin
 ## mißt der Zeiger auf Tastenhöhe.
 func _place_digit_matrix_body() -> void:
 	var bench := table_screen.press_bench if table_screen != null else null
@@ -5872,7 +5986,7 @@ var _press_burned := {}
 func _sync_bench_stamps() -> void:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or run == null or press_bench_body == null or not is_instance_valid(press_bench_body) \
-			or press_bench_body.reader_count() == 0:
+			or stamp_block_body == null or not stamp_block_body.built():
 		return
 	var want := {}
 	for k in PressBenchView.READERS:
@@ -5895,8 +6009,8 @@ func _sync_bench_stamps() -> void:
 			stick.set_pack(pack)
 	_sync_stamp_homing()
 
-## Der Lager-Riegel dieser Karte fliegt vor seinen Leser und gleitet hinein (ohne Lager-Riegel
-## entsteht einer vor dem Leser).
+## Der Lager-Riegel dieser Karte fliegt über seinen Platz und legt sich hinein (ohne Lager-Riegel
+## entsteht einer über dem Platz).
 func _spawn_bench_stamp(uid: int, pack: Pack, reader: int) -> StampStick:
 	var stick := _take_store_stamp(uid)
 	var fresh := stick == null
@@ -5905,7 +6019,7 @@ func _spawn_bench_stamp(uid: int, pack: Pack, reader: int) -> StampStick:
 		stick.name = "Riegel%d" % uid
 		add_child(stick)
 		stick.setup(pack)
-		stick.global_transform = press_bench_body.reader_approach(reader)
+		stick.global_transform = stamp_block_body.slot_approach(reader)
 	stick.clear_clip()
 	stick.set_state(StampStick.STATE_LOOSE)
 	_bench_stamps[uid] = stick
@@ -5915,13 +6029,13 @@ func _spawn_bench_stamp(uid: int, pack: Pack, reader: int) -> StampStick:
 	_sfx(&"card_lift")
 	return stick
 
-## Fährt einen Riegel in Leser reader: im Bogen vor den Schlitz, dann hinein; die Klemme rastet.
+## Legt einen Riegel in Platz reader: im Bogen darüber, dann hinein.
 ## Endzustand zuerst: sein Leser steht sofort, das Fenster folgt beim Einrasten.
 func _plug_bench_stick(stick: StampStick, uid: int, reader: int, fly: bool) -> void:
 	_bench_slots[uid] = reader
 	_bench_gliding[uid] = true
-	var approach := press_bench_body.reader_approach(reader)
-	var seat := press_bench_body.reader_pose(reader)
+	var approach := stamp_block_body.slot_approach(reader)
+	var seat := stamp_block_body.slot_pose(reader)
 	var launched := run
 	var glide := func() -> void:
 		if run != launched or _bench_stamps.get(uid) != stick or int(_bench_slots.get(uid, -1)) != reader:
@@ -5933,6 +6047,7 @@ func _plug_bench_stick(stick: StampStick, uid: int, reader: int, fly: bool) -> v
 			stick.set_state(StampStick.STATE_PLUGGED)
 			_sfx(&"pool_latch"))
 	if fly:
+		stick.clear_clip()
 		stick.arc_to(approach.origin, approach.basis, BENCH_STICK_FLIGHT, CARRY_PEAK, glide)
 	else:
 		stick.global_transform = approach
@@ -5949,7 +6064,7 @@ func _release_bench_stamp(uid: int) -> void:
 	if stick == null or not is_instance_valid(stick):
 		return
 	var pack := run.pack_by_uid(uid) if run != null else null
-	var out := press_bench_body.reader_approach(reader).origin
+	var out := stamp_block_body.slot_approach(reader).origin
 	_sfx(&"pool_release")
 	if pack == null or _press_burned.has(uid):
 		_press_burned.erase(uid)
@@ -5958,15 +6073,15 @@ func _release_bench_stamp(uid: int) -> void:
 			stick.burn_out())
 		return
 	stick.set_pack(pack)  # die Ladungslampen zeigen, was blieb
-	stick.set_state(StampStick.STATE_LOOSE)
 	_bench_stamps_homing[uid] = stick
 	_sync_stamp_homing()
 	var launched := run
 	stick.slide_to(out, BENCH_STICK_GLIDE, func() -> void:
 		if run == launched and _bench_stamps_homing.get(uid) == stick:
+			stick.set_state(StampStick.STATE_LOOSE)
 			_carry_bench_stamp(uid, stick))
 
-## Der Trage-Bogen eines heimkehrenden Riegels (Bank, Verschmelzer) an seinen Lager-Platz.
+## Der Trage-Bogen eines heimkehrenden Riegels an seinen Lager-Platz.
 func _carry_bench_stamp(uid: int, stick: StampStick) -> void:
 	var home := _store_home(uid)
 	if home.is_empty():
@@ -5974,6 +6089,9 @@ func _carry_bench_stamp(uid: int, stick: StampStick) -> void:
 		return
 	var launched := run
 	var pose: Transform3D = home["pose"]
+	if stick.global_position.distance_to(pose.origin) < 0.5:
+		_land_bench_stamp(uid)
+		return
 	stick.arc_to(pose.origin, pose.basis, CARRY_TIME, CARRY_PEAK, func() -> void:
 		if run == launched and _bench_stamps_homing.get(uid) == stick:
 			_land_bench_stamp(uid))
@@ -6016,131 +6134,11 @@ func _bench_stamps_home_hard() -> void:
 	_press_burned.clear()
 	if press_bench_body != null and is_instance_valid(press_bench_body):
 		press_bench_body.settle_hard()
+	if stamp_block_body != null and is_instance_valid(stamp_block_body):
+		stamp_block_body.settle_hard()
 	if digit_matrix_body != null and is_instance_valid(digit_matrix_body):
 		digit_matrix_body.settle_hard()
-	_merger_hard()
 	_sync_stamp_homing()
-
-# --- Der VERSCHMELZER (Plan docs/plan_verschmelzer.md) ------------------------------------------
-# StampMergerView sagt, was steckt; der Körper ist ein Lager-Pult mit einer Reihe. _sync_merger ist
-# der EINE Abgleich je Bild, _merger_hard der EINE harte Weg.
-
-## So lange steigt das Ergebnis aus dem mittleren Schlitz, und dann erst fliegt es heim.
-const MERGE_RISE := 0.55
-const MERGE_SHOW := 1.1
-
-var merger_body: StampStoreBody
-## uid → StampStick, gesteckt oder auf dem Weg dorthin.
-var _merger_stamps := {}
-
-func _place_merger_body() -> void:
-	var merger := table_screen.press_bench.merger()
-	if merger.pult_rect().size.x <= 0.0:
-		return
-	if merger_body == null or not is_instance_valid(merger_body):
-		merger_body = StampStoreBody.new()
-		merger_body.name = "Verschmelzer"
-		add_child(merger_body)
-	merger_body.setup(merger.pult_rect(), merger.cell_px(), table_screen.pixel_to_world,
-		1, StampMergerView.SLOTS)
-	table_screen.set_raised_floor(merger.pult_rect(), StampStoreBody.TOP, &"merger")
-
-func _sync_merger() -> void:
-	var bench := table_screen.press_bench if table_screen != null else null
-	if bench == null or run == null or merger_body == null or not merger_body.built():
-		return
-	var merger := bench.merger()
-	merger_body.visible = bench.visible
-	var laid := merger.laid()
-	for uid: int in _merger_stamps.keys():
-		if not laid.has(uid):
-			_release_merger_stamp(uid)
-	var gliding := {}
-	for k in StampMergerView.SLOTS:
-		var uid := merger.uid_in(k)
-		if uid == 0:
-			continue
-		var stick: StampStick = _merger_stamps.get(uid)
-		if stick == null or not is_instance_valid(stick):
-			stick = _plug_merger_stamp(uid, k)
-		if stick.moving():
-			gliding[uid] = true
-		else:
-			stick.global_transform = merger_body.slot_pose(0, k, merger_body.slot_out(0, k))
-	var pixel := _screen_pixel(get_viewport().get_mouse_position()) if _table_operable() else Vector2(-1, -1)
-	merger.sync_awake()
-	merger_body.seat({"slots": merger.slot_states(pixel, gliding), "awake": merger.awake()})
-
-## Der Lager-Riegel fliegt in Schlitz k und steckt dort wie im Lager.
-func _plug_merger_stamp(uid: int, k: int) -> StampStick:
-	var stick := _take_store_stamp(uid)
-	var pose := merger_body.slot_pose(0, k, StampStoreBody.OUT_REST)
-	_merger_stamps[uid] = stick
-	if stick == null:
-		stick = StampStick.new()
-		stick.name = "Riegel%d" % uid
-		add_child(stick)
-		stick.setup(run.pack_by_uid(uid))
-		stick.global_transform = pose
-		_merger_stamps[uid] = stick
-		_seat_merger_stick(stick)
-		stick.materialize()
-		return stick
-	_sfx(&"card_lift")
-	stick.arc_to(pose.origin, pose.basis, BENCH_STICK_FLIGHT, CARRY_PEAK, func() -> void:
-		_seat_merger_stick(stick)
-		_sfx(&"pool_latch"))
-	return stick
-
-func _seat_merger_stick(stick: StampStick) -> void:
-	stick.set_state(StampStick.STATE_STORED)
-	stick.set_clip(merger_body.clip_plane())
-
-## Ein Riegel verläßt den Verschmelzer: verschmolzen brennt er in seinem Schlitz aus, sonst fliegt er heim.
-func _release_merger_stamp(uid: int) -> void:
-	var stick: StampStick = _merger_stamps.get(uid)
-	_merger_stamps.erase(uid)
-	if stick == null or not is_instance_valid(stick):
-		return
-	if run.pack_by_uid(uid) == null:
-		stick.burn_out()
-		return
-	stick.set_state(StampStick.STATE_LOOSE)
-	_bench_stamps_homing[uid] = stick
-	_sync_stamp_homing()
-	_sfx(&"pool_release")
-	_carry_bench_stamp(uid, stick)
-
-## VERSCHMELZEN: gebucht wird zuerst, dann brennen die drei aus und das Ergebnis steigt aus dem mittleren Schlitz.
-func _on_merge_pressed() -> void:
-	var merger := table_screen.press_bench.merger()
-	var result := run.merge_packs(merger.laid())
-	if result == null:
-		return
-	merger.result_uid = result.pack_uid
-	_sfx(&"card_burnout")
-	if merger_body == null or not merger_body.built():
-		return
-	var stick := StampStick.new()
-	stick.name = "Ergebnis%d" % result.pack_uid
-	add_child(stick)
-	stick.setup(result)
-	stick.global_transform = merger_body.slot_pose(0, 1, 0.0)
-	_fly_stamp_home(stick, result.pack_uid, MERGE_SHOW)
-	_seat_merger_stick(stick)
-	stick.slide_to(merger_body.slot_pose(0, 1, StampStoreBody.OUT_PEEK).origin, MERGE_RISE)
-	table_screen.pack_arrival_flash(merger.pult_rect().get_center(), Pack.rarity_color(result.rarity))
-
-## Der EINE harte Weg: der Verschmelzer leer, seine Riegel fort; das Lager stellt sie neu.
-func _merger_hard() -> void:
-	if table_screen != null and table_screen.press_bench != null:
-		table_screen.press_bench.merger().clear()
-	for stick: Variant in _merger_stamps.values():
-		if is_instance_valid(stick):
-			(stick as Node).queue_free()
-	_merger_stamps.clear()
-	if merger_body != null and is_instance_valid(merger_body):
-		merger_body.settle_hard()
 
 func _handle_tray_drag_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed \
@@ -7449,7 +7447,7 @@ func _handle_zoom_wheel(event: InputEventMouseButton) -> void:
 		last_screen_pixel = Vector2(-1, -1)  # Hover-Verlauf neu ansetzen
 	camera_rig.free_zoom(1.0 if up else -1.0)
 
-## Das Rad dreht an der Werkstatt den geführten Stempel, an der JUKEBOX blättert es die Cover.
+## Das Rad rückt das Band des Lagers unter dem Zeiger, sonst dreht es an der Werkstatt den geführten Stempel; an der JUKEBOX blättert es die Cover.
 func _wheel_station(screen_pos: Vector2, up: bool) -> void:
 	if camera_rig.mode == CameraRig.Mode.JUKEBOX and jukebox != null:
 		jukebox.scroll(-1 if up else 1)
@@ -7464,6 +7462,11 @@ func _wheel_station(screen_pos: Vector2, up: bool) -> void:
 	var pixel := table_screen.pixel_from_ray(camera.project_ray_origin(screen_pos),
 		camera.project_ray_normal(screen_pos))
 	if pixel.x < 0.0:
+		return
+	var store := workshop.store_at(pixel)
+	if store != null:
+		if store.roll(-1 if up else 1):
+			_sfx(&"card_lift")
 		return
 	var bench := table_screen.press_bench
 	if bench != null and bench.visible and bench.can_rotate():
@@ -7535,7 +7538,6 @@ func _process(delta: float) -> void:
 	_sync_jukebox()
 	_sync_bench_dice()  # die Würfel der Prägebank fliegen und klappen auf
 	_sync_bench_stamps()  # und die Stempel liegen in der Hand, auf dem Brett oder im Dock
-	_sync_merger()  # drei davon im Verschmelzer
 	_sync_store_stamps()  # und die übrigen auf ihren Plätzen im Lager
 	_sync_part_hover()  # und der Steckplatz unter dem Zeiger erklärt sich
 	_sync_part_twins()  # und die Zwillinge des gehaltenen Moduls leuchten grün
@@ -7591,11 +7593,12 @@ func _update_workshop_hover() -> void:
 	# Kachel bekäme ohne weitergereichte Bewegung nie ihr mouse_exited.
 	if not workshop.visible or not _table_operable():
 		_sync_pack_hover(0)
-		workshop.sync_hover_at(Vector2(-1, -1))
+		_store_pointed = -1
 		_write_press_bench_hint(Vector2(-1, -1), Vector2.ZERO, 0)
 		if table_screen.press_bench != null and is_instance_valid(table_screen.press_bench):
 			table_screen.press_bench.hover_block(-1)
 			table_screen.press_bench.clear_link()
+			table_screen.press_bench.point_at_store(null)
 		return
 	var mouse := get_viewport().get_mouse_position()
 	var pixel := _screen_pixel(mouse)
@@ -7611,8 +7614,8 @@ func _update_workshop_hover() -> void:
 	var hover_uid := workshop.store_hover_uid_at(pixel)
 	_sync_pack_hover(hover_uid)
 	if bench != null and is_instance_valid(bench):
-		bench.point_at_store(hover_uid != 0 and camera_rig.mode == CameraRig.Mode.WORKSHOP)
-	workshop.sync_hover_at(pixel, hover_uid)
+		bench.point_at_store(run.pack_by_uid(hover_uid) if hover_uid != 0 and camera_rig.mode == CameraRig.Mode.WORKSHOP else null)
+	_store_pointed = workshop.stores().find(workshop.store_at(pixel))
 	_write_press_bench_hint(pixel, mouse, hover_uid)
 
 ## Der INFO-SCHIRM der Prägebank (je Bild): Stempel in der Hand bzw. unter dem Zeiger (Lager
@@ -7622,9 +7625,11 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or not is_instance_valid(bench) or run == null:
 		return
-	var merging := bench.merger().info_at(pixel)
-	if not merging.is_empty():
-		bench.show_text_info(merging)
+	var head := table_screen.workshop_window.merge_info_at(pixel)
+	if head.is_empty():
+		head = table_screen.workshop_window.filter_info_at(pixel)
+	if not head.is_empty():
+		bench.show_text_info(head)
 		return
 	var pack: Pack = run.pack_by_uid(hover_uid) if hover_uid != 0 else null
 	var held := bench.held()
@@ -7634,6 +7639,9 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 		var reader := bench.reader_at(pixel)
 		if reader >= 0:
 			pack = run.pack_by_uid(int(bench.reader_state(reader)["uid"]))
+			if pack == null:
+				bench.show_slot_info(reader)
+				return
 	if pack == null and pixel.x >= 0.0:
 		var on := bench.laid_at(pixel)
 		if int(on["index"]) >= 0:
@@ -7643,24 +7651,23 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 		info["body"] = Pack.stamp_line(pack)
 		var workshop: WorkshopView = table_screen.workshop_window
 		if hover_uid != 0 and workshop != null and is_instance_valid(workshop):
-			var hit := workshop.store().hit_at(pixel)
+			var hit := workshop.store_of(pack).hit_at(pixel)
 			if int(hit.get("uid", 0)) == hover_uid:
 				var cell_hint := StampStoreView.cell_hint_of(pack, int(hit["index"]))
-				if cell_hint != "":
-					info["body"] = cell_hint
-		var reason := bench.merger().deny_text() if hover_uid != 0 else ""
-		if reason == "" and not held.is_empty():
+				# Bei Zahlen sagt die Zeile schon alles, bei Essenzen nur die Wirkung.
+				if cell_hint != "" and Pack.shelf_of(pack) != Engraving.CATEGORY_NUMBER:
+					info["body"] = cell_hint if pack.targets_die() else "%s\n%s" % [info["body"], cell_hint]
+		var reason := ""
+		if not held.is_empty():
 			reason = String(held.get("reason", ""))
 		if reason == "":
 			reason = bench.deny_reason()
 		if reason != "":
 			info["body"] = String(PressBenchView.ERROR_TEXTS.get(reason, reason))
-		elif hover_uid != 0 and bench.readers_full():
-			info["action"] = String(PressBenchView.ERROR_TEXTS["readers"])
-		elif not held.is_empty() and hover_uid == 0:
+		elif hover_uid != 0:
+			info["action"] = bench.store_action(pack)
+		elif not held.is_empty():
 			info["action"] = PressBenchView.STEP_PLACE
-		elif hover_uid != 0 and bench.merger().refusal(hover_uid) == "":
-			info["action"] = StampMergerView.STORE_ACTION
 		bench.show_text_info(info)
 		return
 	if pixel.x >= 0.0:
@@ -7698,8 +7705,6 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 		if bench.done_rect().has_point(pixel):
 			bench.show_done_info()
 			return
-	var workshop_now: WorkshopView = table_screen.workshop_window
-	bench.store_waiting = workshop_now.store_waiting() if workshop_now != null else 0
 	bench.show_idle_info()
 
 ## Der überfahrene Vorrats-Würfel (null = keiner).
@@ -10452,7 +10457,7 @@ func _connect_run() -> void:
 			bench.press_requested.connect(_on_bench_press_requested)
 			bench.docked.connect(func(_uid: int) -> void: _sfx(&"card_drop"))
 			bench.done_pressed.connect(_on_workshop_done)
-			bench.merger().merge_pressed.connect(_on_merge_pressed)
+			table_screen.workshop_window.merge_pressed.connect(_on_merge_pressed)
 		_drop_data_cells()  # die Ware des alten Laufs liegt nicht mehr auf der Bank
 		table_screen.workshop_window.run = run
 		if bench != null:

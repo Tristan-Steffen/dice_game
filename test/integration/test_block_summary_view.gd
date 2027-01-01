@@ -1,6 +1,6 @@
 extends GutTest
 ## Die ZUSAMMENFASSUNG eines Blocks: eine Matrix Ziffer × Würfel (Spalte = Würfel), der Zeiger
-## trifft Spalte und Zeile, darunter EINE Zeile Augen/Essenzen/Material. Gemalt wird nichts.
+## trifft Spalte und Zeile, darunter zwei Zeilen Augen und Essenzen/Material. Gemalt wird nichts.
 
 func _dice() -> Array:
 	var run := GameRun.new_run()
@@ -25,7 +25,7 @@ func test_columns_answer_the_pointer() -> void:
 	assert_gt(view.cell_rect(1, 0).position.x, view.cell_rect(0, 0).position.x)
 	assert_almost_eq(view.cell_rect(1, 0).position.y, view.cell_rect(0, 0).position.y, 0.01)
 	assert_gt(view.cell_rect(0, 1).position.y, view.cell_rect(0, 0).position.y)
-	assert_eq(view.die_at(view.foot_rect().get_center()), -1)
+	assert_eq(view.die_at(view.foot_rect(0).get_center()), -1)
 	assert_eq(view.cell(3, 4)["kind"], "empty", "der leere Sitz")
 	var first := _dice()[0] as DieDefinition
 	assert_eq(int(view.cell(0, 4)["count"]), BlockCardView._count(first, 4))
@@ -33,10 +33,9 @@ func test_columns_answer_the_pointer() -> void:
 	assert_eq(lines.size(), 2)
 	assert_string_starts_with(lines[0], "Augen %d · Schnitt" % BlockCardView.eye_total(_dice()))
 	assert_eq(lines[1], BlockCardView.trait_line(_dice()))
-	assert_eq(view.stat_line(), " · ".join(lines))
 	assert_gte(view.columns_rect().size.y, view.size.y * 0.8, "die Matrix trägt die Höhe")
-	assert_false(view.foot_rect().intersects(view.columns_rect()))
-	assert_lte(view.foot_rect().end.y, view.size.y, "die Zeile im Display")
+	assert_false(view.foot_rect(0).intersects(view.columns_rect()))
+	assert_lte(view.foot_rect(1).end.y, view.size.y, "die Zeilen im Display")
 
 ## Ziffer links und Summe rechts treffen ihre Zeile, nie eine Zelle.
 func test_label_and_total_hit_their_row() -> void:
@@ -82,7 +81,8 @@ func test_body_state_mutes_unused_rows() -> void:
 	assert_eq((state["heads"] as Array).size(), 6)
 	assert_eq(String(state["heads"][0]["text"]), "1")
 	assert_eq(String(state["heads"][3]["tone"]), "muted", "der leere Sitz")
-	assert_eq(String(state["foot"]), view.stat_line())
+	assert_eq(state["heads"][3]["frame"], null)
+	assert_eq(state["foot"], view.lines())
 	view.show_block(dice, 1, 2)
 	cells = view.body_state()["cells"]
 	for seat in 6:

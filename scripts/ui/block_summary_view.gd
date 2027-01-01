@@ -1,22 +1,20 @@
 class_name BlockSummaryView
 extends Control
 ## Die ZIFFERN-MATRIX eines Blocks: End-Ziffer × Würfel (Spalte = Sitz wie auf dem Brett der
-## Prägebank), links die Ziffer, rechts ihre Summe, darunter EINE Zeile Augen/Essenzen/Material.
+## Prägebank), links die Ziffer, rechts ihre Summe, darunter zwei Zeilen Augen und Essenzen/Material.
 ## MELDENDES Fenster: es malt nichts, der Körper ist DigitMatrixBody (table/). Die Rechnung steht
 ## in BlockCardView. VERGLEICH: was ein gesetzter Stempel nimmt, geht golden, was er bringt, kommt grün.
 
 ## Die Summe, wenn sie sich ändert: davor → danach.
 const CHANGE_TEXT := "%d→%d"
-const PAD_SHARE := 0.04
-## Unter dem Brett ist die Höhe knapp.
-const PAD_SHARE_FLAT := 0.015
-## Die Zeile unter der Matrix, als Anteil der Höhe.
-const FOOT_SHARE := 0.09
-## Kopfzeile (Würfel-Nummern) in Zeilenhöhen; Spalten in Würfel-Spaltenbreiten: Ziffer, je
-## Sitz eine, Summe.
-const HEAD_ROWS := 1.15
-const LABEL_COLS := 0.8
-const TOTAL_COLS := 1.0
+const PAD_SHARE := 0.012
+## Die zwei Zeilen unter der Matrix, als Anteil der Höhe.
+const FOOT_SHARE := 0.115
+## Kopfzeile (Würfel-Nummern samt Strich) in Zeilenhöhen; Spalten in Würfel-Spaltenbreiten: Ziffer, je Sitz eine, Summe
+## (breit genug für „10→12“).
+const HEAD_ROWS := 1.5
+const LABEL_COLS := 0.95
+const TOTAL_COLS := 2.1
 
 var _dice: Array = []
 var _before: Array = []
@@ -81,35 +79,23 @@ func columns_rect() -> Rect2:
 	return Rect2(Vector2(pad, pad), Vector2(maxf(size.x - pad * 2.0, 1.0),
 		maxf(size.y * (1.0 - FOOT_SHARE) - pad * 2.0, 1.0)))
 
-## Die Zeile Augen/Essenzen/Material unter der Matrix (lokal).
-func foot_rect() -> Rect2:
+## Die Zeile i (Augen, Essenzen/Material) unter der Matrix (lokal).
+func foot_rect(i: int) -> Rect2:
 	var pad := _pad()
 	var top := columns_rect().end.y
-	return Rect2(Vector2(pad, top), Vector2(maxf(size.x - pad * 2.0, 1.0), maxf(size.y - pad - top, 1.0)))
-
-## Die Spalten-Teilung des Bretts darüber: linker Rand (lokal) und Spaltenbreite; links < 0 = eigene.
-var _board_left := -1.0
-var _board_column := 0.0
-
-func set_board_columns(left: float, column: float) -> void:
-	_board_left = left
-	_board_column = column
-
-func _on_board() -> bool:
-	return _board_left >= 0.0 and _board_column > 0.0
+	var high := maxf(size.y - pad - top, 2.0) * 0.5
+	return Rect2(Vector2(pad, top + high * float(i)), Vector2(maxf(size.x - pad * 2.0, 1.0), high))
 
 func _pad() -> float:
-	return size.y * (PAD_SHARE_FLAT if _on_board() else PAD_SHARE)
+	return size.y * PAD_SHARE
 
 func _columns_left() -> float:
-	return _board_left if _on_board() else columns_rect().position.x + _col_width() * LABEL_COLS
+	return columns_rect().position.x + _col_width() * LABEL_COLS
 
 func _row_height() -> float:
 	return columns_rect().size.y / (HEAD_ROWS + 10.0)
 
 func _col_width() -> float:
-	if _on_board():
-		return _board_column
 	return columns_rect().size.x / (LABEL_COLS + float(die_count()) + TOTAL_COLS)
 
 ## Die Zeile einer Ziffer über die Würfel-Spalten (lokal).
@@ -179,10 +165,6 @@ func lines() -> Array[String]:
 func foot_text() -> String:
 	return BlockCardView.trait_line(shown_dice())
 
-## Die EINE Zeile unter der Matrix.
-func stat_line() -> String:
-	return " · ".join(lines())
-
 ## Der Grundriß für den Körper in Display-Pixeln (origin = Lage des Fensters): plinth, cells
 ## (Sitz × 10 + Ziffer), labels, totals, heads, foot.
 func body_rects(origin: Vector2) -> Dictionary:
@@ -199,19 +181,19 @@ func body_rects(origin: Vector2) -> Dictionary:
 		labels.append(Rect2(label_rect(d).position + origin, label_rect(d).size))
 		totals.append(Rect2(total_rect(d).position + origin, total_rect(d).size))
 	return {"plinth": Rect2(origin, size), "cells": cells, "labels": labels, "totals": totals,
-		"heads": heads, "foot": Rect2(foot_rect().position + origin, foot_rect().size)}
+		"heads": heads, "foot": [Rect2(foot_rect(0).position + origin, foot_rect(0).size), Rect2(foot_rect(1).position + origin, foot_rect(1).size)]}
 
 ## Was der Körper je Bild zeigt: cells (Sitz × 10 + Ziffer: count, before, kind, lit), rows (je
-## Ziffer: total ("" = ungenutzt), unused, lit, tone), heads (text, tone), foot. Töne: ink, muted,
+## Ziffer: total ("" = ungenutzt), unused, lit, tone), heads (text, tone, frame = Farbe des Würfelrahmens), foot (zwei Zeilen). Töne: ink, muted,
 ## hover, comes, goes.
 func body_state() -> Dictionary:
 	var cells: Array = []
 	var heads: Array = []
 	for seat in die_count():
 		var tone := "muted" if seat >= _dice.size() or _dice[seat] == null else "ink"
-		if seat == _hover_row:
-			tone = "hover"
-		heads.append({"text": str(first_number + seat), "tone": tone})
+		var soul: Essence = Essence.by_id(_dice[seat].essence_id) if tone != "muted" else null
+		heads.append({"text": str(first_number + seat), "tone": "hover" if seat == _hover_row else tone,
+			"frame": null if tone == "muted" else (soul.glow if soul != null else Color.TRANSPARENT)})
 		for d in 10:
 			var entry := cell(seat, d)
 			var lit := d == _hover and int(entry["count"]) > 0 \
@@ -229,4 +211,4 @@ func body_state() -> Dictionary:
 			tone = "comes" if total > was else "goes"
 			text = CHANGE_TEXT % [was, total]
 		rows.append({"total": text, "unused": unused, "lit": d == _hover and _hover_row < 0, "tone": tone})
-	return {"cells": cells, "rows": rows, "heads": heads, "foot": stat_line()}
+	return {"cells": cells, "rows": rows, "heads": heads, "foot": lines()}

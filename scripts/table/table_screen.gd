@@ -218,8 +218,8 @@ var _pit_net_cell := 0.0
 ## Display-Glas-Material: bekommt über _sync_reflection_windows die Fenster-
 ## Rechtecke - NUR dort spiegelt das Glas, der Filz dazwischen bleibt matt.
 var _glass_material: ShaderMaterial
-## Die LÖCHER der Anzeige in Display-Pixeln (leeres Rechteck = keins): Platz 0 ist frei
-## (das Lager ist seit der Speicherbank kein Loch mehr), die Möbel stehen in PERMANENT_PITS, die übrigen sind die flüchtigen SCHÄCHTE
+## Die LÖCHER der Anzeige in Display-Pixeln (leeres Rechteck = keins): Platz 0 ist frei,
+## die Möbel stehen in PERMANENT_PITS, die übrigen sind die flüchtigen SCHÄCHTE
 ## der Hebebühnen - offen nur, solange eine Auslage auffährt. Keine Fenster: sie
 ## fressen keinen der MAX_WINDOWS-Plätze und haben eigene Uniforms - ein Loch
 ## spiegelt nicht, es ist weg. EIN Schreiber für Glas UND Filzboden: ein zweiter
@@ -239,7 +239,9 @@ const PIT_LEXIKON := 10
 ## Der LEVEL-SCHACHT in der Mitte des Rads (HubView.shaft_place), offen nur ohne seinen Deckel.
 const PIT_LEVELS := 11
 
-## 12-15 sind frei.
+## Die vier LAGER der Werkstatt, je Platz eines, offen bis unter den Block (PressBenchView.SLOT_SHELVES).
+const PIT_STORE0 := 12
+
 ## Die WÜRFEL-Hebebühne des Vorrats (ihr PARK-Zustand ist das offene PIT, in dem der Träger steht).
 const PIT_POOL := 16
 
@@ -1217,9 +1219,7 @@ func deck_furniture(extra: Array = []) -> Array:
 				kind = PcbDeckView.KIND_MARKET
 			raw.append([entry[0], Rect2(control.position, control.size), kind])
 	if press_bench != null and press_bench.visible:
-		raw.append(["PRÄGEBANK", press_bench.board_side_rect(), PcbDeckView.KIND_MARKET])
-		raw.append(["ZIFFERN", press_bench.matrix_rect(), PcbDeckView.KIND_MARKET])
-		raw.append(["VERSCHMELZER", press_bench.merger().pult_rect(), PcbDeckView.KIND_MARKET])
+		raw.append(["PRÄGEBANK", press_bench.part_rect("bench"), PcbDeckView.KIND_MARKET])
 	if store_rect.size.x > 4.0:
 		raw.append(["LAGER", store_rect, PcbDeckView.KIND_MARKET])
 	raw.append_array(extra)
@@ -1387,6 +1387,7 @@ const PERMANENT_PITS: Array[int] = [
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY, 3, 4, 9,
 	PIT_SOCKET, PIT_ENERGY, PIT_BAR, PIT_LEXIKON, PIT_LEVELS,
+	PIT_STORE0, PIT_STORE0 + 1, PIT_STORE0 + 2, PIT_STORE0 + 3,
 	PIT_SIDE_BET0, PIT_SIDE_BET1, PIT_SIDE_BET2]
 
 func clear_lift_pits() -> void:
@@ -3289,15 +3290,22 @@ func _clear_pit_net() -> void:
 	for child in pit_net_holder.get_children():
 		child.queue_free()
 
-## Erhöhte Decks (Sockel der Theke, Sockel der Prägebank): dort zählt der Zeiger auf IHRER Höhe.
-## key -> [Rect2, lift]; ein leeres Rechteck oder lift <= 0 nimmt den Eintrag fort.
+## Erhöhte und versenkte Flächen (Theke, Gehäuse, Block, Lager): dort zählt der Zeiger auf IHRER Höhe, auch unter Null.
+## key -> [Rect2, lift, cuts], nach lift geordnet, die höchste gewinnt; in cuts ist die Fläche offen. Ein leeres Rechteck
+## oder lift 0 nimmt den Eintrag fort.
 var _raised_floors := {}
 
-func set_raised_floor(rect: Rect2, lift: float, key := &"shop") -> void:
-	if rect.size.x <= 0.0 or rect.size.y <= 0.0 or lift <= 0.0:
-		_raised_floors.erase(key)
-	else:
-		_raised_floors[key] = [rect, lift]
+func set_raised_floor(rect: Rect2, lift: float, key := &"shop", cuts: Array = []) -> void:
+	_raised_floors.erase(key)
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0 or lift == 0.0:
+		return
+	_raised_floors[key] = [rect, lift, cuts]
+	var keys := _raised_floors.keys()
+	keys.sort_custom(func(a: StringName, b: StringName) -> bool: return float(_raised_floors[a][1]) < float(_raised_floors[b][1]))
+	var sorted := {}
+	for each: StringName in keys:
+		sorted[each] = _raised_floors[each]
+	_raised_floors = sorted
 
 func pixel_from_ray(origin: Vector3, direction: Vector3) -> Vector2:
 	if absf(direction.y) < 0.0001:
@@ -3313,8 +3321,12 @@ func pixel_from_ray(origin: Vector3, direction: Vector3) -> Vector2:
 			hit = deep
 	for raised: Array in _raised_floors.values():
 		var high := origin + direction * ((_surface_y + float(raised[1]) - origin.y) / direction.y)
-		if (raised[0] as Rect2).has_point(world_to_pixel(high)):
-			hit = high
+		var at := world_to_pixel(high)
+		# Ins Loch fällt nur, wessen Strahl auch durch seine Öffnung geht.
+		if not (raised[0] as Rect2).has_point(at) or (float(raised[1]) < 0.0 and not (raised[0] as Rect2).has_point(world_to_pixel(origin + direction * t))) \
+				or (raised[2] as Array).any(func(cut: Rect2) -> bool: return cut.has_point(at)):
+			continue
+		hit = high
 	var pixel := world_to_pixel(hit)
 	if pixel.x < 0.0 or pixel.y < 0.0 or pixel.x > float(size.x) or pixel.y > float(size.y):
 		return Vector2(-1, -1)

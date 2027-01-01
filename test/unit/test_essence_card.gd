@@ -13,7 +13,7 @@ func test_every_soul_has_its_card() -> void:
 		assert_true(card.targets_die())
 		assert_true(card.needs_placement())
 		assert_false(card.blind_allowed(), "nur genau")
-		assert_eq(Pack.shelf_of(card), Pack.SHELF_SPECIAL)
+		assert_eq(Pack.shelf_of(card), Pack.SHELF_ESSENCE)
 		assert_eq(card.price, int(Pack.ESSENCE_CARD_PRICES[essence.rarity]))
 		assert_eq(Pack.stamp_line(card), "Essenz · 1 Ladung", "die Seltenheit steht im Titel, nicht doppelt")
 		assert_eq(Essence.rarity_name(essence.rarity), Pack.rarity_name(card.rarity), "EIN Wort je Seltenheit")
@@ -23,7 +23,7 @@ func test_every_soul_has_its_card() -> void:
 func test_soul_cards_are_no_stake_and_no_shelf_ware() -> void:
 	assert_false(Pack.regular(Pack.essence_card(Essence.NEON)))
 
-func test_soul_cards_sort_behind_the_other_specials_by_rarity_then_id() -> void:
+func test_soul_cards_are_their_own_sort_before_the_specials_the_rarest_first() -> void:
 	var run := GameRun.new_run()
 	var legendary := ""
 	var common := ""
@@ -39,13 +39,12 @@ func test_soul_cards_sort_behind_the_other_specials_by_rarity_then_id() -> void:
 	run.grant_pack(Pack.number_pack())
 	var specials: Array[Pack] = []
 	for pack in run.owned_packs:
-		if Pack.shelf_of(pack) == Pack.SHELF_SPECIAL:
+		if Pack.shelf_rank(pack) >= 2:
 			specials.append(pack)
 	assert_eq(specials.size(), 4)
-	assert_false(specials[0].targets_die())
-	assert_false(specials[1].targets_die())
-	assert_eq(specials[2].essence_id, common, "die gewöhnliche zuerst")
-	assert_eq(specials[3].essence_id, legendary)
+	assert_eq(specials[0].essence_id, legendary)
+	assert_eq(specials[1].essence_id, common)
+	assert_eq([Pack.shelf_of(specials[2]), Pack.shelf_of(specials[3])], [Pack.SHELF_SPECIAL, Pack.SHELF_SPECIAL])
 
 func test_the_unique_lock_counts_cards_and_dice() -> void:
 	var run := GameRun.new_run()

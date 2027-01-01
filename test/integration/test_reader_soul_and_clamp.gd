@@ -20,13 +20,19 @@ func before_each() -> void:
 	run.bench_block = ROW  # die Bank trägt Block ROW
 	view = PressBenchView.new()
 	add_child_autofree(view)
-	view.place(POOL, U, 0.0, EDGE)
+	view.place(POOL, U, EDGE)
 	view.set_run(run)
 
 func _rng() -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	return rng
+
+## Der Joker ist vorher scharf, wenn der eigene Platz schon trägt.
+func _plug(uid: int) -> bool:
+	if not view.reserved_uids().has(uid):
+		view.set_armed(view.readers()[view.target_of(run.pack_by_uid(uid))] >= 0)
+	return view.pick_up(uid)
 
 func _reader_of(uid: int) -> int:
 	for k in PressBenchView.READERS:
@@ -36,7 +42,7 @@ func _reader_of(uid: int) -> int:
 
 func test_a_soul_in_a_reader_picks_its_column_and_presses() -> void:
 	var soul := run.grant_pack(Pack.essence_card(Essence.ARGON))
-	assert_true(view.pick_up(soul.pack_uid), "die Essenz steckt")
+	assert_true(_plug(soul.pack_uid), "die Essenz steckt")
 	assert_ne(_reader_of(soul.pack_uid), -1, "in einem Leser")
 	assert_eq(view.active_uid(), soul.pack_uid, "und ist aktiv")
 	var over := view.soul_rect(2).get_center()
@@ -59,7 +65,7 @@ func test_a_soul_in_a_reader_picks_its_column_and_presses() -> void:
 
 func test_a_click_anywhere_in_the_column_seats_the_soul_above_it() -> void:
 	var soul := run.grant_pack(Pack.essence_card(Essence.ARGON))
-	view.pick_up(soul.pack_uid)
+	_plug(soul.pack_uid)
 	var cell := view.board_cell_rect(Vector2i(4, 3)).get_center()
 	view.hover_at(cell)
 	assert_eq(String(view.held()["over"]), "soul", "auch über dem Brett gilt die Spalte")
@@ -69,14 +75,14 @@ func test_a_click_anywhere_in_the_column_seats_the_soul_above_it() -> void:
 
 func test_the_clamp_takes_a_reader_without_placement_and_presses_free() -> void:
 	var clamp := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
-	assert_true(view.pick_up(clamp.pack_uid), "die Klemme steckt")
+	assert_true(_plug(clamp.pack_uid), "die Klemme steckt")
 	assert_ne(_reader_of(clamp.pack_uid), -1, "in einem Leser")
 	var number := Pack.number_pack()
 	number.stamp = BossStamp.make(BossStamp.PUNKT, [StampNet.value_cell(2)])
 	number.charges = 1
 	number.charges_max = 1
 	run.grant_pack(number)
-	view.pick_up(number.pack_uid)
+	_plug(number.pack_uid)
 	var at := view.board_cell_rect(Vector2i(0, 0)).get_center()
 	view.hover_at(at)
 	assert_true(view.click(at))
@@ -90,21 +96,10 @@ func test_the_clamp_takes_a_reader_without_placement_and_presses_free() -> void:
 	assert_eq(run.presses_left(), before)
 	assert_true(run.press_allowed(), "es darf noch einmal geprägt werden")
 
-func test_soul_and_clamp_count_against_the_readers() -> void:
-	run.grant_pack(Pack.essence_card(Essence.ARGON))
-	var uids: Array[int] = []
-	uids.append(run.owned_packs.back().pack_uid)
-	uids.append(run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid)
-	var number := Pack.number_pack()
-	number.charges = 1
-	uids.append(run.grant_pack(number).pack_uid)
-	var second := Pack.number_pack()
-	second.charges = 1
-	uids.append(run.grant_pack(second).pack_uid)
-	for uid in uids:
-		assert_true(view.pick_up(uid))
-	assert_true(view.readers_full(), "4/4")
-	var fourth := Pack.number_pack()
-	fourth.charges = 1
-	assert_false(view.pick_up(run.grant_pack(fourth).pack_uid))
-	assert_eq(view.deny_reason(), "readers")
+func test_soul_and_clamp_each_take_their_slot() -> void:
+	var soul := run.grant_pack(Pack.essence_card(Essence.ARGON))
+	var clamp := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
+	assert_true(_plug(soul.pack_uid))
+	assert_true(_plug(clamp.pack_uid))
+	assert_eq(_reader_of(soul.pack_uid), 2)
+	assert_eq(_reader_of(clamp.pack_uid), PressBenchView.JOKER, "Sonderbestand paßt nur in den Joker")

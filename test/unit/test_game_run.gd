@@ -249,7 +249,7 @@ func test_pack_by_uid_finds_its_pack_and_survives_tidy():
 	assert_eq(run.pack_by_uid(uid).type, Pack.TYPE_MATERIAL)
 	assert_null(run.pack_by_uid(999), "unbekannte uid = kein Paket")
 
-func test_tidy_packs_sorts_by_shelf_then_content_then_uid():
+func test_tidy_packs_sorts_by_shelf():
 	run.grant_packs([Pack.material_pack(), Pack.number_pack(),
 		Pack.catalyst(Pack.CATALYST_GROUND), Pack.number_pack()] as Array[Pack])
 	run.tidy_packs()
@@ -259,8 +259,6 @@ func test_tidy_packs_sorts_by_shelf_then_content_then_uid():
 	assert_eq(shelves, [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_NUMBER,
 		Engraving.CATEGORY_MATERIAL, Pack.SHELF_SPECIAL] as Array[String],
 		"Sortenfolge = SHELF_ORDER")
-	assert_lt(run.owned_packs[0].pack_uid, run.owned_packs[1].pack_uid,
-		"gleicher Inhalt: die uid bricht den Gleichstand")
 
 ## Seltenheit geht vor Material, damit Gleichseltene nebeneinander liegen.
 func test_a_sort_is_ordered_by_rarity_first():
@@ -270,8 +268,18 @@ func test_a_sort_is_ordered_by_rarity_first():
 	var rarities: Array[int] = []
 	for pack in run.owned_packs:
 		rarities.append(pack.rarity)
-	assert_eq(rarities, [Pack.RARITY_COMMON, Pack.RARITY_RARE, Pack.RARITY_LEGENDARY,
-		Pack.RARITY_COMMON, Pack.RARITY_UNCOMMON, Pack.RARITY_EPIC] as Array[int], "erst die Zahlen, dann das Material")
+	assert_eq(rarities, [Pack.RARITY_LEGENDARY, Pack.RARITY_RARE, Pack.RARITY_COMMON,
+		Pack.RARITY_EPIC, Pack.RARITY_UNCOMMON, Pack.RARITY_COMMON] as Array[int], "erst die Zahlen, dann das Material")
+
+## Das Beste steht vorn: nach der Seltenheit die Ladungen, dann die Stärke, zuletzt die uid.
+func test_charges_then_strength_then_uid_order_a_rarity():
+	var made: Array[Pack] = []
+	for spec: Array in [[2, 1], [9, 1], [1, 3], [2, 1]]:
+		var pack := Pack.number_pack()
+		pack.stamp = BossStamp.make(BossStamp.PUNKT, [StampNet.value_cell(spec[0])])
+		pack.charges = spec[1]
+		made.append(run.grant_pack(pack))
+	assert_eq(run.owned_packs, [made[2], made[1], made[0], made[3]] as Array[Pack])
 
 ## Das Magazin ist IMMER nach Typ sortiert (Spieler-Wunsch 2026-10-28): eine
 ## Lieferung landet unter ihresgleichen, ohne Aufräum-Doppelklick - Material-Stempel
@@ -294,6 +302,7 @@ func test_a_delivery_lands_among_its_own_type():
 
 func _material_card(material_id: String) -> Pack:
 	var pack := Pack.material_pack()
+	pack.charges = 1
 	var cells: Array[Dictionary] = [StampNet.material_cell(material_id),
 		StampNet.material_cell(material_id)]
 	pack.stamp = BossStamp.make(BossStamp.PAAR, cells)
@@ -308,7 +317,7 @@ func test_the_sort_decides_the_tray():
 	var special := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 	assert_eq(run.pack_tray_of(number.pack_uid), 0, "Zahlen liegen im ersten Tablett")
 	assert_eq(run.pack_tray_of(material.pack_uid), 1)
-	assert_eq(run.pack_tray_of(special.pack_uid), 2, "der Sonderbestand im letzten")
+	assert_eq(run.pack_tray_of(special.pack_uid), 3, "der Sonderbestand im letzten")
 	assert_eq(run.pack_tray_of(999), -1, "ein unbekanntes Paket liegt nirgends")
 
 ## Der PLATZ ist der Rang unter den Paketen DERSELBEN Sorte, in Listenordnung.
@@ -340,23 +349,12 @@ func test_a_consumed_pack_closes_only_its_own_tray():
 func test_the_next_spot_is_the_end_of_its_type():
 	run.grant_packs([Pack.number_pack(), Pack.number_pack(),
 		_material_card(DieMaterial.GLASS)] as Array[Pack])
-	assert_eq(run.next_pack_spot(Pack.number_pack()), Vector2i(0, 2))
+	assert_eq(run.next_pack_spot(run.owned_packs[1]), Vector2i(0, 2))
 	assert_eq(run.next_pack_spot(_material_card(DieMaterial.GLASS), 2), Vector2i(1, 3))
 	assert_eq(run.next_pack_spot(_material_card(DieMaterial.BONE)), Vector2i(1, 0),
 		"Knochen sortiert vor Glas")
-	assert_eq(run.next_pack_spot(Pack.operator_pack(StampNet.OP_DOUBLER)), Vector2i(2, 0),
+	assert_eq(run.next_pack_spot(Pack.operator_pack(StampNet.OP_DOUBLER)), Vector2i(3, 0),
 		"ein Operator ist Sonderbestand")
-
-## Freie Quellen zerfallen nie; nur der KAUF hält am vollen Lager (STORE_CAPACITY).
-func test_free_grants_never_fizzle_but_a_full_store_stops_the_purchase():
-	for i in 120:
-		assert_not_null(run.grant_pack(Pack.number_pack()), "Platz %d" % i)
-	run.money = 500
-	var before := run.money
-	assert_false(run.purchase_pack(Pack.number_pack(), 5))
-	assert_eq(run.money, before, "am vollen Lager wird nichts gebucht")
-	assert_eq(run.owned_packs.size(), GameRun.STORE_CAPACITY, "das Lager ist voll")
-	assert_eq(run.store_waiting_count(), 120 - GameRun.STORE_CAPACITY, "der Rest wartet")
 
 func test_a_multi_grant_lands_everything():
 	var landed := run.grant_packs([Pack.number_pack(), Pack.material_pack(),
@@ -365,15 +363,6 @@ func test_a_multi_grant_lands_everything():
 	for pack in landed:
 		assert_not_null(pack, "nichts zerfällt")
 	assert_eq(run.owned_packs.size(), 4)
-
-func test_the_pot_never_fizzles_on_a_full_store():
-	for i in GameRun.STORE_CAPACITY:
-		run.grant_pack(Pack.number_pack())
-	Drive.win(run)
-	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
-	run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_COMMON))
-	assert_false(run.take_pot().is_empty(), "ein volles Lager sperrt nichts")
-	assert_eq(run.store_waiting_count(), 1, "die Ware wartet")
 
 # --- Testhilfen: Zufallsmaterialien (Testmodus) ----------------------------------
 

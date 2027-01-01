@@ -20,8 +20,8 @@ const WORSE_TONE := Color(1.0, 0.42, 0.38)
 const COMPARE_SOUL_SHARE := 0.28
 const COMPARE_STATS_SHARE := 0.18
 ## ZEILEN: die Anteile von Essenz und Augen an der Höhe, den Rest tragen die Seiten.
-const SOUL_ROW_SHARE := 0.4
-const STATS_ROW_SHARE := 0.2
+const SOUL_ROW_SHARE := 0.35
+const STATS_ROW_SHARE := 0.17
 
 var _def: DieDefinition
 ## Der ersetzte Würfel im VERGLEICH (null = kein Vergleich).
@@ -184,7 +184,7 @@ func _build_soul_tall(rect: Rect2) -> void:
 	var left := pad * 2.2 + side
 	var beside := rect.size.x - left - pad
 	_text(slot, "Seltenheit", Essence.rarity_name(essence.rarity), Rect2(Vector2(left, pad),
-		Vector2(beside, side * 0.36)), CAPTION_COLOR, false, side * 0.24).horizontal_alignment \
+		Vector2(beside, side * 0.36)), CAPTION_COLOR, false, side * 0.34).horizontal_alignment \
 		= HORIZONTAL_ALIGNMENT_LEFT
 	_text(slot, "Name", essence.display_name, Rect2(Vector2(left, pad + side * 0.36),
 		Vector2(beside, side * 0.6)), glow, false, side * 0.42).horizontal_alignment \
@@ -333,7 +333,7 @@ func _build_faces_compare(rect: Rect2) -> void:
 		var had := digit_count(_old, digit)
 		var y := top + row_h * float(i)
 		_text(slot, "Augen%d" % i, str(digit), Rect2(Vector2(pad * 0.5, y),
-			Vector2(label_w, row_h)), Color.WHITE, true, row_h * 0.7)
+			Vector2(label_w, row_h)), Color.WHITE, true, row_h * (0.95 if tall() else 0.7))
 		for k in 6:
 			var fill := PIP_OFF
 			if k < faces.size():
@@ -372,7 +372,7 @@ func _build_faces(rect: Rect2) -> void:
 		var faces: Array = groups[i][1]
 		var y := top + row_h * float(i)
 		_text(slot, "Augen%d" % i, str(value), Rect2(Vector2(pad * 0.5, y),
-			Vector2(label_w, row_h)), Color.WHITE, true, row_h * 0.7)
+			Vector2(label_w, row_h)), Color.WHITE, true, row_h * (0.95 if tall() else 0.7))
 		for k in 6:
 			var fill := PIP_OFF
 			if k < faces.size():
@@ -417,17 +417,31 @@ func _build_stats(rect: Rect2) -> void:
 
 func _stat(stat_name: String, rect: Rect2, value: String, caption: String) -> void:
 	var slot := _panel(stat_name, rect, NUMBER_BG, NUMBER_RIM, 3.0)
+	if tall():
+		_stat_beside(slot, value, Color.WHITE, caption.replace(" ges", "\nges").replace(" Seite", "\nSeite"))
+		return
 	_text(slot, "Wert", value, Rect2(Vector2(0, rect.size.y * 0.04),
 		Vector2(rect.size.x, rect.size.y * 0.66)), Color.WHITE, true, rect.size.y * 0.56)
 	_text(slot, "Einheit", caption, Rect2(Vector2(0, rect.size.y * 0.7),
 		Vector2(rect.size.x, rect.size.y * 0.24)), Color(0.67, 0.7, 0.84), false,
 		rect.size.y * 0.16)
 
+## In der flachen Zeile steht die Einheit NEBEN dem Wert, darunter wäre sie unlesbar klein.
+func _stat_beside(slot: Control, value: String, tone: Color, caption: String) -> void:
+	var box := slot.size
+	_text(slot, "Wert", value, Rect2(Vector2(box.x * 0.04, 0.0), Vector2(box.x * 0.44, box.y)), tone, true, box.y * 0.66)
+	for i in 2:
+		_text(slot, "Einheit%d" % i, caption.get_slice("\n", i), Rect2(Vector2(box.x * 0.5, box.y * (0.1 + 0.4 * float(i))),
+			Vector2(box.x * 0.48, box.y * 0.4)), Color(0.67, 0.7, 0.84), false, box.y * 0.34).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
 ## VERGLEICH: groß der neue Wert (grün besser, rot schlechter), darunter golden der alte.
 func _stat_compare(stat_name: String, rect: Rect2, value: String, before: String, trend: float,
 		caption: String) -> void:
 	var slot := _panel(stat_name, rect, NUMBER_BG, NUMBER_RIM, 3.0)
 	var tone := Color.WHITE if trend == 0.0 else (NEW_TONE if trend > 0.0 else WORSE_TONE)
+	if tall():
+		_stat_beside(slot, value, tone, caption.replace(" ges", "\nges").replace(" Seite", "\nSeite") if trend == 0.0 else "%s\nstatt %s" % [caption.get_slice(" ", 0), before])
+		return
 	_text(slot, "Wert", value, Rect2(Vector2(0, rect.size.y * 0.02),
 		Vector2(rect.size.x, rect.size.y * 0.5)), tone, true, rect.size.y * 0.44)
 	_text(slot, "Vorher", "jetzt " + before, Rect2(Vector2(0, rect.size.y * 0.5),

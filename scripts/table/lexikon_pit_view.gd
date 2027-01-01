@@ -143,28 +143,7 @@ func _box(part: String, box_size: Vector3, pos: Vector3, material: Material) -> 
 
 ## Ein Verlauf ins Dunkle: alphas von oben (lokal +Y) nach unten, gleich verteilt.
 func _shade(part: String, quad_size: Vector2, pos: Vector3, turn: Basis, alphas: PackedFloat32Array) -> void:
-	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array(range(alphas.size()).map(func(i: int) -> float: return i / float(alphas.size() - 1)))
-	ramp.colors = PackedColorArray(Array(alphas).map(func(a: float) -> Color: return Color(DARK, a)))
-	var look := GradientTexture2D.new()
-	look.gradient = ramp
-	look.width = 4
-	look.height = 128
-	look.fill_to = Vector2(0.0, 1.0)
-	var mesh := QuadMesh.new()
-	mesh.size = quad_size
-	var node := MeshInstance3D.new()
-	node.name = part
-	node.mesh = mesh
-	var m := _lit(Color.WHITE)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_texture = look
-	m.render_priority = 8  # über Glas und Schrift der Körper dahinter
-	node.material_override = m
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	node.transform = Transform3D(turn, pos)
+	StationParts.shade(self, part, quad_size, pos, turn, alphas, DARK, 8)  # über Glas und Schrift der Körper dahinter
 
 static func _lit(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

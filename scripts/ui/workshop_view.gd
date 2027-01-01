@@ -1,33 +1,21 @@
 class_name WorkshopView
 extends Panel
-## Die WERKSTATT: rechts am Pool die PRÄGEBANK (PressBenchView, ein eigenes Fenster) samt
-## Brett, Lesern und Streifen, darunter das STEMPELLAGER (StampStoreView). Dieses Fenster trägt das
-## Lager und meldet die Kette (drum_layout); welche Karte in der Hand liegt, führt die Bank.
+## Die WERKSTATT (Plan docs/plan_werkstatt_kreuz.md): rechts am Pool die PRÄGEBANK (PressBenchView, ein eigenes Fenster)
+## mit Gehäuse und Block, um den Block die vier LAGER (StampStoreView), je Sorte eines. Dieses Fenster trägt die Lager,
+## meldet die Kette (drum_layout) und sagt dem Block, was darin liegt.
 
 ## Das Fenster hat sich neu gelegt: die Körper ziehen nach.
 signal layout_changed
 ## Eine Karte hat die Bank verlassen und geht heim ins Lager. Gebucht ist da längst.
 signal pack_unslotted(slot_index: int, uid: int)
+## VERSCHMELZEN gedrückt: gebucht wird in scene_root, denn die Körper sollen es zeigen.
+signal merge_pressed(sorts: Array[String])
 
 const TEXT_COLOR := Color(1.35, 1.35, 1.3)
 const MUTED_COLOR := Color(0.75, 0.78, 0.9)
 const GOLD := Color("#ffd319")
 ## So viele u ist eine Würfelfläche breit.
 const U_PER_FACE := 11.0
-## Fuge zwischen Streifen und Lager, in u.
-const DRUM_SHELF_GAP := 4.0
-## Fuge zwischen Info-Schirm und Lager darunter, in u.
-## Die Matrix unter den Lesern: Luft darüber, Höhe (eine Zeile trägt noch lesbare Schrift), Überstand
-## links für die Ziffern und rechts für die Summen, beides in den Fugen des Bretts.
-const MATRIX_AIR_UNITS := 4.5
-const MATRIX_UNITS := 65.0
-const MATRIX_LEFT_UNITS := 8.4
-const MATRIX_RIGHT_UNITS := 8.4
-## ENDZIFFER ist ein Schalter neben der Matrix, schmaler als eine Handlung.
-const DIGITS_SHARE := 0.62
-const MERGE_KEY_SHARE := 1.25
-const MERGE_GAP_UNITS := 2.0
-const INFO_GAP := PressBenchView.COLUMN_GAP_UNITS
 ## Rückfall-Zelle des Lagers ohne gemeldete Würfelkante, in u.
 const CELL_FALLBACK_UNITS := 14.4
 
@@ -38,6 +26,7 @@ var run: GameRun:
 		if run != null and run.packs_changed.is_connected(refresh):
 			run.packs_changed.disconnect(refresh)
 		_pending_arrivals.clear()  # Lieferungen des alten Laufs verfallen
+		mark_fresh([])
 		run = value
 		if run != null:
 			run.packs_changed.connect(refresh)
@@ -51,15 +40,18 @@ var bench: PressBenchView:
 		if bench != null and bench.plan_changed.is_connected(_on_plan_changed):
 			bench.plan_changed.disconnect(_on_plan_changed)
 			bench.card_returned.disconnect(_on_card_returned)
-			bench.merger().changed.disconnect(refresh)
+			bench.stop_pressed.disconnect(_on_stop_pressed)
+			bench.merge_pressed.disconnect(merge_pressed.emit)
 		bench = value
 		if bench != null:
 			bench.plan_changed.connect(_on_plan_changed)
 			bench.card_returned.connect(_on_card_returned)
-			bench.merger().changed.connect(refresh)
+			bench.stop_pressed.connect(_on_stop_pressed)
+			bench.merge_pressed.connect(merge_pressed.emit)
 		_on_plan_changed()
 
-var _store: StampStoreView
+## Je Platz der Bank sein Lager (PressBenchView.SLOT_SHELVES).
+var _stores: Array[StampStoreView] = []
 ## Die KETTE in Display-Pixeln (drum_layout), gemeldet von scene_root (leer = ungemeldet).
 var drum_frame: Dictionary = {}:
 	set(value):
@@ -71,7 +63,6 @@ var drum_frame: Dictionary = {}:
 var _pending_arrivals: Dictionary = {}
 ## Stempel auf dem Heimflug (gemeldet von scene_root).
 var _homing: Array[int] = []
-var _hover_pack_uid := 0
 
 ## Gesperrt, sobald die Etappe läuft.
 var editing_locked: bool = false:
@@ -79,8 +70,8 @@ var editing_locked: bool = false:
 		if editing_locked == value:
 			return
 		editing_locked = value
-		if value and bench != null:
-			bench.merger().clear()  # die Etappe beginnt: was noch steckt, geht heim
+		if value:
+			mark_fresh([])
 		refresh()
 ## Die Maßeinheit u (0 = Fensterbreite/100).
 var unit_px := 0.0:
@@ -101,9 +92,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = false
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	_store = StampStoreView.new()
-	_store.stamp_pressed.connect(_on_stamp_pressed)
-	add_child(_store)  # direktes Kind: das Lager liegt neben dem Inhalt
+	for shelf in PressBenchView.SLOT_SHELVES:
+		var store := StampStoreView.new(shelf)
+		store.stamp_pressed.connect(_on_stamp_pressed)
+		add_child(store)
+		_stores.append(store)
 	refresh()
 
 ## Wie hoch ein umbrochener Block WIRKLICH steht (bricht notfalls im Wort, zählt den
@@ -118,80 +111,33 @@ static func text_block_lines(font: Font, text: String, width: float, px: int) ->
 	return maxi(int(round(block.y / line)), 1)
 
 func refresh() -> void:
-	if not is_inside_tree() or _store == null:
+	if not is_inside_tree() or _stores.is_empty():
 		return
-	var rect := store_rect()
-	_store.position = rect.position
-	_store.size = rect.size
-	_store.cell = store_cell_px()
-	_store.locked = store_locked()
-	_store.set_packs(run.owned_packs if run != null else [])
-	if bench != null and is_instance_valid(bench):
-		bench.merger().prune()
-		bench.merger().locked = store_locked()
-	_store.set_absent(absent_uids())
+	var away := absent_uids()
+	for k in _stores.size():
+		var store := _stores[k]
+		var rect := store_rect(k)
+		store.position = rect.position
+		store.size = rect.size
+		store.cell = store_cell_px()
+		store.locked = store_locked()
+		store.set_absent(away)
+		store.set_packs(run.owned_packs if run != null else [])
+	_tell_bench()
 	layout_changed.emit()
 
 # --- Die KETTE ---------------------------------------------------------------------
 
-## Die ganze Kette in Display-px: die BANK samt Streifen aus PressBenchView.layout, darunter
-## das STEMPELLAGER (Zelle = die_edge, die Brettzelle; ist pit_floor gesetzt, endet sein Fenster
-## mindestens dort). bounds ist das Fenster: Streifen und Lager. rise = so weit steht die Fassung
-## des Vorrats über seinem Loch. right_edge: bis dorthin darf die rechte Spalte (Tasten,
-## Info-Schirm) reichen; 0 = der Info-Schirm bleibt im Streifen.
-static func drum_layout(pool: Rect2, die_edge: float, u: float, pit_floor := 0.0,
-		rise := 0.0, right_edge := 0.0) -> Dictionary:
-	var bank := PressBenchView.layout(pool, u, 0.0, die_edge, rise, right_edge)
-	var strip: Rect2 = bank["strip"]
-	var cell := die_edge if die_edge > 0.0 else u * CELL_FALLBACK_UNITS
-	var size := StampStoreView.size_for(cell)
-	var store_y := strip.end.y + u * DRUM_SHELF_GAP
-	if pit_floor > 0.0:
-		store_y = maxf(pit_floor - size.y, store_y)
-	var store := Rect2(Vector2(pool.position.x, store_y), size)
-	var bounds := strip.merge(store)
-	# Der Grundriß im Spiel (Plan docs/plan_werkstatt_ordnung.md): links Vorrat und Lager, in der
-	# Mitte Brett, Leser und Matrix, rechts die Tasten. Lager, Matrix und FERTIG enden bündig.
-	var info: Rect2 = bank["info"]
-	if info.position.y < strip.position.y:
-		var board: Rect2 = bank["board"]
-		var press: Rect2 = bank["press"]
-		var gap := u * INFO_GAP
-		var lips: Rect2 = (bank["lips"] as Array)[0]
-		var matrix_y := lips.end.y + u * MATRIX_AIR_UNITS
-		var store_top := pool.end.y + u * PressBenchView.MATRIX_GAP_UNITS
-		var floor_y := maxf(maxf(pit_floor, matrix_y + u * MATRIX_UNITS), store_top + size.y)
-		store = Rect2(Vector2(pool.position.x, floor_y - size.y), size)
-		var matrix_x := board.position.x - u * MATRIX_LEFT_UNITS
-		var matrix := Rect2(matrix_x, matrix_y, board.end.x + u * MATRIX_RIGHT_UNITS - matrix_x, floor_y - matrix_y)
-		bank["matrix"] = matrix
-		bank["matrix_left"] = board.position.x - matrix_x
-		var unload := Rect2(bank["digits"])
-		var digits := Rect2(press.position.x, matrix_y, press.size.x * DIGITS_SHARE, unload.size.y)
-		var done := Rect2(bank["done"])
-		done.position = Vector2(press.position.x, floor_y - done.size.y)
-		bank["discharge"] = unload
-		bank["digits"] = digits
-		bank["done"] = done
-		bank["keys"] = press.merge(unload)
-		# Der Verschmelzer steht mittig im freien Deck zwischen ENDZIFFER und FERTIG.
-		var slots_h := StampMergerView.DEPTH * StampStoreView.px_per_world(cell)
-		var key_h := unload.size.y * MERGE_KEY_SHARE
-		var key_gap := u * MERGE_GAP_UNITS
-		var merger_y := (digits.end.y + done.position.y - slots_h - key_gap - key_h) * 0.5
-		bank["merger"] = Rect2(press.position.x, merger_y, press.size.x, slots_h)
-		bank["merger_cell"] = cell
-		bank["merge"] = Rect2(press.position.x, merger_y + slots_h + key_gap, press.size.x, key_h)
-		var info_y := unload.end.y + gap
-		bank["info"] = Rect2(press.position.x, info_y, press.size.x, maxf(matrix_y - gap - info_y, 1.0))
-		strip = matrix
-		bank["strip"] = strip
-		bounds = store.merge(matrix)
-		bank["area"] = (bank["bench"] as Rect2).merge(matrix).merge(done)
-	else:
-		bounds = bounds.merge(info)
-	return {"stamp": bank["press"], "store": store, "store_window": store,
-		"store_cell": cell, "bank": bank, "equation": bank["area"], "bounds": bounds}
+## Die ganze Kette in Display-px (PressBenchView.layout; Zelle = die_edge, die Brettzelle): das Gehäuse rechts am Vorrat,
+## darunter Block und Lager bis pit_floor, links bis left_limit. bounds ist das Fenster der Lager. rise = so weit steht
+## die Fassung des Vorrats über seinem Loch.
+static func drum_layout(pool: Rect2, die_edge: float, u: float, pit_floor := 0.0, rise := 0.0, left_limit := -1.0) -> Dictionary:
+	var bank := PressBenchView.layout(pool, u, die_edge, rise, pit_floor, left_limit)
+	var stores: Array = bank["stores"]
+	var bounds: Rect2 = bank["cross"]
+	for store: Rect2 in stores:
+		bounds = bounds.merge(store)
+	return {"stores": stores, "store_cell": die_edge if die_edge > 0.0 else u * CELL_FALLBACK_UNITS, "bank": bank, "bounds": bounds}
 
 ## Die Kette in FENSTER-Koordinaten (gegen die Ecke von bounds versetzt).
 func drum() -> Dictionary:
@@ -204,6 +150,8 @@ func drum() -> Dictionary:
 		var value: Variant = frame[key]
 		if value is Rect2:
 			local[key] = Rect2((value as Rect2).position - origin, (value as Rect2).size)
+		elif value is Array:
+			local[key] = (value as Array).map(func(rect: Rect2) -> Rect2: return Rect2(rect.position - origin, rect.size))
 		else:
 			local[key] = value
 	return local
@@ -211,16 +159,18 @@ func drum() -> Dictionary:
 func _global(rect: Rect2) -> Rect2:
 	return Rect2(get_global_rect().position + rect.position, rect.size)
 
-## Was Klick und Zeiger trägt (Display-Pixel): das Lager und die Bank.
+## Was Klick und Zeiger trägt (Display-Pixel): die Lager und die Bank.
 func hit_rects() -> Array[Rect2]:
-	var rects: Array[Rect2] = [store_rect_global()]
+	var rects: Array[Rect2] = []
+	for k in _stores.size():
+		rects.append(store_rect_global(k))
 	if bench != null and is_instance_valid(bench):
 		rects.append_array(bench.hit_rects())
 	return rects
 
 ## Alles, was zur Werkstatt gehört, in Display-Pixeln.
 func bench_rect() -> Rect2:
-	var rect := get_global_rect().merge(store_rect_global())
+	var rect := get_global_rect()
 	if bench != null and is_instance_valid(bench) and bench.size.x > 0.0:
 		rect = rect.merge(bench.get_global_rect())
 	return rect
@@ -235,12 +185,11 @@ func unit() -> float:
 
 # --- Die STEMPEL der Bank (Hand und Ablage wohnen in der Bank) -------------------------
 
-## Was nicht im Lager liegt: in der Hand, angedockt, im Verschmelzer oder auf dem Heimflug.
+## Was nicht im Lager liegt: in der Hand, angedockt oder auf dem Heimflug.
 func slice_uids() -> Array[int]:
 	var uids: Array[int] = []
 	if bench != null and is_instance_valid(bench):
 		uids = bench.reserved_uids()
-		uids.append_array(bench.merger().laid())
 	for uid in _homing:
 		if not uids.has(uid):
 			uids.append(uid)
@@ -269,11 +218,11 @@ func burning() -> bool:
 func store_locked() -> bool:
 	return editing_locked or burning()
 
-## Nimmt GENAU diese Karte in die HAND der Bank (false = gesperrt, unbekannt, unterwegs).
+## Steckt GENAU diese Karte in ihren Platz der Bank (PressBenchView.target_of) (false = gesperrt, unbekannt, unterwegs).
 func slot_pack(uid: int) -> bool:
 	if run == null or store_locked() or bench == null or _pending_arrivals.has(uid):
 		return false
-	if run.pack_by_uid(uid) == null or _homing.has(uid) or bench.merger().laid().has(uid):
+	if run.pack_by_uid(uid) == null or _homing.has(uid):
 		return false
 	return bench.pick_up(uid)
 
@@ -287,36 +236,55 @@ func _on_card_returned(uid: int) -> void:
 func _on_stamp_pressed(uid: int) -> void:
 	slot_pack(uid)
 
-# --- Das STEMPELLAGER ----------------------------------------------------------------
+# --- Die LAGER ------------------------------------------------------------------------
 
-func store() -> StampStoreView:
-	return _store
+func stores() -> Array[StampStoreView]:
+	return _stores
 
-## Der Platz des Lagers in Fenster-Koordinaten.
-func store_rect() -> Rect2:
-	return drum().get("store", Rect2())
+## Das Lager von Platz k.
+func store(k := 0) -> StampStoreView:
+	return _stores[k] if k >= 0 and k < _stores.size() else null
 
-## Derselbe Platz in Display-Pixeln (Kamera, Klickzone, Deck).
-func store_rect_global() -> Rect2:
-	return _global(store_rect())
+func store_of(pack: Pack) -> StampStoreView:
+	return store(Pack.shelf_rank(pack)) if pack != null else null
 
-## Die Zelle des Lagers in Display-Pixeln (= die Brettzelle).
+## Das Lager unter dem Display-Pixel (null = keines).
+func store_at(pixel: Vector2) -> StampStoreView:
+	for one in _stores:
+		if one.store_rect().has_point(pixel):
+			return one
+	return null
+
+## Die Grube von Lager k in Fenster-Koordinaten.
+func store_rect(k: int) -> Rect2:
+	var rects: Array = drum().get("stores", [])
+	return rects[k] if k < rects.size() else Rect2()
+
+## Dieselbe Grube in Display-Pixeln (Kamera, Klickzone, Deck).
+func store_rect_global(k: int) -> Rect2:
+	return _global(store_rect(k))
+
+## Die Zelle der Lager in Display-Pixeln (= die Brettzelle).
 func store_cell_px() -> float:
 	return float(drum().get("store_cell", unit() * CELL_FALLBACK_UNITS))
 
 ## Der Stempel unter dem Display-Pixel (0 = keiner).
 func store_hover_uid_at(pixel: Vector2) -> int:
-	if _store == null or store_locked():
-		return 0
-	return _store.uid_at(pixel)
+	var one := store_at(pixel)
+	return one.uid_at(pixel) if one != null and not store_locked() and not one.moving() else 0
 
-## Wie viele freie Lieferungen am vollen Lager warten (Anzeige).
-func store_waiting() -> int:
-	return run.store_waiting_count() if run != null else 0
-
-## Wie viele Stempel einer Sorte im Lager liegen (samt reservierter Plätze).
+## Wie viele Stempel einer Sorte im Lager liegen.
 func store_count(section: int) -> int:
-	return _store.section_count(section) if _store != null else 0
+	return store(section).count() if store(section) != null else 0
+
+func set_hover(uid: int) -> void:
+	for one in _stores:
+		one.set_hover(uid)
+
+## Eben verschmolzen: heller Rahmen in ihrem Lager.
+func mark_fresh(uids: Array) -> void:
+	for one in _stores:
+		one.mark_fresh(uids)
 
 ## Ein Paket ist unterwegs: sein Platz steht, sein Körper erscheint erst mit der Landung
 ## (scene_root ruft das VOR dem Kometen).
@@ -332,30 +300,77 @@ func deliver_pack(uid: int) -> bool:
 	refresh()
 	return true
 
-## Der PLATZ eines Stempels (Zelle 0, Display-Pixel) - auch hinausgerollt.
-func pack_seat_px(uid: int) -> Vector2:
-	return _store.pack_seat_px(uid) if _store != null else Vector2(-1, -1)
-
-## Wohin das Liefer-Licht eines Stempels fliegt: auf seinen Platz, hinausgerollt an die Haube.
+## Wohin das Liefer-Licht eines Stempels fliegt: auf seinen Platz, ungesehen an die Leiste seines Bands.
 func pack_anchor_px(uid: int) -> Vector2:
-	return _store.pack_anchor_px(uid) if _store != null else store_rect_global().get_center()
+	var one := store_of(run.pack_by_uid(uid)) if run != null else null
+	return one.pack_anchor_px(uid) if one != null else bench_rect().get_center()
 
 ## Der Platz, auf dem die NÄCHSTE Lieferung DIESES Pakets landet (extra staffelt eine Salve).
 func arrival_anchor_px(pack: Pack, extra: int = 0) -> Vector2:
-	if run == null or pack == null or _store == null:
-		return store_rect_global().get_center()
-	var spot := run.next_pack_spot(pack, extra)
-	var index := 0
-	var seen := 0
-	for owned in run.owned_packs:
-		if Pack.shelf_rank(owned) < spot.x or (Pack.shelf_rank(owned) == spot.x and seen < spot.y):
-			if Pack.shelf_rank(owned) == spot.x:
-				seen += 1
-			index += 1
-	return _store.arrival_anchor_px(pack, index)
+	if run == null or pack == null or _stores.is_empty():
+		return bench_rect().get_center()
+	return store_of(pack).arrival_anchor_px(pack, run.next_pack_spot(pack, extra).y)
 
-# --- Auskunft --------------------------------------------------------------------
+## Der Platz dieser Lieferung in ihrem Lager (StampStoreView.seat_of).
+func arrival_seat(pack: Pack) -> Dictionary:
+	return store_of(pack).arrival_seat(pack, run.next_pack_spot(pack).y)
 
-## Der Zeiger je Bild: die überfahrene Karte (Lager oder ein Stempel der Bank, uid).
-func sync_hover_at(pixel: Vector2, pack_uid := -1) -> void:
-	_hover_pack_uid = pack_uid if pack_uid >= 0 else store_hover_uid_at(pixel)
+const FILTER_TITLE_DIGIT := "Endziffer %s"
+const FILTER_BODY_DIGIT := "Zeigt nur Zahlen-Stempel mit dieser Endziffer: %s."
+const FILTER_TITLE_ALL := "Alle Stempel"
+const FILTER_BODY_ALL := "Zeigt jeden Stempel dieses Lagers."
+const FILTER_BODY_MATERIAL := "Zeigt nur Stempel mit diesem Material."
+const FILTER_COUNT := "%d im Lager"
+
+## Was der Info-Schirm über eine Taste der Auswahl sagt ({} = keine unter dem Pixel).
+func filter_info_at(pixel: Vector2) -> Dictionary:
+	var one := store_at(pixel)
+	var i := one.filter_at(pixel) if one != null else -1
+	if i < 0:
+		return {}
+	var id := StampStoreView.filters_of(one.shelf)[i]
+	var out := {"title": FILTER_TITLE_ALL, "body": FILTER_BODY_ALL, "sub_tint": StampStoreView.tint_of(one.shelf),
+		"sub": FILTER_COUNT % int((one.body_state()["filters"] as Array)[i]["count"])}
+	if id != StampStoreView.FILTER_ALL and one.shelf == Engraving.CATEGORY_MATERIAL:
+		out.merge({"title": DieMaterial.by_id(id).display_name, "body": FILTER_BODY_MATERIAL, "sub_tint": DieMaterial.tint_for(id)}, true)
+	elif id != StampStoreView.FILTER_ALL:
+		var tens := [1, 2, 3] if id == "0" else [0, 1, 2]
+		out.merge({"title": FILTER_TITLE_DIGIT % id, "body": FILTER_BODY_DIGIT % ", ".join(tens.map(func(t: int) -> String: return "+%d" % (t * 10 + int(id))))}, true)
+	return out
+
+# --- VERSCHMELZEN -------------------------------------------------------------------
+
+func _on_stop_pressed(shelf: String, rarity: int) -> void:
+	if run.toggle_merge_stop(shelf, rarity):
+		refresh()
+
+## Sagt dem Block, was in den Lagern liegt und welche Tasten zu tun haben.
+func _tell_bench() -> void:
+	if bench == null or not is_instance_valid(bench):
+		return
+	bench.goods = merge_state()
+	bench.all_ready = bench.goods.values().any(func(ware: Dictionary) -> bool: return ware["ready"])
+	bench.queue_redraw()
+
+## Je Sorte {counts, stop, ready} für ihr Viertel; der Sonderbestand verschmilzt nie.
+func merge_state() -> Dictionary:
+	var out := {}
+	if run == null:
+		return out
+	var open := not store_locked() and run.shop_open()
+	var away := absent_uids()
+	for one in _stores:
+		var merges := GameRun.MERGE_SORTS.has(one.shelf)
+		out[one.shelf] = {"counts": one.rarity_counts(), "stop": run.merge_stop_of(one.shelf) if merges else GameRun.MERGE_OFF,
+			"ready": open and merges and int(run.merge_plan([one.shelf] as Array[String], away)["merges"]) > 0}
+	return out
+
+## Was der Info-Schirm über Zahlen und Tasten des Blocks sagt ({} = nichts).
+func merge_info_at(pixel: Vector2) -> Dictionary:
+	var hit := bench.merge_hit(pixel) if bench != null and run != null else {}
+	match String(hit.get("kind", "")):
+		"stop":
+			return MergeText.stop_info(run, hit["shelf"], int(hit["rarity"]))
+		"merge", "all":
+			return MergeText.info(run, PressBenchView.sorts_of(hit), absent_uids(), store_locked())
+	return {}

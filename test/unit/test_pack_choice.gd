@@ -73,7 +73,7 @@ func test_a_soul_pack_books_its_soul_card() -> void:
 	var result := run.confirm_pack_choice(choice, [0])
 	assert_eq((result["cards"] as Array).size(), 1)
 	assert_same(run.owned_packs[0], wanted)
-	assert_eq(Pack.shelf_of(wanted), Pack.SHELF_SPECIAL)
+	assert_eq(Pack.shelf_of(wanted), Pack.SHELF_ESSENCE)
 
 # --- Neu mischen ----------------------------------------------------------------------
 

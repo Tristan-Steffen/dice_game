@@ -21,7 +21,7 @@ func test_every_card_pack_shows_three_options() -> void:
 			assert_eq(cards.size(), 3, "%s / %d" % [pack_sort, rarity])
 
 func test_one_pack_sort_per_card_sort() -> void:
-	assert_eq(_card_sorts().size(), Pack.SHELF_ORDER.size(), "je Kartensorte ein Paket")
+	assert_eq(_card_sorts().size(), Pack.SHELF_ORDER.size() - 1, "je Kartensorte ein Paket, Essenzen haben ihr eigenes")
 
 ## Zahlen und Material: alle in der Seltenheit des Pakets, höchstens EINE genau eine Stufe höher.
 func test_regular_packs_keep_their_rarity_with_at_most_one_step_up() -> void:

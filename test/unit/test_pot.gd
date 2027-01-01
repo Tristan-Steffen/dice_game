@@ -175,15 +175,6 @@ func test_a_pot_module_takes_its_twin_on_a_full_board_or_pays() -> void:
 	assert_eq((r["parts"] as Array).size(), 1)
 	assert_eq(int(r["money"]), ComboPart.relay().price)
 
-func test_a_full_store_lets_stamps_wait() -> void:
-	for i in GameRun.STORE_CAPACITY:
-		run.grant_pack(Pack.number_pack(_rng(i)))
-	_open_take([_piece()])
-	var r := run.take_pot()
-	assert_false(r.is_empty(), "ein volles Lager sperrt nichts")
-	assert_eq(run.owned_packs.size(), GameRun.STORE_CAPACITY)
-	assert_eq(run.store_waiting.size(), 1)
-
 func test_a_cleared_stage_pays_its_income_once() -> void:
 	var r := run.round_cleared_income()
 	assert_eq([r["money"], r["base"], r["keep"]], [GameRun.STAGE_INCOME, GameRun.STAGE_INCOME, 0])

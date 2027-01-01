@@ -41,15 +41,14 @@ func test_display_names_the_one_value_and_the_shape() -> void:
 	assert_eq(stick.raster_cells().size(), 3)
 	assert_eq(StampStick.cells_of(_number(4, 1), 1).size(), 3, "gedreht bleibt die Form")
 
-func test_plugged_pose_points_the_free_end_at_the_viewer() -> void:
+func test_tucked_hides_what_the_slot_covers() -> void:
 	var stick := _stick(_number(2, 1))
-	var b := StampStick.basis_plugged()
-	var end := Vector3(0.0, 0.5, 3.0)
-	stick.global_transform = Transform3D(b, StampStick.origin_for_end(end, b))
-	assert_almost_eq(stick.end_point().x, end.x, 0.001)
-	assert_almost_eq(stick.global_position.x - stick.end_point().x, StampStick.LENGTH, 0.001,
-		"das Steckende liegt eine Länge dahinter")
-	assert_gt(stick.global_position.x, stick.end_point().x, "das freie Ende zeigt zum Betrachter")
+	stick.set_state(StampStick.STATE_STORED)
+	stick.set_tucked(true)
+	assert_false((stick.get_node("Anzeige/Wert") as Node3D).visible)
+	assert_true((stick.get_node("Lichtkante") as Node3D).visible, "das Ende schaut heraus")
+	stick.set_state(StampStick.STATE_LOOSE)
+	assert_true((stick.get_node("Anzeige/Wert") as Node3D).visible, "in der Hand ist er ganz")
 
 func test_clip_plane_is_written_into_every_skin() -> void:
 	var stick := _stick(_number(2, 1))
@@ -64,7 +63,7 @@ func test_arc_lands_on_target_and_burn_out_frees_it() -> void:
 	add_child(stick)
 	stick.setup(_number(2, 1))
 	var done := [false]
-	stick.arc_to(Vector3(2, 1, 3), StampStick.basis_plugged(), 0.0, 1.0, func() -> void: done[0] = true)
+	stick.arc_to(Vector3(2, 1, 3), StampStick.basis_flat(), 0.0, 1.0, func() -> void: done[0] = true)
 	assert_true(done[0])
 	assert_almost_eq(stick.global_position.distance_to(Vector3(2, 1, 3)), 0.0, 0.001)
 	stick.burn_out()
@@ -113,8 +112,8 @@ func test_an_essence_is_a_triple_tube_that_fits_the_reader() -> void:
 		assert_eq(stick.word(), Essence.symbol_of(essence.id))
 		assert_eq(stick.lit_lamps(), pack.charges, "der Abgleich der Bank liest die Ladung")
 		var box := PotLootBody.item_bounds(stick)
-		assert_lt(box.end.y, PressBenchBody.MAW.x * 0.5 + StampStick.THICK * 0.5, "paßt durchs Maul")
-		assert_lt(StampStick.VIAL_TOP, PressBenchBody.MAW.x * 0.5 + StampStick.THICK * 0.5)
+		assert_lt(box.end.y, StampStoreView.MAW.y * 0.5 + StampStick.THICK * 0.5, "paßt durchs Maul")
+		assert_lt(StampStick.VIAL_TOP, StampStoreView.MAW.y * 0.5 + StampStick.THICK * 0.5)
 		assert_lte(box.end.x, StampStick.LENGTH + 0.01)
 
 func test_only_an_essence_with_two_charges_wears_lamps() -> void:

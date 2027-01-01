@@ -87,6 +87,8 @@ const TYPE_NAMES := {
 @export var special: bool = false
 ## Die Aufwertungen des Laufs stecken schon in dieser Karte (lift): nie ein zweites Mal.
 @export var lifted: bool = false
+## BEHALTEN: der Spieler schützt ihn vor dem Verschmelzen.
+@export var kept: bool = false
 
 ## Preis einer Essenz-Karte je Seltenheit der Essenz.
 const ESSENCE_CARD_PRICES := {
@@ -157,6 +159,19 @@ func _charge_at_least(amount: int) -> void:
 func targets_die() -> bool:
 	return essence_id != ""
 
+## Die STÄRKE innerhalb einer Seltenheit: Augen über alle Zellen, beim Material erst die Stufe, dann die Zellen.
+func strength() -> int:
+	match shelf_of(self):
+		Engraving.CATEGORY_NUMBER:
+			return stamp.eye_total() if stamp != null else 0
+		Engraving.CATEGORY_MATERIAL:
+			return StampNet.cell_level(stamp.cell_at(0)) * 100 + stamp.size() if stamp != null else 0
+	return 0
+
+## Das Material des Stempels ("" = keines).
+func material_id() -> String:
+	return String(stamp.cell_at(0).get("id", "")) if stamp != null and StampNet.kind_of(stamp.cell_at(0)) == StampNet.KIND_MATERIAL else ""
+
 ## Seltenheit der Essenz einer Essenz-Karte (-1 = keine).
 func essence_rarity() -> int:
 	var essence := Essence.by_id(essence_id)
@@ -212,7 +227,7 @@ static func _roll_card_stamp(pack: Pack, pack_rarity: int, rng: RandomNumberGene
 
 ## Darf die Karte blind auf einen Block? Nie aus dem Sonderbestand.
 func blind_allowed() -> bool:
-	return shelf_of(self) != SHELF_SPECIAL
+	return shelf_of(self) not in [SHELF_ESSENCE, SHELF_SPECIAL]
 
 ## Braucht die Karte eine Lage? Der Katalysator nicht.
 func needs_placement() -> bool:
@@ -615,9 +630,10 @@ static func by_type(pack_type: String, pack_rarity := RARITY_COMMON,
 ## Pseudo-Sorte der Sonderposten (Engraving.SPECIAL_IDS): sie trägt keine
 ## Gravur-Kategorie, braucht aber ihren Platz im Lager.
 const SHELF_SPECIAL := "special"
+const SHELF_ESSENCE := "soul"
 
 ## Kanonische Sorten-Reihenfolge - EINE Quelle für Lager, tidy und Siegel.
-const SHELF_ORDER := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL, SHELF_SPECIAL]
+const SHELF_ORDER := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL, SHELF_ESSENCE, SHELF_SPECIAL]
 
 ## Ein Fixinhalt-Paket mit Sonderposten gehört zum Sonderbestand, und die
 ## Katalysatoren wie die Operatoren liegen als weitere Familien daneben; alles
@@ -625,7 +641,9 @@ const SHELF_ORDER := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL, SH
 static func pack_belongs(pack: Pack, shelf: String) -> bool:
 	if pack == null:
 		return false
-	if pack.is_catalyst() or pack.is_operator() or pack.targets_die() or pack.special:
+	if pack.targets_die():
+		return shelf == SHELF_ESSENCE
+	if pack.is_catalyst() or pack.is_operator() or pack.special:
 		return shelf == SHELF_SPECIAL
 	var fixed := pack.fixed_engraving
 	if fixed != null and Engraving.is_special_id(fixed.id):
@@ -665,10 +683,13 @@ static func shelf_for_pack_type(pack_type: String) -> String:
 ## Name einer Lager-Sorte: die Paketsorte, die dort wohnt - der Sonderbestand
 ## trägt keine und nennt sich selbst.
 const SHELF_NAME_SPECIAL := "Sonderbestand"
+const SHELF_NAME_ESSENCE := "Essenzen"
 
 static func shelf_name(shelf: String) -> String:
 	if shelf == SHELF_SPECIAL:
 		return SHELF_NAME_SPECIAL
+	if shelf == SHELF_ESSENCE:
+		return SHELF_NAME_ESSENCE
 	return String(TYPE_NAMES.get(pack_type_of_shelf(shelf), shelf))
 
 ## Engraving-Kategorie hinter einer Gravur-Paketsorte ("" bei Würfel-Paketen).

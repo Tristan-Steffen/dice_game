@@ -31,7 +31,7 @@ func before_each() -> void:
 
 func test_builds_sixty_keys_and_labels_once() -> void:
 	assert_eq(body.key_count(), 60)
-	assert_eq(body.label_count(), 10 + 10 + 6 + 1, "Ziffern, Summen, Nummern, Fußzeile")
+	assert_eq(body.label_count(), 10 + 10 + 6 + 2, "Ziffern, Summen, Nummern, Fußzeilen")
 	var children := body.get_child_count()
 	body.setup(view.body_rects(Vector2(2900, 2600)), _to_world)
 	assert_eq(body.get_child_count(), children, "derselbe Grundriß baut nicht neu")
@@ -42,7 +42,7 @@ func test_seat_twice_writes_nothing_new() -> void:
 	body.seat(view.body_state())
 	assert_eq(body.writes(), writes)
 	assert_eq(body.head_text(0), "1")
-	assert_eq(body.foot_text(), view.stat_line())
+	assert_eq(body.foot_text(), " · ".join(view.lines()))
 
 func test_an_unused_row_is_dark() -> void:
 	body.seat(view.body_state(), true)

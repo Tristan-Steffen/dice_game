@@ -20,7 +20,7 @@ func before_each() -> void:
 	run.bench_block = 1  # die Bank trägt Block 1 (Würfel 7-12)
 	view = PressBenchView.new()
 	add_child_autofree(view)
-	view.place(POOL, U, 0.0, EDGE)
+	view.place(POOL, U, EDGE)
 	view.set_run(run)
 
 func _card(cell: Dictionary, charges := 1, shape := BossStamp.PUNKT) -> Pack:
@@ -33,6 +33,12 @@ func _card(cell: Dictionary, charges := 1, shape := BossStamp.PUNKT) -> Pack:
 	pack.charges_max = charges
 	return run.grant_pack(pack)
 
+## Der Joker ist vorher scharf, wenn der eigene Platz schon trägt.
+func _plug(uid: int) -> bool:
+	if not view.reserved_uids().has(uid):
+		view.set_armed(view.readers()[view.target_of(run.pack_by_uid(uid))] >= 0)
+	return view.pick_up(uid)
+
 func _rng(seed_value := 3) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -43,7 +49,7 @@ func _over(col: int, row: int, board := 0) -> Vector2:
 
 ## Hand nehmen, über (col, row) führen, andocken.
 func _dock_on_board(pack: Pack, col: int, row: int) -> bool:
-	view.pick_up(pack.pack_uid)
+	_plug(pack.pack_uid)
 	view.hover_at(_over(col, row))
 	return view.click(_over(col, row))
 
@@ -51,10 +57,10 @@ func test_a_double_click_zooms_only_where_a_click_does_nothing() -> void:
 	var gap := view.info_rect().get_center()
 	assert_true(view.takes_zoom(_over(2, 2)), "leeres Brett")
 	assert_true(view.takes_zoom(gap), "Info-Schirm")
-	for rect in [view.press_rect(), view.digits_rect(), view.done_rect(), view.window_rect(0)]:
+	for rect in [view.press_rect(), view.digits_rect(), view.done_rect(), view.seat_rect(0)]:
 		assert_false(view.takes_zoom(rect.get_center()), "Taste oder Leser")
 	var pack := _card(StampNet.value_cell(2))
-	view.pick_up(pack.pack_uid)
+	_plug(pack.pack_uid)
 	assert_false(view.takes_zoom(_over(2, 2)), "hier wird gesetzt")
 	assert_true(view.takes_zoom(gap), "neben dem Brett geht es auch mit Stempel zurück")
 	assert_true(view.click(_over(2, 2)))
@@ -69,19 +75,34 @@ func test_the_idle_screen_names_the_way_between_the_zoom_steps() -> void:
 
 # --- Layout --------------------------------------------------------------------------------
 
-func test_bench_is_flush_on_top_and_holds_board_band_and_keys() -> void:
-	var bench := view.part_rect("bench")
-	assert_almost_eq(bench.position.y, POOL.position.y, 0.01)
-	assert_true(bench.size.y >= POOL.size.y - 0.01)
-	for part in [view.board_rect(), view.band_rect(), view.press_rect(), view.digits_rect()]:
-		assert_true(bench.grow(0.01).encloses(part), "in der Bank")
-	assert_almost_eq(view.band_rect().position.y, view.board_rect().end.y, 0.01, "das Band an der Vorderkante")
-	assert_gt(view.press_rect().position.x, view.board_rect().end.x, "die Tasten rechts am Brett")
-	assert_gt(view.digits_rect().position.y, view.press_rect().end.y, "ENDZIFFER unter PRÄGEN")
+func test_the_case_holds_board_matrix_info_and_keys_side_by_side() -> void:
+	var case := view.part_rect("bench")
+	var row: Array[Rect2] = [view.board_rect(), view.matrix_rect(), view.info_rect()]
+	for i in row.size():
+		assert_true(case.encloses(row[i]), "Teil %d im Gehäuse" % i)
+		if i > 0:
+			assert_gt(row[i].position.x, row[i - 1].end.x, "Teil %d daneben" % i)
+			assert_lt(row[i].position.x - row[i - 1].end.x, EDGE, "und dicht daran")
+	var keys: Array[Rect2] = [view.press_rect(), view.digits_rect(), view.done_rect()]
+	for i in keys.size():
+		assert_gt(keys[i].position.y, view.info_rect().end.y, "unter dem Schirm")
+		assert_almost_eq(keys[i].position.y, keys[0].position.y, 0.01, "EINE Zeile")
+		assert_true(case.encloses(keys[i]))
+	assert_gt(keys[0].size.x, keys[1].size.x, "ANWENDEN ist die breite Taste")
 
-func test_done_stands_under_discharge_above_the_info() -> void:
-	assert_gt(view.done_rect().position.y, view.discharge_rect().end.y)
-	assert_gt(view.info_rect().position.y, view.done_rect().end.y, "der Info-Schirm darunter")
+func test_the_cross_lies_under_the_board() -> void:
+	var cross := view.cross_rect()
+	assert_gt(cross.position.y, view.part_rect("bench").end.y)
+	for k in PressBenchView.READERS:
+		var quarter := view.reader_rect(k)
+		for part: Rect2 in [view.head_rect(k), view.inlet_rect(k), view.seat_rect(k), view.merge_rect(k)]:
+			assert_true(quarter.grow(0.01).encloses(part), "Platz %d" % k)
+		assert_true(view.inlet_rect(k).encloses(view.seat_rect(k)))
+		assert_false(view.inlet_rect(k).intersects(view.merge_rect(k)))
+		for other in range(k):
+			assert_false(quarter.intersects(view.reader_rect(other)))
+	assert_lt(view.reader_rect(0).position.x, view.reader_rect(1).position.x)
+	assert_lt(view.reader_rect(0).position.y, view.reader_rect(2).position.y)
 
 func test_a_block_says_whether_it_can_be_chosen() -> void:
 	assert_true(bool(view.block_state(1)["selected"]), "Block 2 liegt auf")
@@ -94,11 +115,10 @@ func test_done_reports_itself() -> void:
 	view.done_pressed.connect(func() -> void: heard[0] += 1)
 	assert_true(view.click(view.done_rect().get_center()))
 	assert_eq(heard[0], 1)
-	assert_true(view.sockel_rect().encloses(view.board_rect()), "das Brett steht auf dem Sockel")
 
 func test_rise_lifts_the_bench_top_to_the_pool_frame() -> void:
-	var raised := PressBenchView.layout(POOL, U, 0.0, EDGE, 34.5)
-	assert_almost_eq((raised["bench"] as Rect2).position.y, POOL.position.y - 34.5, 0.01)
+	var raised := PressBenchView.layout(POOL, U, EDGE, 34.5)
+	assert_almost_eq((raised["bench"] as Rect2).position.y, view.part_rect("bench").position.y - 34.5, 0.01)
 
 func test_board_is_one_even_grid_of_die_edges() -> void:
 	var pitch := EDGE * DieBloom.LINE_PITCH
@@ -123,59 +143,107 @@ func test_one_board_fills_the_sockel_and_centers_the_readers() -> void:
 	var a := view.board_rect_of(0)
 	assert_almost_eq(view.board_rect().size.x, a.size.x, 0.01, "ein Brett, keine Fuge")
 	assert_almost_eq(view.board_rect().position.x, a.position.x, 0.01)
-	var readers := view.window_rect(0).merge(view.window_rect(PressBenchView.READERS - 1))
-	assert_almost_eq(readers.get_center().x, view.board_rect().get_center().x, 0.01,
-		"die Leser mittig unter dem Brett")
 
-func test_band_holds_four_readers() -> void:
-	var band := view.band_rect()
-	for k in PressBenchView.READERS:
-		var window := view.window_rect(k)
-		assert_true(band.grow(0.01).encloses(window), "Fenster %d im Band" % k)
-		assert_true(view.reader_rect(k).encloses(window))
-		assert_almost_eq(view.stub_rect(k).position.y, band.end.y, 0.01, "der Stummel vor dem Band")
-		if k > 0:
-			assert_gt(window.position.x, view.window_rect(k - 1).end.x, "nebeneinander")
-	var wide := PressBenchView.layout(POOL, U, 0.0, EDGE, 0.0, 99999.0)
-	assert_lt((wide["info"] as Rect2).position.y, (wide["strip"] as Rect2).position.y,
-		"mit Platz steht der Info-Schirm unter den Tasten")
+# --- Die vier Plätze und der scharfe Joker ---------------------------------------------------------
 
-func test_strip_holds_matrix_and_info() -> void:
-	var strip := view.part_rect("strip")
-	assert_gt(strip.position.y, POOL.end.y)
-	assert_true(strip.grow(0.01).encloses(view.matrix_rect()))
-	assert_true(strip.grow(0.01).encloses(view.info_rect()))
-	assert_false(view.info_rect().intersects(view.matrix_rect()))
+func test_each_kind_goes_to_its_slot_and_special_to_the_joker() -> void:
+	var packs: Array[Pack] = [Pack.number_pack(), Pack.material_pack(), Pack.essence_card(Essence.NEON), Pack.catalyst(Pack.CATALYST_GROUND)]
+	for k in packs.size():
+		assert_eq(view.target_of(packs[k]), k)
+	view.set_armed(true)
+	for pack in packs:
+		assert_eq(view.target_of(pack), PressBenchView.JOKER, "scharf nimmt er jede Art")
+
+func test_the_armed_joker_takes_one_stamp_of_any_kind() -> void:
+	var soul := run.grant_pack(Pack.essence_card(Essence.NEON))
+	var number := _card(StampNet.value_cell(1))
+	assert_true(view.click(view.seat_rect(PressBenchView.JOKER).get_center()))
+	assert_true(view.armed)
+	assert_true(bool(view.reader_state(PressBenchView.JOKER)["armed"]))
+	assert_true(view.pick_up(soul.pack_uid))
+	assert_false(view.armed, "nach einem Stempel ist Schluß")
+	assert_eq(view.readers(), [-1, -1, -1, soul.pack_uid] as Array[int])
+	view.set_armed(true)
+	assert_true(view.pick_up(number.pack_uid))
+	assert_eq(view.readers(), [-1, -1, -1, number.pack_uid] as Array[int], "voll heißt Tausch")
+
+func test_arming_ends_on_a_second_click_a_new_block_and_clear() -> void:
+	var at := view.seat_rect(PressBenchView.JOKER).get_center()
+	view.click(at)
+	view.click(at)
+	assert_false(view.armed)
+	view.click(at)
+	run.bench_block = 2
+	view.sync_rows()
+	assert_false(view.armed, "ein anderer Block")
+	view.click(at)
+	view.clear()
+	assert_false(view.armed)
+
+func test_a_full_slot_dims_its_store_until_the_joker_is_armed() -> void:
+	var a := _card(StampNet.value_cell(2))
+	assert_false(view.store_dimmed(0))
+	view.pick_up(a.pack_uid)
+	assert_true(view.store_dimmed(0))
+	assert_false(view.store_dimmed(1))
+	view.set_armed(true)
+	assert_false(view.store_dimmed(0), "scharf sind alle hell")
+
+func test_the_merge_keys_report_their_sort() -> void:
+	var heard: Array = []
+	view.stop_pressed.connect(func(shelf: String, rarity: int) -> void: heard.append([shelf, rarity]))
+	view.merge_pressed.connect(func(sorts: Array[String]) -> void: heard.append(sorts))
+	view.click(view.count_rect(1, Pack.RARITY_RARE).get_center())
+	assert_eq(heard, [[Engraving.CATEGORY_MATERIAL, Pack.RARITY_RARE]])
+	view.click(view.merge_rect(0).get_center())
+	view.click(view.merge_all_rect().get_center())
+	assert_eq(heard.size(), 1, "ohne Ware schlafen die Tasten")
+	view.goods = {Engraving.CATEGORY_NUMBER: {"counts": [3, 0, 0, 0, 0], "stop": Pack.RARITY_RARE, "ready": true}}
+	view.all_ready = true
+	view.click(view.merge_rect(0).get_center())
+	view.click(view.merge_all_rect().get_center())
+	assert_eq(heard[1], [Engraving.CATEGORY_NUMBER])
+	assert_eq(heard[2], GameRun.MERGE_SORTS)
+
+func test_a_tap_into_a_full_slot_swaps() -> void:
+	var a := _card(StampNet.value_cell(2))
+	var b := _card(StampNet.value_cell(1))
+	view.pick_up(a.pack_uid)
+	var returned: Array = []
+	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
+	assert_true(view.pick_up(b.pack_uid))
+	assert_eq(returned, [a.pack_uid], "der alte fliegt heim")
+	assert_eq(view.readers(), [b.pack_uid, -1, -1, -1] as Array[int])
 
 # --- Hand und Andocken ----------------------------------------------------------------------
 
 func test_pick_up_takes_the_card_into_the_hand() -> void:
 	var a := _card(StampNet.value_cell(2))
-	assert_true(view.pick_up(a.pack_uid))
+	assert_true(_plug(a.pack_uid))
 	assert_eq(int(view.held()["uid"]), a.pack_uid)
 	assert_true(view.reserved_uids().has(a.pack_uid))
-	assert_false(view.pick_up(a.pack_uid), "liegt schon in der Hand")
+	assert_false(_plug(a.pack_uid), "liegt schon in der Hand")
 	var b := _card(StampNet.value_cell(1))
 	var returned: Array = []
 	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
-	assert_true(view.pick_up(b.pack_uid))
+	assert_true(_plug(b.pack_uid))
 	assert_true(returned.is_empty(), "die alte bleibt in ihrem Leser stecken")
 	assert_eq(view.active_uid(), b.pack_uid, "der zuletzt gesteckte ist aktiv")
 	assert_eq(view.reader_of(a.pack_uid), 0)
-	assert_eq(view.reader_of(b.pack_uid), 1)
+	assert_eq(view.reader_of(b.pack_uid), PressBenchView.JOKER)
 	assert_true(view.plan().is_empty(), "ohne Lage prägt keiner")
-	assert_true(view.click(view.window_rect(0).get_center()), "ein Klick aufs Fenster macht ihn aktiv")
+	assert_true(view.click(view.seat_rect(0).get_center()), "ein Klick aufs Fenster macht ihn aktiv")
 	assert_eq(view.active_uid(), a.pack_uid)
 	assert_eq(view.reader_of(a.pack_uid), 0, "er behält seinen Leser")
 
 func test_empty_card_cannot_be_held() -> void:
 	var empty := _card(StampNet.value_cell(1))
 	empty.charges = 0
-	assert_false(view.pick_up(empty.pack_uid))
+	assert_false(_plug(empty.pack_uid))
 
 func test_hand_follows_the_pointer_and_docks_on_click() -> void:
 	var card := _card(StampNet.value_cell(2), 1, BossStamp.LINIE3)
-	view.pick_up(card.pack_uid)
+	_plug(card.pack_uid)
 	var h := view.held()
 	assert_eq(String(h["over"]), "board", "gewählt liegt er sofort auf dem Brett")
 	assert_eq((h["cells"] as Array).size(), 3)
@@ -204,7 +272,7 @@ func test_hand_follows_the_pointer_and_docks_on_click() -> void:
 
 func test_rotate_turns_the_held_stamp() -> void:
 	var card := _card(StampNet.value_cell(2), 1, BossStamp.LINIE3)
-	view.pick_up(card.pack_uid)
+	_plug(card.pack_uid)
 	view.hover_at(_over(2, 2))
 	var before: Array = view.held()["cells"]
 	assert_true(view.can_rotate())
@@ -214,7 +282,7 @@ func test_rotate_turns_the_held_stamp() -> void:
 
 func test_the_board_edge_stops_the_shape() -> void:
 	var card := _card(StampNet.value_cell(2), 1, BossStamp.LINIE3)
-	view.pick_up(card.pack_uid)
+	_plug(card.pack_uid)
 	for turns in 2:
 		for at: Vector2i in [Vector2i(5, 2), Vector2i(0, 0), Vector2i(5, 5), Vector2i(0, 5)]:
 			view.hover_at(_over(at.x, at.y))
@@ -246,19 +314,19 @@ func test_right_click_sends_docked_home() -> void:
 	_dock_on_board(a, 3, 3)
 	var returned: Array = []
 	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
-	assert_true(view.right_click(view.window_rect(view.reader_of(a.pack_uid)).get_center()),
+	assert_true(view.right_click(view.seat_rect(view.reader_of(a.pack_uid)).get_center()),
 		"ein Rechtsklick auf sein Fenster wirft ihn aus")
 	assert_eq(returned, [a.pack_uid])
 	assert_true(view.laid().is_empty())
 
 func test_right_click_over_board_turns_over_a_reader_ejects() -> void:
 	var a := _card(StampNet.value_cell(2), 1, BossStamp.LINIE3)
-	view.pick_up(a.pack_uid)
+	_plug(a.pack_uid)
 	assert_true(view.right_click(_over(2, 2)))
 	assert_eq(int(view.held()["turns"]), 1, "über dem Brett dreht er")
 	var returned: Array = []
 	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
-	assert_true(view.right_click(view.stub_rect(0).get_center()))
+	assert_true(view.right_click(view.seat_rect(0).get_center()))
 	assert_eq(returned, [a.pack_uid], "über dem Leser fährt er heraus und heim")
 	assert_true(view.reserved_uids().is_empty())
 
@@ -276,6 +344,9 @@ func test_the_plan_carries_only_board_soul_and_clamp() -> void:
 	assert_eq(view.discharge_count(), 0)
 
 func test_the_discharge_key_turns_the_whole_plan() -> void:
+	ExpansionRig.ENABLED = true
+	view.place(POOL, U, EDGE)
+	ExpansionRig.ENABLED = false
 	run.rig.add(Expansion.ENTLADER)
 	view.queue_redraw()
 	var card := _card(StampNet.value_cell(1), 2)
@@ -303,7 +374,7 @@ func test_the_discharge_key_is_hidden_without_the_expansion() -> void:
 func test_a_plugged_soul_locks_the_discharge_key() -> void:
 	run.rig.add(Expansion.ENTLADER)
 	var soul := run.grant_pack(Pack.essence_card(Essence.NEON))
-	assert_true(view.pick_up(soul.pack_uid))
+	assert_true(_plug(soul.pack_uid))
 	assert_eq(view.discharge_lock(), GameRun.PRESS_SOUL_PRECISE_ONLY)
 	assert_false(view.set_discharge(true))
 	assert_false(view.discharge)
@@ -312,7 +383,7 @@ func test_a_plugged_soul_locks_the_discharge_key() -> void:
 func test_the_discharge_key_resets_after_a_press() -> void:
 	run.rig.add(Expansion.ENTLADER)
 	var card := _card(StampNet.value_cell(1), 1)
-	view.pick_up(card.pack_uid)
+	_plug(card.pack_uid)
 	assert_true(view.set_discharge(true))
 	assert_true(view.held().is_empty(), "entladen kennt keinen Geist")
 	assert_true(view.request_press())
@@ -329,13 +400,15 @@ func test_bench_has_no_mode_key() -> void:
 	assert_false(view.has_method("set_discharge_uids"))
 
 func test_the_bench_takes_four_stamps_at_most() -> void:
-	for i in GameRun.PRESS_READERS:
-		assert_true(_dock_on_board(_card(StampNet.value_cell(1)), i, 0), "Stempel %d" % i)
-	var fourth := _card(StampNet.value_cell(1))
-	assert_false(view.pick_up(fourth.pack_uid), "ein fünfter wird abgewiesen")
-	assert_true(view.held().is_empty())
-	assert_eq(view.deny_reason(), "readers")
-	assert_ne(String(PressBenchView.ERROR_TEXTS.get("readers", "")), "")
+	var material := Pack.material_pack()
+	material.charges = 1
+	assert_true(_dock_on_board(_card(StampNet.value_cell(1)), 0, 0))
+	assert_true(_dock_on_board(run.grant_pack(material), 1, 0))
+	assert_true(_dock_on_board(run.grant_pack(Pack.essence_card(Essence.NEON)), 2, 0))
+	assert_true(_dock_on_board(_card(StampNet.value_cell(1)), 3, 0))
+	assert_false(view.readers().has(-1), "alle vier Plätze tragen")
+	assert_eq(view.plan().size(), GameRun.PRESS_READERS)
+	assert_eq(view.plan_error(), "")
 
 func test_hovering_a_pinned_stamp_shows_only_its_change() -> void:
 	var a := _card(StampNet.value_cell(3))
@@ -374,7 +447,7 @@ func test_a_stamp_without_a_place_blocks_the_press() -> void:
 	var a := _card(StampNet.value_cell(2))
 	var b := _card(StampNet.value_cell(1))
 	_dock_on_board(a, 1, 2)
-	view.pick_up(b.pack_uid)
+	_plug(b.pack_uid)
 	assert_false(view.plan_ready(), "b liegt noch in der Hand")
 	assert_false(view.request_press())
 	assert_eq(view.deny_reason(), "unplaced")
@@ -392,13 +465,13 @@ func test_the_matrix_compares_with_the_booked_block() -> void:
 	assert_eq(matrix.cell(1, 5)["kind"], "comes", "3 + 2")
 	assert_eq(matrix.cell(1, 3)["kind"], "goes")
 
-func test_the_next_free_reader_answers_the_store() -> void:
-	view.pick_up(_card(StampNet.value_cell(2)).pack_uid)
-	view.point_at_store(true)
-	assert_true(bool(view.reader_state(1)["next"]))
+func test_the_target_slot_answers_the_store() -> void:
+	var soul := Pack.essence_card(Essence.NEON)
+	view.point_at_store(soul)
+	assert_true(bool(view.reader_state(2)["next"]), "ihr Platz")
+	assert_false(bool(view.reader_state(0)["next"]))
+	view.point_at_store(null)
 	assert_false(bool(view.reader_state(2)["next"]))
-	view.point_at_store(false)
-	assert_false(bool(view.reader_state(1)["next"]))
 
 func test_the_print_lamp_goes_out_with_the_print() -> void:
 	assert_eq(view.print_lamp(1), 1)
@@ -422,7 +495,7 @@ func test_docked_stamp_shows_the_result_in_its_tint() -> void:
 ## Der aktive Stempel zeigt unter dem Zeiger Geist und Ergebnis; gebucht und geheftet ist nichts.
 func test_a_held_stamp_previews_under_the_pointer() -> void:
 	var a := _card(StampNet.value_cell(2))
-	view.pick_up(a.pack_uid)
+	_plug(a.pack_uid)
 	view.hover_at(_over(1, 2))
 	assert_eq(int(view.face_state(0, 1, 2)["value"]), 5, "die Vorschau unter dem Geist")
 	var ghost: Dictionary = view.bay_state(0, 1)["ghost"]
@@ -443,7 +516,7 @@ func test_a_held_stamp_previews_under_the_pointer() -> void:
 	assert_eq(view.plan().size(), 1)
 	assert_eq(int(view.plan()[0]["col"]), 3)
 	assert_false(view.bay_state(0, 3)["pins"].is_empty())
-	assert_true(view.click(view.window_rect(view.reader_of(a.pack_uid)).get_center()))
+	assert_true(view.click(view.seat_rect(view.reader_of(a.pack_uid)).get_center()))
 	assert_eq(view.active_uid(), a.pack_uid)
 	assert_true(view.plan().is_empty(), "gelöst")
 
@@ -471,7 +544,7 @@ func test_a_new_block_sends_everything_home() -> void:
 
 func test_a_soul_pins_on_its_die() -> void:
 	var soul := run.grant_pack(Pack.essence_card(Essence.NEON))
-	view.pick_up(soul.pack_uid)
+	_plug(soul.pack_uid)
 	var socket := view.socket_rect(PressBenchView.bay_of(0, 4)).get_center()
 	view.hover_at(socket)
 	assert_eq(String(view.held()["over"]), "soul")
@@ -495,7 +568,7 @@ func test_a_short_pool_lays_its_dice() -> void:
 	assert_eq(view.rows(), [0] as Array[int])
 	assert_true(view.bay_state(1, 0).is_empty(), "ein zweites Brett gibt es nicht")
 	var card := _card(StampNet.value_cell(2), 1, BossStamp.LINIE3)
-	view.pick_up(card.pack_uid)
+	_plug(card.pack_uid)
 	view.hover_at(_over(3, 2))
 	assert_false(bool(view.held()["valid"]), "nur wo Würfel liegen")
 	view.hover_at(_over(1, 2))
@@ -590,14 +663,14 @@ func test_the_second_press_shows_on_plate_and_key() -> void:
 func test_a_reader_names_the_charges_of_an_essence() -> void:
 	run.paths = {ItemPath.essence(Essence.HELIUM): ItemPath.last(ItemPath.essence(Essence.HELIUM))}
 	var soul := run.grant_pack(Pack.essence_card(Essence.HELIUM))
-	view.pick_up(soul.pack_uid)
-	assert_eq(view.reader_state(0)["word"], "2 He")
+	_plug(soul.pack_uid)
+	assert_eq(view.reader_state(2)["word"], "2 He")
 	soul.charges = 1
-	assert_eq(view.reader_state(0)["word"], "He")
+	assert_eq(view.reader_state(2)["word"], "He")
 
 func test_a_pinned_stamp_reports_its_area_and_ends_the_aim() -> void:
 	var pack := _card(StampNet.value_cell(2))
-	view.pick_up(pack.pack_uid)
+	_plug(pack.pack_uid)
 	assert_true(view.aiming())
 	assert_true(view.pin_areas().is_empty())
 	view.hover_at(_over(1, 2))

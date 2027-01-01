@@ -11,6 +11,8 @@ const SLOT_GAP_UNITS := 1.4
 const NUMBER_SHARE := 0.24
 ## ZEILEN: der Anteil der Zahl an der Höhe, den Rest trägt das Material.
 const NUMBER_ROW_SHARE := 0.2
+## Ab diesem Verhältnis von Höhe zu Breite stapelt ein Fach.
+const STACK_FROM := 1.1
 const NOTE_COLOR := Color(0.89, 0.9, 0.96)
 const CAPTION_COLOR := Color(0.67, 0.7, 0.84)
 const RADIUS_SHARE := 0.07
@@ -212,9 +214,11 @@ func _value_line(parent: Control, value: String, unit: String, rect: Rect2, colo
 	word.add_theme_font_size_override("font_size", small)
 
 ## Eine Zeile mit Bild: links das Quadrat (zurückgegeben), rechts Name, Wert samt Einheit und die
-## umbrochene Bedingung. Ohne Bedingung bekommt der Wert ihren Platz.
+## umbrochene Bedingung. Ohne Bedingung bekommt der Wert ihren Platz. Ein hohes Fach stapelt alles mittig.
 func _picture_row(slot: Control, title: String, title_color: Color, value: String, unit: String,
 		color: Color, note: String, title_room := 1.0) -> Rect2:
+	if slot.size.y > slot.size.x * STACK_FROM:
+		return _picture_stack(slot, title, title_color, value, unit, color, note)
 	var pad := slot.size.y * 0.07
 	var side := minf(slot.size.y - pad * 2.0, slot.size.x * 0.4)
 	var picture := Rect2(Vector2(pad, (slot.size.y - side) * 0.5), Vector2.ONE * side)
@@ -232,6 +236,17 @@ func _picture_row(slot: Control, title: String, title_color: Color, value: Strin
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		line.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	return picture
+
+func _picture_stack(slot: Control, title: String, title_color: Color, value: String, unit: String, color: Color, note: String) -> Rect2:
+	var pad := slot.size.x * 0.06
+	var wide := slot.size.x - pad * 2.0
+	var high := slot.size.y - pad * 2.0
+	var side := minf(high * 0.38, wide)
+	_text(slot, "Name", title, Rect2(pad, pad + high * 0.4, wide, high * 0.13), title_color, false, high * 0.1)
+	_value_line(slot, value, unit, Rect2(pad, pad + high * 0.54, wide, high * 0.2), color, color, true)
+	if note != "":
+		_wrapped(slot, "Bedingung", note, Rect2(pad, pad + high * 0.76, wide, high * 0.24), NOTE_COLOR, high * 0.1)
+	return Rect2(Vector2((slot.size.x - side) * 0.5, pad), Vector2.ONE * side)
 
 func _build_material_row(rect: Rect2, material_id: String, level: int, value: int) -> void:
 	var effect := material_effect(material_id, level, value)

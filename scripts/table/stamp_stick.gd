@@ -23,8 +23,6 @@ const BOARD := 0.07
 ## Goldfinger am Stecker; der Deckel beginnt eine Fuge dahinter.
 const PLUG := 0.4
 const DECK_FROM := 0.6
-## So viel schaut aus einem Leser heraus.
-const STUB := 0.95
 ## Die Anzeige, gemessen vom freien Ende: Lampen, Wert, Mitte des Rasters.
 const LAMP_AT := 0.38
 const LAMP_R := 0.09
@@ -62,6 +60,7 @@ const LAMP_OFF := Color(0.07, 0.07, 0.09)
 const DECK_COLORS := {
 	Engraving.CATEGORY_NUMBER: Color(0.035, 0.035, 0.042),
 	Engraving.CATEGORY_MATERIAL: Color(0.13, 0.07, 0.11),
+	Pack.SHELF_ESSENCE: Color(0.06, 0.042, 0.1),
 	Pack.SHELF_SPECIAL: Color(0.08, 0.042, 0.02),
 }
 const SKIN := preload("res://assets/shaders/stick_skin.gdshader")
@@ -81,6 +80,8 @@ const SIGN_H := 1.15
 const STORED_GAIN := 0.62
 ## Die Terrasse einer höheren Stufe steht heller als ihr Pixel.
 const TERRACE_LIGHTEN := 0.45
+## Was ein gelagerter Riegel in Ruhe ganz im Schlitz hat.
+const TUCKED_PARTS: Array[String] = ["Goldfinger", "Schirm", "Wert", "Grat", "Anzeige/Raster", "Anzeige/Terrassen", "Anzeige/Wert", "Anzeige/Seltenheit"]
 
 var pack: Pack
 var _state := STATE_LOOSE
@@ -94,6 +95,7 @@ var _display_key := ""
 var _word := ""
 var _cells: Array[Vector2i] = []
 var _clip := false
+var _tucked := false
 var _plane := Plane(Vector3.RIGHT, 1000.0)
 var _move: Tween
 ## Quer liegend (freies Ende Bild-rechts): Wert und Form lesen trotzdem aufrecht.
@@ -289,10 +291,6 @@ func ride(lift: float, stir: bool, delta: float) -> void:
 		for skin in _tubes:
 			skin.set_shader_parameter("drift", _drift)
 
-## Im Leser: liegend, das freie Ende zum Betrachter (Welt −X).
-static func basis_plugged() -> Basis:
-	return Basis(Vector3.UP, PI)
-
 ## Im Lager-Schlitz: um tilt (Bogenmaß) aufgerichtet, das freie Ende oben-hinten, der Deckel
 ## schaut zum Betrachter.
 static func basis_stored(tilt: float) -> Basis:
@@ -314,8 +312,23 @@ func state() -> int:
 func set_state(state: int) -> void:
 	_state = clampi(state, STATE_LOOSE, STATE_STORED)
 	_write_tubes()
+	if _state != STATE_STORED:
+		set_tucked(false)
 	if _state == STATE_LOOSE:
 		clear_clip()
+
+## VERSENKT: was im Lager unter dem Pult steckt, wird nicht gezeichnet (neunzig Riegel zugleich).
+func set_tucked(on: bool) -> void:
+	if on == _tucked:
+		return
+	_tucked = on
+	_write_tuck()
+
+func _write_tuck() -> void:
+	for path: String in TUCKED_PARTS:
+		var part := get_node_or_null(path) as Node3D
+		if part != null:
+			part.visible = not _tucked
 
 ## Die Clip-Ebene (Welt): was auf der Seite der Normalen jenseits von d liegt, ist fort.
 func set_clip(plane: Plane) -> void:
@@ -455,6 +468,7 @@ func _build_vial() -> void:
 		_build_lamps(self, pack.charges_max, LENGTH - COLLAR_LEN * 0.5, VIAL_TOP + 0.004)
 	_write_lamps()
 	_write_tubes()
+	_write_tuck()
 
 func _write_tubes() -> void:
 	var gain := STORED_GAIN if _state == STATE_STORED and not _hovered else 1.0
@@ -533,6 +547,7 @@ func _write_display() -> void:
 	_rarity_lamp = StationParts.cyl(_display, "Seltenheit", RARITY_R, 0.03,
 		Vector3(LENGTH - RARITY_AT, THICK + 0.015, -(WIDTH * 0.5 - 0.3)), _skin(rarity * RARITY_GAIN), 16)
 	_build_lamps(_display, cap, LENGTH - LAMP_AT, THICK + 0.015)
+	_write_tuck()
 
 func _build_lamps(parent: Node3D, count: int, x: float, y: float) -> void:
 	for k in count:

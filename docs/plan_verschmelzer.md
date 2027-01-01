@@ -1,5 +1,7 @@
 # Der Verschmelzer (Werkstatt)
 
+**Überholt durch `plan_werkstatt_register.md`.**
+
 Drei Stempel derselben Sorte und Seltenheit werden sofort EIN zufälliger Stempel der nächsten Seltenheit.
 Zweck: Überschuß aus der Beute verwerten. Ab etwa Etappe 3 sind die Prägungen je Besuch knapp, nicht die Stempel.
 

@@ -165,7 +165,7 @@ const EXTRA_SURFACES := {
 	"Theke": LADEN, "Regal": LADEN, "Nachschub": LADEN,
 	"Steckplätze": STECKPLATZ, "Modul": STECKPLATZ, "Module": STECKPLATZ,
 	"dieser Reihe": REIHE, "Reihe 1": REIHE, "Reihe 2": REIHE, "Reihe 3": REIHE, "Reihe 4": REIHE,
-	"Verschmelzer": VERSCHMELZER,
+	"Auto-Verschmelzen": VERSCHMELZER, "Joker-Platz": PRESSE,
 	"verschmilzt": VERSCHMELZEN, "verschmelzen": VERSCHMELZEN,
 	"Modul-Stufe": VERSCHMELZEN, "Modul-Stufen": VERSCHMELZEN,
 	# Längste Form gewinnt: der Voll-Kompositum schlägt das nackte "Krit(s)".
@@ -210,7 +210,7 @@ const SUMMARIES := {
 	BEENDEN: "Schließt eine Etappe vor der letzten Hand; jede ungespielte Hand gibt 1 ⚡.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung der Etappe.",
 	LAGER: "Das Stempellager der Werkstatt, in dem deine Stempel liegen.",
-	VERSCHMELZER: "Macht aus drei gleich seltenen Stempeln oder Essenzen zufällig eine nächst seltenere.",
+	VERSCHMELZER: "Macht aus je drei gleich seltenen Stempeln oder Essenzen zufällig ein nächst selteneres Stück, bis zum Halt.",
 	PRESSE: "Prägt deine Stempel genau auf die Würfel eines Blocks.",
 	PRAEGENETZ: "Die Form eines Stempels: was er auf welche Seite prägt.",
 	SERIE: "Ein Stempel, der die Seite rechnet statt sie zu belegen: Verdoppler, Spiegel, Raster, Prisma.",
@@ -575,13 +575,13 @@ static func _build_concepts() -> void:
 		"Eine Wette auf eine Bedingung der Etappe, ihre Werte wachsen mit den Balken. Der Einsatz ist ein Stück deiner Beute; je Besseres dort liegt, desto Besseres bieten die Wetten. Der Gewinn fällt als Beute in die Grube; bis zum Ende der Etappe kann ein Fumble ihn nehmen.",
 		CAT_BEGRIFFE)
 	_add(LAGER, "Stempellager",
-		"Das Lager der Werkstatt: eine Speicherbank mit %d Plätzen, jeder Stempel steckt dort als Riegel, nach Sorte und Seltenheit sortiert; das Licht vor dem Platz zeigt die Seltenheit. Ein Tipp steckt ihn in den nächsten freien Leser der Prägebank, ein Rechtsklick in den Verschmelzer." % GameRun.STORE_CAPACITY,
+		"Das Lager der Werkstatt, ohne Grenze. Jede Sorte hat ihr eigenes, in den Tisch versenkt neben ihrem Platz der Prägebank; beim Joker liegt der Sonderbestand. Das Beste liegt links, nach Seltenheit, dann nach Ladungen; wer die Reihen zur Seite zieht, sieht mehr. Die Tasten darüber zeigen nur eine Endziffer (1: +1, +11, +21) oder nur ein Material, ALLE zeigt wieder alles. Ein Tipp steckt einen Stempel in seinen Platz; ist der schon voll, tauscht er und das Lager ist dunkler. Ein Rechtsklick behält ihn: er trägt ein Schloß und wird nie verschmolzen.",
 		CAT_BEGRIFFE)
-	_add(VERSCHMELZER, "Verschmelzer",
-		"Die drei Schlitze rechts in der Werkstatt. Drei Zahlen-Stempel, drei Material-Stempel oder drei Essenzen derselben Seltenheit werden dort sofort zu einem zufälligen Stück derselben Sorte, eine Seltenheit höher, höchstens episch. Ein Stempel daraus trägt immer eine Ladung. Rechtsklick im Lager steckt einen hinein, ein Klick auf den Schlitz schickt ihn zurück. Sonderstempel nimmt er nicht. Er kostet nichts und ist offen, solange keine Etappe läuft.",
+	_add(VERSCHMELZER, "Auto-Verschmelzen",
+		"Die Tasten in der Mitte der Prägebank. Je drei Zahlen-Stempel, Material-Stempel oder Essenzen derselben Seltenheit werden sofort zu einem zufälligen Stück derselben Sorte, eine Seltenheit höher, immer weiter bis zum Halt. Den Halt setzt ein Klick auf die grüne, blaue oder violette Zahl darüber, ein zweiter schaltet die Sorte aus. Jede Sorte hat ihre eigene, ALLES VERSCHMELZEN meint alle drei. Ein Stempel daraus trägt immer eine Ladung, Form und Wert sind zufällig. Zuerst gehen die schwächsten; Behaltenes, Gestecktes und Sonderbestand bleiben liegen. Es kostet nichts und geht, solange keine Etappe läuft.",
 		CAT_BEGRIFFE)
 	_add(PRESSE, "Presse",
-		"Die Prägebank der Werkstatt: du wählst, welcher Block aufliegt - per Klick auf einen Würfel oder ein Nummernschild im Vorrat. Jeder Block nimmt je Besuch EINE Prägung; ein geprägter steht im Vorrat dunkel. FERTIG fährt von dort an die Grube, ein Rechtsklick neben das Brett zurück in die Übersicht. Ein Doppelklick auf das Brett holt es nah heran, ein zweiter führt zurück. Bis zu vier Stempel stecken in den Lesern und liegen auf dem Brett, und EIN Anwenden legt sie auf die Würfel dieses Blocks. Jeder Stempel kostet eine Ladung, das Brett zeigt vorher das Ergebnis; eine Essenz gehört dem einen Würfel, auf den sie gelegt wird. Nach jeder gewonnenen Etappe sind alle Blöcke wieder frei.",
+		"Die Prägebank der Werkstatt: du wählst, welcher Block aufliegt - per Klick auf einen Würfel oder ein Nummernschild im Vorrat. Jeder Block nimmt je Besuch EINE Prägung; ein geprägter steht im Vorrat dunkel. FERTIG fährt von dort an die Grube, ein Rechtsklick neben das Brett zurück in die Übersicht. Ein Doppelklick auf das Brett holt es nah heran, ein zweiter führt zurück. Vier Plätze nehmen je einen Zahlen-Stempel, einen Material-Stempel, eine Essenz und den Joker: er nimmt alles, und nur er Sonderbestand. Ein Stempel geht von selbst in seinen Platz; willst du ihn im Joker, klick zuerst auf den Joker, dann auf den Stempel. EIN Anwenden legt sie auf die Würfel dieses Blocks. Jeder Stempel kostet eine Ladung, das Brett zeigt vorher das Ergebnis; eine Essenz gehört dem einen Würfel, auf den sie gelegt wird. Nach jeder gewonnenen Etappe sind alle Blöcke wieder frei.",
 		CAT_BEGRIFFE)
 	_add(PRAEGENETZ, "Stempelform",
 		"Die Form eines Stempels: zusammenhängende Zellen, alle mit derselben Wirkung - Augen, ein Material samt Stufe, ein Faktor, ein Pfeil oder ein Operator. Er wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen. Gelegt trifft er die Seiten des Bretts unter seinen Zellen; die Ladungen sagen, wie oft er noch prägt.",
@@ -774,7 +774,7 @@ static func _pointer_body() -> String:
 static func _catalyst_body(key: String) -> String:
 	var body := "%s.\n%s" % [Pack.catalyst_effect(key), Pack.catalyst_scope(key)]
 	if key == Pack.CATALYST_GROUND:
-		body += "\nSie belegt einen Leser, aber kein Feld auf dem Brett. Mit ihr läßt sich auch ein schon geprägter Block prägen."
+		body += "\nSie belegt den Joker, aber kein Feld auf dem Brett. Mit ihr läßt sich auch ein schon geprägter Block prägen."
 	return body
 
 static func _operator_body(key: String) -> String:

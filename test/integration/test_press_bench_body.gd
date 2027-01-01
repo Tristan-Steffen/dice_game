@@ -1,5 +1,5 @@
 extends GutTest
-## Der Körper der Prägebank: Sockel mit dem Brett, Band mit vier Lesern, EIN Schreiber, harter Weg.
+## Der Körper der Prägebank: das Gehäuse mit Brett, Schirm und Tasten, EIN Schreiber, harter Weg.
 
 const POOL := Rect2(2916.4, 1994.8, 585.0, 487.5)
 const U := 5.042
@@ -14,7 +14,7 @@ func _to_world(px: Vector2) -> Vector3:
 	return Vector3(-px.y / PX, 0.0, px.x / PX)
 
 func before_each() -> void:
-	parts = PressBenchView.layout(POOL, U, 0.0, EDGE)
+	parts = PressBenchView.layout(POOL, U, EDGE)
 	body = PressBenchBody.new()
 	add_child_autofree(body)
 	body.setup(parts, _to_world)
@@ -51,43 +51,31 @@ func test_fields_lie_under_the_column_cells() -> void:
 func test_seat_writes_only_changes() -> void:
 	body.seat(_state())
 	var first := body.writes()
-	assert_eq(first, 6 + body.reader_count(), "Buchten und Leser")
+	assert_eq(first, 6 + 1, "Buchten und die Kante der Wanne")
 	body.seat(_state())
 	assert_eq(body.writes(), first, "derselbe Zustand schreibt nicht")
 	assert_eq(body.number_text(2), "9")
-	assert_eq(body.seam_color(0), PressBenchBody.SEAM_ON)
-	assert_eq(body.seam_color(1), PressBenchBody.SEAM_IDLE)
+	assert_eq(body.stroke_color(0), PressBenchBody.STROKE_PLAIN, "ohne Essenz neutral")
 
 func test_soul_lights_the_socket_and_engraves() -> void:
 	body.seat(_state(true, Color(1.0, 0.4, 0.2)))
 	assert_ne(body.vial_color(0), PressBenchBody.SOCKET_DARK)
 	assert_eq(body.vial_sign(0), "Fe 26")
+	assert_eq(body.stroke_color(0), Color(1.0, 0.4, 0.2), "der Strich in der Farbe des Rahmens")
 	body.seat(_state(true, null))
 	assert_eq(body.vial_color(0), PressBenchBody.SOCKET_DARK, "ohne Essenz dunkel")
 
 func test_empty_bay_goes_dark() -> void:
 	body.seat(_state(false, Color.RED))
-	assert_eq(body.seam_color(0), PressBenchBody.SEAM_EMPTY)
+	assert_eq(body.stroke_color(0), PressBenchBody.STROKE_DARK)
 	assert_eq(body.vial_sign(0), "")
-
-## Der Leser, in den der gezeigte Stempel käme, leuchtet im ganzen Fenster.
-func test_the_next_reader_lights_its_window() -> void:
-	var state := _state()
-	body.seat(state)
-	state["readers"] = [{"uid": -1, "next": true}]
-	body.seat(state)
-	assert_ne(body.reader_glass(0), PressBenchBody.WINDOW_COLOR)
-	assert_eq(body.reader_lamp(0), PressBenchBody.SEAM_ON)
-	state["readers"] = [{"uid": -1}]
-	body.seat(state)
-	assert_eq(body.reader_glass(0), PressBenchBody.WINDOW_COLOR, "fort, sobald der Zeiger geht")
 
 func test_settle_hard_rewrites() -> void:
 	body.seat(_state())
 	var before := body.writes()
 	body.settle_hard()
 	body.seat(_state())
-	assert_eq(body.writes(), before + body.bay_count() + body.reader_count() + 2, "dazu ENTLADEN und der Ruf der Tasten")
+	assert_eq(body.writes(), before + body.bay_count() + 2, "dazu Kante und Ruf der Tasten")
 
 ## Der Würfel-Geist einer Essenz-Stempel färbt die Fassung; nur der Wechsel schreibt.
 func test_the_soul_preview_tints_the_socket() -> void:
@@ -121,53 +109,16 @@ func test_ignite_writes_the_soul_first_and_flashes() -> void:
 	body.settle_hard()
 	assert_true(body.soul_preview(1).is_empty())
 
-func _reader(uid: int, active := false, word := "+2") -> Dictionary:
-	return {"uid": uid, "tint": Color(0.3, 0.9, 0.5), "cells": [Vector2i(0, 0), Vector2i(1, 0)],
-		"word": word, "active": active, "pinned": false, "deny": 0.0}
-
-func test_band_builds_four_readers() -> void:
-	assert_eq(body.reader_count(), PressBenchView.READERS)
-	assert_not_null(body.get_node_or_null("Leser3"))
-	assert_null(body.get_node_or_null("Entladen"), "kein eigener Schlitz")
-	assert_eq(body.key_rect("mode"), Rect2(), "die Taste ENTLADEN ist fort - entladen wird im Entlader")
-	assert_ne(body.key_rect("press"), Rect2(), "PRÄGEN bleibt")
-	assert_null(body.get_node_or_null("Tray"), "keine Wanne mehr")
-	assert_eq(body.board_top(), PressBenchBody.SOCKEL + PressBenchBody.BED_TOP)
-	for k in body.reader_count():
-		var window: Rect2 = (parts["windows"] as Array)[k]
-		assert_almost_eq(body.reader_mouth(k).z, _to_world(window.get_center()).z, 0.01, "der Mund unter dem Fenster")
-
-func test_a_plugged_stick_rests_in_the_mouth_and_shows_its_stub() -> void:
-	var stick := StampStick.new()
-	add_child_autofree(stick)
-	stick.setup(Pack.number_pack())
-	stick.global_transform = body.reader_pose(1)
-	var mouth := body.reader_mouth(1)
-	var end := stick.end_point()
-	assert_almost_eq(mouth.x - end.x, StampStick.STUB, 0.001, "der Stummel schaut STUB heraus")
-	assert_almost_eq(end.y, PressBenchBody.SLOT_Y, 0.001, "auf Höhe des Schlitzes")
-	assert_lt(body.reader_approach(1).origin.x, stick.global_position.x, "die Anfahrt liegt davor")
-
-func test_seat_writes_the_reader_windows_and_lamps() -> void:
-	var dark := body.reader_lamp(0)
-	body.seat({"bays": [], "readers": [_reader(7, true), {"uid": -1}, {"uid": -1}, {"uid": -1}]})
-	assert_eq(int(body.reader_window(0)["uid"]), 7)
-	assert_eq(body.reader_window(0)["word"], "+2")
-	assert_gt(body.reader_lamp(0).get_luminance(), dark.get_luminance(), "die Lampe brennt")
-	var writes := body.writes()
-	body.seat({"bays": [], "readers": [_reader(7, true), {"uid": -1}, {"uid": -1}, {"uid": -1}]})
-	assert_eq(body.writes(), writes, "derselbe Stand schreibt nicht")
-	body.seat({"bays": [], "readers": [{"uid": -1}, {"uid": -1}, {"uid": -1}, {"uid": -1, "deny": 1.0}]})
-	assert_eq(body.reader_lamp(3), Color(PressBenchBody.DENY_COLOR, 1.0), "der Leser blinkt rot")
-	body.seat({"bays": [], "readers": [{"uid": -1, "discharge": true}, {"uid": -1}, {"uid": -1}, {"uid": -1}]})
-	assert_gt(body.reader_lamp(0).b, body.reader_lamp(0).g, "die Entladung färbt violett")
-
 func test_the_discharge_key_stands_only_with_the_expansion() -> void:
+	assert_eq(body.key_rect("discharge"), Rect2(), "geparkt hat sie keinen Platz")
+	ExpansionRig.ENABLED = true
+	body.setup(PressBenchView.layout(POOL, U, EDGE), _to_world)
+	ExpansionRig.ENABLED = false
 	assert_gt(body.key_rect("discharge").size.x, 0.0, "der Platz ist gebaut")
 	assert_eq(body.discharge_key_state(), {"shown": false, "on": false}, "ohne Entlader keine Taste")
-	body.seat({"bays": [], "readers": [], "discharge_key": {"shown": true, "on": false}})
+	body.seat({"bays": [], "discharge_key": {"shown": true, "on": false}})
 	assert_eq(body.discharge_key_state(), {"shown": true, "on": false})
-	body.seat({"bays": [], "readers": [], "discharge_key": {"shown": true, "on": true}})
+	body.seat({"bays": [], "discharge_key": {"shown": true, "on": true}})
 	assert_true(bool(body.discharge_key_state()["on"]), "an leuchtet sie violett")
 
 func test_each_pinned_stamp_keeps_its_outline() -> void:
@@ -185,10 +136,22 @@ func test_each_pinned_stamp_keeps_its_outline() -> void:
 	assert_null(body.get_node_or_null("Brett/Heftungen"))
 
 func test_only_the_calling_key_shines() -> void:
-	body.seat({"bays": [], "readers": [], "keys": {"press": false, "done": true}})
+	body.seat({"bays": [], "keys": {"press": false, "done": true}})
 	assert_eq(body.key_calls(), {"press": false, "done": true})
-	body.seat({"bays": [], "readers": [], "keys": {"press": true, "done": false}})
+	body.seat({"bays": [], "keys": {"press": true, "done": false}})
 	assert_eq(body.key_calls(), {"press": true, "done": false})
+
+func test_a_printed_block_goes_dull_but_keeps_its_number() -> void:
+	body.seat(_state(true, Color.RED))
+	assert_false(body.spent())
+	var state := _state(true, Color.RED)
+	state["spent"] = true
+	body.seat(state)
+	assert_true(body.spent())
+	assert_eq(body.stroke_color(0), PressBenchBody.STROKE_DARK)
+	assert_eq(body.number_text(0), "7")
+	body.seat(_state(true, Color.RED))
+	assert_eq(body.stroke_color(0), Color.RED)
 
 func test_no_row_marks_and_no_gold_fingers() -> void:
 	assert_null(body.find_child("Marke0", true, false))
@@ -196,17 +159,12 @@ func test_no_row_marks_and_no_gold_fingers() -> void:
 	assert_null(body.find_child("Goldfinger", true, false))
 	assert_not_null(body.find_child("Nummer", true, false), "die Nummer bleibt")
 
-func test_no_tally_on_the_band() -> void:
-	assert_null(body.find_child("Belegung", true, false))
-	assert_false(body.has_method("tally_text"))
-
 func test_the_number_plate_heads_its_column() -> void:
 	var plate: Rect2 = (parts["plates"] as Array)[0]
 	var socket: Rect2 = (parts["sockets"] as Array)[0]
 	var net: Rect2 = (parts["nets"] as Array)[0]
 	assert_lt(plate.position.y, socket.position.y, "das Schild am Kopf der Spalte")
 	assert_lt(socket.position.y, net.position.y)
-	assert_almost_eq(net.end.y, (parts["band"] as Rect2).position.y, 0.01, "unter dem Brett das Band")
 
 func test_the_ghost_lights_its_whole_shape_and_rims_the_outline() -> void:
 	var cells: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)]

@@ -1,19 +1,19 @@
 class_name PressBenchView
 extends Control
-## Die PRÄGEBANK (Plan docs/plan_block_brett.md): rechts am Vorrat das BRETT für den Block, den
-## der Spieler auflegt (GameRun.bench_blocks; sechs Würfel als Spalten, Reihe r =
-## Seite DieNet.LINE[r]) auf dem Sockel, davor das Band mit vier LESERN (Plan
-## docs/plan_stempel_riegel.md), daneben die Tasten, darunter Ziffern-Matrix und INFO-SCHIRM. Der
-## Code rechnet über BOARDS Bretter (Bucht = Brett × BLOCK + Spalte); im Spiel ist es eines. Stempel stecken als RIEGEL (StampStick, gestellt von scene_root) in den
-## Lesern: die Bank MELDET nur, welcher aktiv ist (held), was geheftet ist (laid) und was in welchem
-## Leser steckt, samt Rechtecken in Display-Pixeln; Sockel, Band und Leser baut PressBenchBody.
-## Gebucht wird in scene_root (press_requested → press_cards → play_steps).
+## Die PRÄGEBANK (Pläne docs/plan_block_brett.md, docs/plan_werkstatt_kreuz.md): rechts am Vorrat das GEHÄUSE mit dem
+## BRETT für den Block, den der Spieler auflegt (GameRun.bench_blocks; sechs Würfel als Spalten, Reihe r = Seite
+## DieNet.LINE[r]), der Ziffern-Matrix, dem INFO-SCHIRM und den Tasten; darunter das KREUZ: der BLOCK mit vier Vierteln
+## (ZAHLEN, MATERIAL, ESSENZEN, JOKER), je ein PLATZ, der zu seinem Lager außen offen ist, dazu Zahlen je Seltenheit und
+## VERSCHMELZEN. Der Code rechnet über BOARDS Bretter (Bucht = Brett × BLOCK + Spalte); im Spiel ist es eines. Stempel
+## stecken als RIEGEL (StampStick, gestellt von scene_root) in den Plätzen: die Bank MELDET nur, welcher aktiv ist
+## (held), was geheftet ist (laid) und was wo steckt, samt Rechtecken in Display-Pixeln; die Körper bauen
+## PressBenchBody und StampBlockBody. Gebucht wird in scene_root (press_requested → press_cards → play_steps).
 
 signal plan_changed
 signal press_requested
 ## Ein Stempel verläßt die Bank und fliegt heim ins Lager.
 signal card_returned(uid: int)
-## Ein Stempel rastet ein (Leser, Brett oder Fassung der Essenz).
+## Ein Stempel rastet ein (Platz, Brett oder Fassung der Essenz).
 signal docked(uid: int)
 ## Der ENDZIFFER-Schalter rastet (nur Anzeige).
 signal digits_changed(on: bool)
@@ -27,51 +27,83 @@ signal block_struck(block: int)
 signal discharge_changed(on: bool)
 ## FERTIG: weiter in die Grube.
 signal done_pressed
+## Am Block: Halt einer Sorte gesetzt, VERSCHMELZEN gedrückt (die gemeinten Sorten).
+signal stop_pressed(shelf: String, rarity: int)
+signal merge_pressed(sorts: Array[String])
 
 const BLOCK := 6
 ## Bretter der Bank: Bucht = Brett × BLOCK + Spalte.
 const BOARDS := GameRun.BENCH_BLOCKS
-## Maße in Einheiten u (im Spiel u = 5,042 Display-px bei 1280 × 720).
-## Breiter als jede andere Fuge: der Sockel steht hoch und verdeckt sie aus der Schräge.
-const SIDE_GAP_UNITS := 9.5
-const FRAME_UNITS := 1.2
-const BAY_PAD_UNITS := 1.6
-## Die Tasten stehen rechts am Brett (ANWENDEN breit, ENDZIFFER darunter).
-const KEYS_ROW_UNITS := 11.0
-const PRESS_KEY_SHARE := 1.6
-const KEY_GAP_UNITS := 4.0
-const DONE_KEY_SHARE := 0.9
-## Vom Brett zu den Tasten: so beginnen sie bündig mit dem Info-Schirm rechts des Lagers.
-const KEYS_SIDE_UNITS := 13.0
-## Fuge zwischen den Teilen der rechten Spalte (0,8 Welt).
-const COLUMN_GAP_UNITS := 5.3
-## Das Brett: Schild (= halbe Zelle) über der Fassung der Essenz.
+## Das Brett in Zellen: Nummernschild, Fassung der Essenz, sechs Seiten.
 const SOCKET_CELLS := 1.0
 const PLATE_CELLS := 0.5
-const STRIP_GAP_UNITS := 4.0
-## Mindestluft vom Vorrat zum Lager: seine Fassung steht unten noch über die Reihe hinaus.
-const MATRIX_GAP_UNITS := 7.5
-const STRIP_UNITS := 42.0
-const PART_GAP_UNITS := 4.0
-## Die rechte Spalte unter den Tasten: Breite (Welt) und Höhe des INFO-SCHIRMS darin.
-const COLUMN_WORLD := 10.2
-## Tasten und INFO-SCHIRM teilen eine Breite.
-const KEYS_WORLD := 8.4
-const INFO_COLUMN_UNITS := 50.0
-## Maße der Leser in Welt (Plan docs/plan_stempel_riegel.md): eine Brettzelle ist die Würfelkante
-## 1,92 Welt mal die Teilung der Spalte (Luft zwischen den Platten).
+## Das Brett steht so tief unter der Oberkante des Fensters (u), damit es oben im Bild bleibt.
+const BOARD_DROP_UNITS := 2.8
+## Alle weiteren Maße in Welt: eine Brettzelle ist die Würfelkante 1,92 mal die Teilung der Spalte.
 const BOARD_CELL_WORLD := 1.92 * DieBloom.LINE_PITCH
 ## Die Fuge zwischen zwei Brettern (nur mit BOARDS > 1).
 const BOARD_GAP_WORLD := 0.6
-const BAND_WORLD := 1.04
-const WINDOW_WORLD := Vector2(2.1, 0.96)
-const READER_PITCH_WORLD := 2.5
-## Das Täfelchen mit der Blocknummer links am Brett, in Brettzellen (Größe, Luft zum Brett).
-const TAG_CELLS := Vector2(0.44, 0.7)
-const TAG_GAP_CELLS := 0.12
-const LIP_WORLD := 1.1
-## Vier Leser.
+## Das GEHÄUSE: Luft zum Vorrat, Rand, links der Streifen mit der Plakette, dann Brett, Matrix und Schirm.
+const CASE_GAP := 0.55
+const CASE_RIM := 0.2
+const TAG_STRIP := 1.32
+const TAG_SIZE := Vector2(0.85, 1.55)
+const CASE_SEAM := 0.42
+const MATRIX_WORLD := 8.8
+const INFO_WORLD := 8.8
+## Die Zeile der Tasten: ANWENDEN breit, die anderen teilen sich den Rest.
+const KEYS_HIGH := 2.0
+const KEYS_GAP := 0.35
+const PRESS_WORLD := 7.4
+## Das KREUZ: Luft zum Gehäuse, Fuge zwischen den Vierteln, Steg zwischen Block und Grube. Der Block steht hoch und
+## ragt darum im Bild nach unten (CROSS_SHORT), die rechten Gruben reichen bis unter die sichtbare Kante des Gehäuses.
+const CROSS_GAP := 0.42
+const CROSS_SEAM := 0.46
+const CROSS_FLANK := 0.45
+const CROSS_SHORT := 0.25
+const CROSS_LEFT_IN := 0.1
+const CROSS_RIGHT_OUT := 0.25
+const STORE_RIGHT_OUT := 1.0
+## Ein Viertel: Namensband, der nach außen offene Platz, innen die fünf Zahlen und die Taste.
+const HEAD_AT := Vector2(0.28, 0.18)
+const HEAD_HIGH := 0.95
+const INLET_AT := 1.42
+const INLET := Vector2(2.75, 4.55)
+## Der Platz faßt einen ganzen liegenden Riegel.
+const SEAT_WORLD := Vector2(1.96, 4.51)
+const SEAT_INSET := Vector2(0.4, 0.02)
+const COUNTS_AT := 1.8
+const COUNTS_HIGH := 1.15
+const MERGE_AT := 3.4
+const MERGE_HIGH := 1.65
+const INNER_PAD := 0.2
+## Der Riegel ALLES ragt nach hinten, und die vorderen Namensbänder rücken von ihm ab: er steht hoch.
+const ALL_SIZE := Vector2(7.4, 1.2)
+const ALL_BACK := 0.25
+const HEAD_CLEAR := 0.14
+## Die vier Plätze und die Sorte, die jeder nimmt; der JOKER nimmt jede, und nur er den Sonderbestand.
 const READERS := 4
+const JOKER := 3
+const SLOT_SHELVES: Array[String] = [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL, Pack.SHELF_ESSENCE, Pack.SHELF_SPECIAL]
+const SLOT_NAMES := ["ZAHLEN", "MATERIAL", "ESSENZEN", "JOKER"]
+const JOKER_TINT := Color(0.9, 0.91, 0.98)
+const SLOT_EMPTY := "leer"
+const SLOT_KINDS := ["einen Zahlen-Stempel", "einen Material-Stempel", "eine Essenz"]
+const SLOT_BODY := "Nimmt je Prägung %s."
+const SLOT_BODY_JOKER := "Nimmt jeden Stempel, auch einen zweiten derselben Sorte. Nur hier geht Sonderbestand."
+const SLOT_BODY_ARMED := "Der nächste Stempel aus einem beliebigen Lager kommt hierher."
+const SLOT_SUB_ARMED := "scharf"
+const ACTION_ARM := "Klick: scharf stellen"
+const ACTION_DISARM := "Klick: wieder aus"
+const JOKER_LINE := "nimmt jede Art"
+const MERGE_TITLE := "VERSCHMELZEN"
+const MERGE_TO := "bis %s"
+const MERGE_OFF_LINE := "aus"
+const MERGE_ALL_TITLE := "ALLES VERSCHMELZEN"
+const ACTION_PLUG := "Klick: einsetzen"
+const ACTION_SWAP := "Klick: einsetzen, %s fliegt heim"
+const ACTION_KEEP := "Rechtsklick: behalten"
+const ACTION_FREE := "Rechtsklick: wieder freigeben"
 ## Ein gesteckter, noch nicht gehefteter Stempel (kein Sitz im Plan).
 const SEAT_READER := "reader"
 
@@ -81,11 +113,12 @@ const GOLD := Color(1.0, 0.72, 0.15)
 ## Entladen trägt die Farbe der Energie (CasinoStyle.ENERGY, hier ohne HDR).
 const VIOLET := Color(0.68, 0.45, 1.0)
 ## So blaß steht ANWENDEN, solange nichts anzuwenden ist.
-const KEY_IDLE := 0.5
-## Schriftgrade in Tastenhöhen: 21 Display-px sind an der Station 10 Bildschirm-px. Die kleinen
-## Tasten tragen darum nur ihr Wort, den Rest sagt der Info-Schirm.
-const KEY_SUB_SHARE := 0.26
-const KEY_WORD_SHARE := 0.46
+const KEY_IDLE := 0.7
+const KEY_INK := Color(0.06, 0.05, 0.03)
+## Schriftgrade in Tastenhöhen: 21 Display-px sind an der Station gut 12 Bildschirm-px.
+const KEY_TITLE_SHARE := 0.44
+const KEY_SUB_SHARE := 0.3
+const KEY_WORD_SHARE := 0.4
 const TOGGLE_ON := Color(0.3, 0.85, 0.95)
 const HOVER_RIM := Color("#fff2b3")
 const INVALID_RIM := Color("#ff4d4d")
@@ -123,6 +156,7 @@ const DONE_SUB := "zur Grube"
 const DONE_BODY := "Fährt an die Grube. Die Werkstatt bleibt offen, bis du dort BEGINNEN drückst."
 const DIGITS_BODY := "Zeigt auf dem Brett von jeder Zahl nur die letzte Ziffer – die zählt für Kombinationen. Nur Anzeige."
 const STEP_CARD := "Stempel aus dem Lager wählen"
+const STEP_ARMED := "Joker scharf – der nächste Stempel jeder Art geht hinein"
 const STEP_NO_STAMP := "Keine Stempel im Lager – Nachschub gibt es an der Theke"
 const STEP_NEXT_BLOCK := "Block geprägt – den nächsten im Vorrat wählen"
 const STEP_SECOND := "Zweiter Druck frei – Stempel wählen"
@@ -140,9 +174,9 @@ const STEP_PLACE := "Klick setzt · Rechtsklick dreht"
 const STEP_READY := "Bereit – ANWENDEN drücken"
 const ERROR_TEXTS := {
 	"row": "Kein Block auf der Bank",
-	"empty": "Erst einen Stempel in einen Leser stecken",
-	"readers": "Alle Leser belegt (4/4)",
-	"unplaced": "Erst jeden Stempel aufs Brett setzen oder mit Rechtsklick aus dem Leser ziehen",
+	"empty": "Erst einen Stempel einsetzen",
+	"slots": "Je Prägung eine Zahl, ein Material, eine Essenz und ein Joker",
+	"unplaced": "Erst jeden Stempel aufs Brett setzen oder mit Rechtsklick zurück ins Lager",
 	"seat": "Falscher Platz",
 	"duplicate": "Stempel liegt doppelt",
 	"unknown_card": "Stempel nicht mehr im Lager",
@@ -159,12 +193,11 @@ const ERROR_TEXTS := {
 	"banned": "Werkstattsperre",
 	"spent": "Block schon geprägt – einen anderen im Vorrat wählen",
 	"block": "Die Etappe läuft – die Bank ist zu",
-	"board_catalyst": "Die Erdungsklemme steckt nur im Leser",
+	"board_catalyst": "Die Erdungsklemme steckt nur im Joker",
 	"board_soul": "Essenzen auf die Fassung über einem Würfel",
 }
 ## So lange blinkt eine Abweisung rot (Sekunden).
 const DENY_TIME := 0.9
-const WAITING_TEXT := "%d warten aufs Lager"
 
 ## Zeremonie: genaue Schläge schnell, blinde im Takt - 27 bleiben unter ~6 s.
 const PRECISE_STEP := 0.22
@@ -205,7 +238,6 @@ var _shown: Array = []
 var _changed: Dictionary = {}
 var _soul_changed: Dictionary = {}
 var _matrix: BlockSummaryView
-var _merger: StampMergerView
 var _before: Array = []
 var _press_stamps: Dictionary = {}
 var _press_terms: Dictionary = {}
@@ -215,15 +247,20 @@ var _dock_flash := 0.0
 var _deny := ""
 var _deny_left := 0.0
 var _hint := ""
-## Steck-Reihenfolge der Leser (uids; was die Bank verließ, filtert _plug_order).
+## Steck-Reihenfolge der Plätze (uids; was die Bank verließ, filtert _plug_order).
 var _order: Array[int] = []
 var _reader_uids: Array[int] = [-1, -1, -1, -1]
 ## Die ganze Prägung entlädt statt genau zu prägen; geschrieben nur über set_discharge.
 var discharge := false
 ## Der geheftete Stempel unter dem Zeiger: die Vorschau zeigt nur ihn (-1 = alle).
 var _focus_uid := -1
-## So viele Stempel warten aufs volle Lager (gemeldet von scene_root).
-var store_waiting := 0
+## Der JOKER ist SCHARF: der nächste Stempel jeder Sorte geht in ihn.
+var armed := false
+## Der Platz, in den der Stempel unter dem Zeiger ginge (-1 = keiner).
+var _target := -1
+## Je Sorte die Zahlen und Tasten ihres Viertels (gemeldet von WorkshopView.merge_state): {counts, stop, ready}.
+var goods := {}
+var all_ready := false
 var _info: WorkshopInfoView
 var _info_key := ""
 var _keys_drawn: Dictionary = {}
@@ -233,9 +270,6 @@ func _init() -> void:
 	_matrix = BlockSummaryView.new()
 	_matrix.name = "Matrix"
 	add_child(_matrix)
-	_merger = StampMergerView.new()
-	_merger.name = "Verschmelzer"
-	add_child(_merger)
 	_info = WorkshopInfoView.new()
 	_info.name = "InfoSchirm"
 	_info.visible = true
@@ -245,43 +279,26 @@ func _init() -> void:
 
 # --- LAYOUT (rein gerechnet) --------------------------------------------------------------
 
-## Die ganze Bank aus dem Vorrats-Rechteck: rechts am Vorrat (oben bündig mit der Fassung des
-## Vorrats, rise über dem Loch) auf dem SOCKEL das BRETT (sechs Spalten zu
-## Nummernschild, Fassung, sechs Zellen), davor das BAND mit vier Lesern mittig darunter,
-## rechts daneben die Tasten PRÄGEN, ENDZIFFER und ENTLADEN, darunter der INFO-SCHIRM (ohne right_edge im
-## Streifen); unter allem der Streifen mit der Matrix (unter dem Vorrat). Die Zelle ist die
-## Würfelkante (edge) mal LINE_PITCH; edge <= 0 = aus der Höhe gerechnet. Nie wird eine Zelle kleiner.
-static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0,
-		right_edge := 0.0) -> Dictionary:
-	var frame := u * FRAME_UNITS
-	var pad := u * BAY_PAD_UNITS
-	var keys_h := u * KEYS_ROW_UNITS
-	var key_gap := u * KEY_GAP_UNITS
+## Die ganze Werkstatt rechts und unter dem Vorrat. Oben das GEHÄUSE: Plakette, BRETT (sechs Spalten zu Nummernschild,
+## Fassung, sechs Zellen; oben bündig mit der Fassung des Vorrats, rise über dem Loch), Matrix, INFO-SCHIRM, darunter die
+## Tasten in einer Zeile. Darunter das KREUZ bis floor_y: in der Mitte der BLOCK, außen je Platz seine Grube, links
+## höchstens bis left_limit (der Rahmen des Hubs). Die Zelle ist die Würfelkante (edge) mal LINE_PITCH; edge <= 0 = aus
+## der Höhe gerechnet.
+static func layout(pool: Rect2, u: float, edge := 0.0, rise := 0.0, floor_y := 0.0, left_limit := -1.0) -> Dictionary:
 	var rows := BossStamp.BOARD_ROWS
 	var column_cells := PLATE_CELLS + SOCKET_CELLS + float(rows)
+	var drop := u * BOARD_DROP_UNITS
 	var cell := edge * DieBloom.LINE_PITCH
 	if cell <= 0.0:
-		cell = maxf((pool.size.y + rise - frame * 2.0 - pad * 2.0) / (column_cells + 1.2), 1.0)
+		cell = maxf((pool.size.y + rise - drop * 2.0) / (column_cells + 1.6), 1.0)
 	var w := cell / BOARD_CELL_WORLD  # Display-px je Welt
-	var band_h := BAND_WORLD * w
-	var lip_h := LIP_WORLD * w
+	var top := pool.position.y - rise + drop
+	var case_x := pool.end.x + CASE_GAP * w
+	var left := case_x + TAG_STRIP * w
 	var board_h := cell * column_cells
-	var stack_h := board_h + band_h + lip_h
-	var bench_h := maxf(pool.size.y + rise, maxf(stack_h, keys_h * (PRESS_KEY_SHARE + 2.0) + key_gap * 2.0)
-		+ frame * 2.0 + pad * 2.0)
 	var board_w := cell * float(BLOCK)
 	var gap := BOARD_GAP_WORLD * w
-	var boards_w := board_w * float(BOARDS) + gap * float(BOARDS - 1)
-	var side_gap := u * SIDE_GAP_UNITS
-	var part_gap := u * PART_GAP_UNITS
-	var bench_x := pool.end.x + side_gap
-	var keys_x := bench_x + frame + pad + boards_w + u * KEYS_SIDE_UNITS
-	var keys_w := KEYS_WORLD * w
-	width = maxf(width, keys_x + keys_w + frame + pad - bench_x)
-	var bench := Rect2(bench_x, pool.position.y - rise, width, bench_h)
-	var top := bench.position.y + frame + pad
-	var left := bench.position.x + frame + pad
-	var board := Rect2(Vector2(left, top), Vector2(boards_w, board_h))
+	var board := Rect2(Vector2(left, top), Vector2(board_w * float(BOARDS) + gap * float(BOARDS - 1), board_h))
 	var boards: Array[Rect2] = []
 	var bays: Array[Rect2] = []
 	var nets: Array[Rect2] = []
@@ -292,51 +309,81 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 		boards.append(Rect2(Vector2(x0, top), Vector2(board_w, board_h)))
 		for i in BLOCK:
 			var x := x0 + float(i) * cell
-			var column := Rect2(Vector2(x, top), Vector2(cell, board_h))
-			plates.append(Rect2(column.position, Vector2(cell, cell * PLATE_CELLS)))
+			plates.append(Rect2(Vector2(x, top), Vector2(cell, cell * PLATE_CELLS)))
 			sockets.append(Rect2(Vector2(x, top + cell * PLATE_CELLS), Vector2(cell, cell * SOCKET_CELLS)))
 			nets.append(Rect2(Vector2(x, top + cell * (PLATE_CELLS + SOCKET_CELLS)), Vector2(cell, cell * float(rows))))
-			bays.append(column)
-	# Das BAND an der Vorderkante des Sockels; die vier Leser in der Teilung eines Bretts, mittig.
-	var band := Rect2(Vector2(board.position.x, board.end.y), Vector2(boards_w, band_h))
-	var windows: Array[Rect2] = []
-	var lips: Array[Rect2] = []
-	var stubs: Array[Rect2] = []
-	for k in READERS:
-		var cx := board.get_center().x + board_w * (float(k) - float(READERS - 1) * 0.5) / float(READERS)
-		windows.append(Rect2(Vector2(cx - WINDOW_WORLD.x * w * 0.5, band.position.y),
-			Vector2(WINDOW_WORLD.x * w, WINDOW_WORLD.y * w)))
-		lips.append(Rect2(Vector2(cx - WINDOW_WORLD.x * w * 0.5, band.end.y), Vector2(WINDOW_WORLD.x * w, lip_h)))
-		stubs.append(Rect2(Vector2(cx - StampStick.WIDTH * w * 0.5, band.end.y),
-			Vector2(StampStick.WIDTH * w, StampStick.STUB * w)))
-	var sockel := Rect2(Vector2(left, top), Vector2(boards_w, board_h + band_h))
-	var press := Rect2(Vector2(keys_x, top), Vector2(keys_w, keys_h * PRESS_KEY_SHARE))
-	var digits := Rect2(Vector2(keys_x, press.end.y + key_gap), Vector2(keys_w, keys_h))
-	# ENTLADEN hat immer seinen Platz, auch ohne Entlader: der Grundriß hängt nie am Inhalt.
-	var unload := Rect2(Vector2(keys_x, digits.end.y + key_gap), Vector2(keys_w, keys_h))
-	var done := Rect2(Vector2(keys_x, unload.end.y + key_gap), Vector2(keys_w, keys_h * DONE_KEY_SHARE))
-	var strip := Rect2(pool.position.x, maxf(pool.end.y, bench.end.y) + u * STRIP_GAP_UNITS,
-		bench.end.x - pool.position.x, u * STRIP_UNITS)
-	var matrix := Rect2(strip.position, Vector2(pool.size.x, strip.size.y))
-	var info_x := matrix.end.x + part_gap
-	var info := Rect2(Vector2(info_x, strip.position.y), Vector2(strip.end.x - info_x, strip.size.y))
-	# Mit gemeldeter Displaykante steht der Info-Schirm unter den Tasten; der Streifen trägt dann
-	# nur die Matrix.
-	var column_w := minf(COLUMN_WORLD * w, right_edge - keys_x)
-	if right_edge > 0.0 and column_w >= COLUMN_WORLD * w * 0.6:
-		info = Rect2(Vector2(keys_x, done.end.y + u * COLUMN_GAP_UNITS), Vector2(column_w, u * INFO_COLUMN_UNITS))
-		strip = Rect2(strip.position, Vector2(matrix.size.x, strip.size.y))
-	var tag := Rect2(Vector2(left - cell * (TAG_CELLS.x + TAG_GAP_CELLS), top), TAG_CELLS * cell)
-	return {"bench": bench, "tag": tag, "board": board, "boards": boards, "bays": bays, "nets": nets, "beds": bays,
-		"sockets": sockets, "plates": plates, "names": plates, "cell": cell, "u": u,
-		"strip": strip, "matrix": matrix, "info": info, "band": band, "sockel": sockel,
-		"windows": windows, "lips": lips, "stubs": stubs, "keys": press.merge(digits).merge(unload).merge(done),
-		"press": press, "digits": digits, "discharge": unload,
-		"done": done, "area": bench.merge(strip).merge(info)}
+			bays.append(Rect2(Vector2(x, top), Vector2(cell, board_h)))
+	var tag := Rect2(Vector2(case_x + (TAG_STRIP - TAG_SIZE.x) * 0.5 * w, top), TAG_SIZE * w)
+	# Matrix und Schirm stehen gleich hoch, die Tasten schließen mit dem Brett ab.
+	var keys_y := board.end.y - KEYS_HIGH * w
+	var tray_h := keys_y - CASE_SEAM * w - top
+	var matrix := Rect2(board.end.x + CASE_SEAM * w, top, MATRIX_WORLD * w, tray_h)
+	var info := Rect2(matrix.end.x + CASE_SEAM * w, top, INFO_WORLD * w, tray_h)
+	var keys := Rect2(matrix.position.x, keys_y, info.end.x - matrix.position.x, KEYS_HIGH * w)
+	var key_gap := KEYS_GAP * w
+	var press := Rect2(keys.position, Vector2(PRESS_WORLD * w, keys.size.y))
+	var small := (keys.end.x - press.end.x - key_gap * 2.0) * 0.5
+	var digits := Rect2(press.end.x + key_gap, keys_y, small, keys.size.y)
+	var done := Rect2(digits.end.x + key_gap, keys_y, small, keys.size.y)
+	var unload := Rect2()
+	if ExpansionRig.ENABLED:
+		digits.size.x = (small - key_gap) * 0.5
+		unload = Rect2(Vector2(digits.end.x + key_gap, keys_y), digits.size)
+	var case := Rect2(case_x, top - CASE_RIM * w, info.end.x + CASE_SEAM * w - case_x, board_h + CASE_RIM * 2.0 * w)
+	var out := {"cell": cell, "u": u, "bench": case, "tag": tag, "board": board, "boards": boards, "bays": bays, "nets": nets,
+		"beds": bays, "sockets": sockets, "plates": plates, "matrix": matrix, "info": info, "keys": keys, "press": press,
+		"digits": digits, "discharge": unload, "done": done}
+	out.merge(_cross(case, board, w, cell / DieBloom.LINE_PITCH, floor_y, left_limit if left_limit >= 0.0 else pool.position.x))
+	# Das Gehäuse steht hoch: über ihm bleibt Luft, sonst ragt seine Kante oben aus dem Bild.
+	var area := case.merge(out["cross"]).expand(Vector2(case.position.x, top - drop))
+	for store: Rect2 in out["stores"]:
+		area = area.merge(store)
+	out["area"] = area
+	return out
 
-## Stellt das Fenster: es deckt Bank ∪ Streifen, Klicks nimmt es nur auf hit_rects().
-func place(pool: Rect2, u: float, width := 0.0, edge := 0.0) -> void:
-	place_layout(layout(pool, u, width, edge))
+## Das KREUZ unter dem Gehäuse: cross (der Block), quarters, heads, inlets (der offene Platz), seats, counts (je Viertel
+## fünf Felder), merges, all, stores (je Platz seine Grube).
+static func _cross(case: Rect2, board: Rect2, w: float, edge: float, floor_y: float, left_limit: float) -> Dictionary:
+	var high: Array[float] = []
+	for row in 2:
+		high.append(maxf(StampStoreView.depth_for(edge, SLOT_SHELVES[row * 2]), StampStoreView.depth_for(edge, SLOT_SHELVES[row * 2 + 1])))
+	var seam := CROSS_SEAM * w
+	var bottom := maxf(floor_y, case.end.y + CROSS_GAP * w + high[0] + seam + high[1])
+	var tops: Array[float] = [bottom - high[1] - seam - high[0], bottom - high[1]]
+	var left := case.position.x + CROSS_LEFT_IN * w
+	var right := board.end.x + CROSS_RIGHT_OUT * w
+	var wide := (right - left - seam) * 0.5
+	var out := {"cross": Rect2(left, tops[0], right - left, bottom - CROSS_SHORT * w - tops[0]), "quarters": [], "heads": [], "inlets": [],
+		"seats": [], "counts": [], "merges": [], "stores": []}
+	for k in READERS:
+		var at_left := k % 2 == 0
+		var row := k / 2
+		var q := Rect2(left if at_left else right - wide, tops[row], wide, high[row] - (CROSS_SHORT * w if row == 1 else 0.0))
+		out["quarters"].append(q)
+		out["heads"].append(Rect2(q.position + (HEAD_AT + Vector2(0.0, HEAD_CLEAR * float(row))) * w, Vector2(wide - HEAD_AT.x * 2.0 * w, HEAD_HIGH * w)))
+		var inlet := Rect2(q.position.x if at_left else q.end.x - INLET.x * w, q.position.y + INLET_AT * w, INLET.x * w, INLET.y * w)
+		out["inlets"].append(inlet)
+		var seat := SEAT_WORLD * w
+		out["seats"].append(Rect2(Vector2(inlet.end.x - SEAT_INSET.x * w - seat.x if at_left else inlet.position.x + SEAT_INSET.x * w,
+			inlet.end.y - SEAT_INSET.y * w - seat.y), seat))
+		var x0 := (inlet.end.x if at_left else q.position.x) + INNER_PAD * w
+		var inner := (q.end.x if at_left else inlet.position.x) - INNER_PAD * w - x0
+		var counts: Array[Rect2] = []
+		for rarity in Pack.RARITIES.size():
+			counts.append(Rect2(x0 + inner * float(rarity) / float(Pack.RARITIES.size()), q.position.y + COUNTS_AT * w,
+				inner / float(Pack.RARITIES.size()), COUNTS_HIGH * w))
+		out["counts"].append(counts)
+		out["merges"].append(Rect2(x0, q.position.y + MERGE_AT * w, inner, MERGE_HIGH * w))
+		var flank := CROSS_FLANK * w
+		var x := left_limit if at_left else right + flank
+		out["stores"].append(Rect2(x, tops[row], (left - flank if at_left else case.end.x + STORE_RIGHT_OUT * w) - x, high[row]))
+	var mid := Vector2((left + right) * 0.5, bottom - high[1] - seam * 0.5 - ALL_BACK * w)
+	out["all"] = Rect2(mid - ALL_SIZE * w * 0.5, ALL_SIZE * w)
+	return out
+
+## Stellt das Fenster: es deckt Gehäuse und Kreuz, Klicks nimmt es nur auf hit_rects().
+func place(pool: Rect2, u: float, edge := 0.0) -> void:
+	place_layout(layout(pool, u, edge))
 
 ## Dasselbe mit einer schon gerechneten Kette (WorkshopView.drum_layout["bank"]).
 func place_layout(computed: Dictionary) -> void:
@@ -349,8 +396,6 @@ func place_layout(computed: Dictionary) -> void:
 	size = area.size
 	_matrix.position = matrix_rect().position - _origin
 	_matrix.size = matrix_rect().size
-	_matrix.set_board_columns(float(_layout.get("matrix_left", -1.0)), cell_size())
-	_merger.place(part_rect("merger"), part_rect("merge"), float(_layout.get("merger_cell", 0.0)), _origin)
 	_info.position = info_rect().position - _origin
 	_info.size = info_rect().size
 	_info.unit_px = float(_layout.get("u", 0.0))
@@ -406,27 +451,32 @@ func board_rect() -> Rect2:
 func board_rect_of(board: int) -> Rect2:
 	return _pick(_layout.get("boards", []), board)
 
-## Das BAND an der Vorderkante des Sockels (Fenster der Leser).
-func band_rect() -> Rect2:
-	return part_rect("band")
-
-## Brett, Marken und Band: alles, was auf Sockelhöhe liegt.
-func sockel_rect() -> Rect2:
-	return part_rect("sockel")
-
-## Leser k (0..READERS-1): Fenster im Band, Lippe davor, Stummel.
-func window_rect(k: int) -> Rect2:
-	return _pick(_layout.get("windows", []), k)
-
+## Viertel k des Blocks: alles darin, was nicht Zahl oder Taste ist, meint seinen Platz.
 func reader_rect(k: int) -> Rect2:
-	return window_rect(k).merge(lip_rect(k))
+	return _pick(_layout.get("quarters", []), k)
 
-func lip_rect(k: int) -> Rect2:
-	return _pick(_layout.get("lips", []), k)
+func head_rect(k: int) -> Rect2:
+	return _pick(_layout.get("heads", []), k)
 
-func stub_rect(k: int) -> Rect2:
-	return _pick(_layout.get("stubs", []), k)
+## Der zum Lager offene Ausschnitt des Viertels und darin der PLATZ des liegenden Riegels.
+func inlet_rect(k: int) -> Rect2:
+	return _pick(_layout.get("inlets", []), k)
 
+func seat_rect(k: int) -> Rect2:
+	return _pick(_layout.get("seats", []), k)
+
+func count_rect(k: int, rarity: int) -> Rect2:
+	var lists: Array = _layout.get("counts", [])
+	return _pick(lists[k], rarity) if k >= 0 and k < lists.size() else Rect2()
+
+func merge_rect(k: int) -> Rect2:
+	return _pick(_layout.get("merges", []), k)
+
+func merge_all_rect() -> Rect2:
+	return part_rect("all")
+
+func cross_rect() -> Rect2:
+	return part_rect("cross")
 
 func info_rect() -> Rect2:
 	return part_rect("info")
@@ -436,9 +486,6 @@ func info_view() -> WorkshopInfoView:
 
 func matrix_rect() -> Rect2:
 	return part_rect("matrix")
-
-func merger() -> StampMergerView:
-	return _merger
 
 func matrix_view() -> BlockSummaryView:
 	return _matrix
@@ -461,6 +508,8 @@ var choice_locked := false:
 		if choice_locked == value:
 			return
 		choice_locked = value
+		if value:
+			armed = false
 		queue_redraw()
 
 ## Block k auf der Bank wählbar? Nur mit Würfeln, bei offenem Laden und ohne Zeremonie.
@@ -509,29 +558,29 @@ var zoomed := false
 const ZOOM_IN_TEXT := "Doppelklick: näher"
 const ZOOM_OUT_TEXT := "Doppelklick: zurück zum Lager"
 
-## Ob ein Doppelklick hier die Zoomstufe wechselt: nie auf Tasten, Lesern oder gesetzten
+## Ob ein Doppelklick hier die Zoomstufe wechselt: nie auf Tasten, Plätzen oder gesetzten
 ## Stempeln, nie während der Prägung, mit einem Stempel in der Hand nur neben dem Brett.
 func takes_zoom(pixel: Vector2) -> bool:
-	if not _cer.is_empty() or _merger.covers(pixel):
+	if not _cer.is_empty():
 		return false
 	var kind := String(hit_at(pixel).get("kind", ""))
 	return kind == "" or (kind in ["net", "bay"] and _held.is_empty())
 
-## Was Klick und Zeiger trägt (Display-Pixel): Brett samt Band, Tasten, Matrix. Unter den Tasten
+## Was Klick und Zeiger trägt (Display-Pixel): Brett, Plätze, Tasten, Matrix. Unter den Tasten
 ## liegt der Info-Schirm, darum nie die ganze Bank.
 func hit_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if _layout.is_empty():
 		return out
 	out.append(board_side_rect())
-	for part: String in ["press", "digits", "discharge", "done", "matrix", "merger", "merge"]:
+	for part: String in ["cross", "press", "digits", "discharge", "done", "matrix"]:
 		out.append(part_rect(part))
 	return out
 
-## Die Brett-Seite der Bank: von ihrer linken Kante bis vor die Tasten, volle Höhe.
+## Die Brett-Seite des Gehäuses: von seiner linken Kante bis zur Matrix.
 func board_side_rect() -> Rect2:
 	var bench := part_rect("bench")
-	return Rect2(bench.position, Vector2(part_rect("keys").position.x - bench.position.x, bench.size.y))
+	return Rect2(bench.position, Vector2(board_rect().end.x - bench.position.x, bench.size.y))
 
 static func _pick(list: Array, i: int) -> Rect2:
 	return list[i] if i >= 0 and i < list.size() else Rect2()
@@ -576,23 +625,14 @@ func show_text_info(info: Dictionary) -> void:
 	_info.set_info(String(info.get("title", "")), String(info.get("sub", "")),
 		info.get("sub_tint", WorkshopView.MUTED_COLOR), _hint, String(info.get("action", "")))
 
-## Die Ruhe des INFO-SCHIRMS: der nächste Schritt; beim Entladen, was es bringt; warten
-## Stempel aufs volle Lager, wie viele.
+## Die Ruhe des INFO-SCHIRMS: der nächste Schritt; beim Entladen, was es bringt.
 func show_idle_info() -> void:
 	if _cer.is_empty() and discharge_count() > 0:
 		show_text_info({"title": WorkshopInfoView.IDLE_TITLE, "sub": discharge_line(),
 			"sub_tint": VIOLET, "body": next_step_text()})
 		return
-	if store_waiting > 0:
-		show_text_info({"title": WorkshopInfoView.IDLE_TITLE, "sub": WAITING_TEXT % store_waiting,
-			"sub_tint": INVALID_RIM, "body": next_step_text()})
-		return
 	show_text_info({"title": WorkshopInfoView.IDLE_TITLE, "body": next_step_text(),
 		"action": "" if not _cer.is_empty() else (ZOOM_OUT_TEXT if zoomed else ZOOM_IN_TEXT)})
-
-## Alle Leser belegt?
-func readers_full() -> bool:
-	return reserved_uids().size() >= GameRun.PRESS_READERS
 
 func hint() -> String:
 	return _hint
@@ -618,6 +658,8 @@ func next_step_text() -> String:
 		return SKIP_TEXT
 	if _deny_left > 0.0 and _deny != "":
 		return String(ERROR_TEXTS.get(_deny, _deny))
+	if armed:
+		return STEP_ARMED
 	if not _held.is_empty():
 		var pack := held_pack()
 		return STEP_SOUL if pack != null and pack.targets_die() else STEP_PLACE
@@ -665,8 +707,6 @@ func key_state() -> Dictionary:
 func set_run(game_run: GameRun) -> void:
 	run = game_run
 	_rows = run.bench_blocks() if run != null else [] as Array[int]
-	_merger.clear()
-	_merger.run = run
 	clear()
 
 ## Folgt den Blöcken des Tisches (GameRun.bench_blocks). Wechseln sie, fliegt jeder angedockte
@@ -676,6 +716,7 @@ func sync_rows() -> bool:
 	if want == _rows or not _cer.is_empty():
 		return false
 	_rows = want
+	armed = false
 	_hover_board = -1
 	_hover_die = -1
 	_hover_face = -1
@@ -701,6 +742,8 @@ func clear() -> void:
 	_laid.clear()
 	_order.clear()
 	_reader_uids = [-1, -1, -1, -1] as Array[int]
+	armed = false
+	_target = -1
 	_focus_uid = -1
 	_held = {}
 	_hover_board = -1
@@ -732,20 +775,31 @@ func return_laid() -> void:
 		_refresh()
 		plan_changed.emit()
 
-## Nimmt eine Karte des Lagers IN DIE HAND (eine schon gehaltene fliegt heim). false = gesperrt,
-## unbekannt, ohne Ladung oder schon auf der Bank.
+## Stellt den JOKER scharf: der nächste Stempel jeder Sorte geht in ihn (voll heißt Tausch).
+func set_armed(on: bool) -> void:
+	armed = on and _cer.is_empty() and not choice_locked
+
+## Der Platz, in den ein Tipp diesen Stempel steckt: der scharfe Joker, sonst der eigene; Sonderbestand immer der Joker.
+func target_of(pack: Pack) -> int:
+	return JOKER if armed else SLOT_SHELVES.find(Pack.shelf_of(pack))
+
+## Steckt einen Stempel des Lagers in seinen Platz (target_of) und macht ihn aktiv; was dort steckt, fliegt heim, scharf
+## endet. false = gesperrt, unbekannt, ohne Ladung oder schon auf der Bank.
 func pick_up(uid: int) -> bool:
 	if run == null or not _cer.is_empty():
 		return false
 	var pack := run.pack_by_uid(uid)
 	if pack == null or pack.charges < 1 or reserved_uids().has(uid):
 		return false
-	if reserved_uids().size() >= GameRun.PRESS_READERS:
-		deny("readers")
-		return false
 	if discharge and _lock_of(pack) != "":
 		deny(_lock_of(pack))
 		return false
+	var slot := target_of(pack)
+	set_armed(false)
+	var old := readers()[slot]
+	if old >= 0:
+		eject(old)
+	_reader_uids[slot] = uid
 	_order = _plug_order()
 	_order.append(uid)
 	if discharge:
@@ -756,7 +810,7 @@ func pick_up(uid: int) -> bool:
 		plan_changed.emit()
 		return true
 	if pack.is_catalyst():
-		# Die Erdungsklemme steckt nur im Leser - eine Lage braucht sie nicht.
+		# Die Erdungsklemme steckt nur - eine Lage braucht sie nicht.
 		_laid.append({"uid": uid, "seat": GameRun.PRESS_SEAT_CLAMP, "col": -1, "row": -1, "cell": 0,
 			"turns": 0, "cells": [] as Array[Vector2i], "die": -1, "board": -1, "ids": []})
 		_refresh()
@@ -798,7 +852,7 @@ func activate(uid: int) -> bool:
 		return false
 	return lift(index, int(_laid[index]["cell"]))
 
-## Zieht einen gesteckten Stempel aus seinem Leser (er fliegt heim).
+## Zieht einen gesteckten Stempel aus seinem Platz (er fliegt heim).
 func eject(uid: int) -> bool:
 	if not _held.is_empty() and int(_held["uid"]) == uid:
 		return drop_held()
@@ -813,33 +867,31 @@ func _laid_index(uid: int) -> int:
 func active_uid() -> int:
 	return int(_held.get("uid", -1))
 
-## Die Stempel in den Lesern (-1 = frei). Ein Stempel behält seinen Leser, bis er die Bank
-## verläßt; ein neuer nimmt den ersten freien.
+## Die Stempel in den vier Plätzen (-1 = leer); pick_up setzt sie, hier fällt heraus, was die Bank verließ.
 func readers() -> Array[int]:
 	var reserved := reserved_uids()
 	for k in READERS:
-		var uid := _reader_uids[k]
-		if uid >= 0 and not reserved.has(uid):
+		if _reader_uids[k] >= 0 and not reserved.has(_reader_uids[k]):
 			_reader_uids[k] = -1
-	for uid in _plug_order():
-		if _reader_uids.has(uid):
-			continue
-		var free := _reader_uids.find(-1)
-		if free >= 0:
-			_reader_uids[free] = uid
 	return _reader_uids.duplicate()
 
-## Wo ein gesteckter Stempel steckt: Leser 0..READERS-1 oder -1.
+## Wo ein gesteckter Stempel steckt: Platz 0..READERS-1 oder -1.
 func reader_of(uid: int) -> int:
 	return readers().find(uid)
 
-## Leser k: {uid, tint, cells, turns, word, charges, charges_max, active, pinned, discharge, deny};
-## leer: uid -1, next = hier steckt der nächste.
+## Platz k samt seinem Viertel. Immer: {uid, name, slot_tint, next (hierher ginge der Stempel unter dem Zeiger), armed,
+## count (Stempel im Lager), counts, stop, ready, discharge}; belegt dazu {tint, cells, turns, word, charges,
+## charges_max, active, pinned, deny}; leer ist uid -1.
 func reader_state(k: int) -> Dictionary:
 	var uid := readers()[k] if k >= 0 and k < READERS else -1
 	var pack := run.pack_by_uid(uid) if run != null and uid >= 0 else null
+	var ware: Dictionary = goods.get(SLOT_SHELVES[k], {})
+	var counts: Array = ware.get("counts", [0, 0, 0, 0, 0])
+	var out := {"uid": -1, "name": SLOT_NAMES[k], "slot_tint": slot_tint(k), "next": k == _target, "armed": k == JOKER and armed,
+		"count": counts.reduce(func(sum: int, n: int) -> int: return sum + n, 0), "counts": counts,
+		"stop": int(ware.get("stop", GameRun.MERGE_OFF)), "ready": bool(ware.get("ready", false)), "discharge": discharge}
 	if pack == null:
-		return {"uid": -1, "discharge": discharge, "next": _pointing and k == readers().find(-1)}
+		return out
 	var turns := 0
 	var pinned := false
 	if active_uid() == uid:
@@ -851,23 +903,68 @@ func reader_state(k: int) -> Dictionary:
 			pinned = String(_laid[index]["seat"]) != SEAT_READER
 		elif not _cer.is_empty():
 			pinned = true
-	return {"uid": uid, "tint": StampStick.tint_of(pack), "cells": StampStick.cells_of(pack, turns),
+	out.merge({"uid": uid, "tint": StampStick.tint_of(pack), "form_tint": StampStoreView.form_tint(pack),
+		"rarity": StampStick.rarity_tint(pack), "cells": StampStick.cells_of(pack, turns),
 		"level": StampStick.level_of(pack), "turns": turns, "word": StampStoreView.window_word(pack), "essence": pack.essence_id, "charges": pack.charges,
 		"charges_max": pack.charges_max, "active": active_uid() == uid, "pinned": pinned,
-		"discharge": discharge, "deny": 0.0 if pinned or deny_reason() != "unplaced" else _deny_left / DENY_TIME}
+		"deny": 0.0 if pinned or deny_reason() != "unplaced" else _deny_left / DENY_TIME}, true)
+	return out
 
-## Der Zeiger liegt auf einem Stempel, den ein Tipp steckt: der nächste freie Leser glimmt.
-var _pointing := false
+static func slot_tint(k: int) -> Color:
+	return JOKER_TINT if k == JOKER else StampStoreView.tint_of(SLOT_SHELVES[k])
 
-func point_at_store(on: bool) -> void:
-	_pointing = on and _cer.is_empty() and not choice_locked
+## Ist das Lager von Platz k gedämpft? Sein Platz ist voll; scharf leuchten alle wieder.
+func store_dimmed(k: int) -> bool:
+	return readers()[k] >= 0 and not armed
 
-## Der Leser unter dem Pixel: Fenster, Lippe oder Stummel (-1 = keiner).
+## Der Stempel unter dem Zeiger im Lager (null = keiner): sein Ziel leuchtet.
+func point_at_store(pack: Pack) -> void:
+	_target = target_of(pack) if pack != null and _cer.is_empty() and not choice_locked else -1
+
+## Was Klick und Rechtsklick mit diesem gelagerten Stempel täten.
+func store_action(pack: Pack) -> String:
+	if choice_locked or not _cer.is_empty():
+		return ""
+	var old := readers()[target_of(pack)]
+	var plug := ACTION_PLUG if old < 0 else ACTION_SWAP % StampStoreView.window_word(run.pack_by_uid(old))
+	return plug + "\n" + (ACTION_FREE if pack.kept else ACTION_KEEP)
+
+## Der Zeiger liegt auf einem leeren Platz.
+func show_slot_info(k: int) -> void:
+	var title := String(SLOT_NAMES[k]).capitalize()
+	if k != JOKER:
+		show_text_info({"title": title, "body": SLOT_BODY % String(SLOT_KINDS[k])})
+	elif armed:
+		show_text_info({"title": title, "sub": SLOT_SUB_ARMED, "sub_tint": GOLD, "body": SLOT_BODY_ARMED, "action": ACTION_DISARM})
+	else:
+		show_text_info({"title": title, "body": SLOT_BODY_JOKER, "action": ACTION_ARM})
+
+## Der Platz unter dem Pixel (-1 = keiner); Zahlen und Tasten des Viertels zählen nicht dazu.
 func reader_at(pixel: Vector2) -> int:
+	if not merge_hit(pixel).is_empty():
+		return -1
 	for k in READERS:
-		if reader_rect(k).has_point(pixel) or stub_rect(k).has_point(pixel):
+		if reader_rect(k).has_point(pixel):
 			return k
 	return -1
+
+## Was am Block unter dem Pixel zum Verschmelzen gehört: {kind: stop (shelf, rarity), merge (shelf), all}; {} = nichts.
+func merge_hit(pixel: Vector2) -> Dictionary:
+	if merge_all_rect().has_point(pixel):
+		return {"kind": "all"}
+	for k in JOKER:
+		if merge_rect(k).has_point(pixel):
+			return {"kind": "merge", "shelf": SLOT_SHELVES[k]}
+		for rarity: int in GameRun.MERGE_STOPS:
+			if count_rect(k, rarity).has_point(pixel):
+				return {"kind": "stop", "shelf": SLOT_SHELVES[k], "rarity": rarity}
+	return {}
+
+## Die Sorten, die eine Taste des Blocks meint.
+static func sorts_of(hit: Dictionary) -> Array[String]:
+	if hit["kind"] == "all":
+		return GameRun.MERGE_SORTS.duplicate()
+	return [hit["shelf"]] as Array[String]
 
 ## Steck-Reihenfolge: jede reservierte uid einmal, in der Folge des Steckens.
 func _plug_order() -> Array[int]:
@@ -1012,7 +1109,7 @@ func _soul_on(board: int, slot: int) -> int:
 			return i
 	return -1
 
-## Der gesteckte Stempel unter pixel - sein Abdruck auf einem Brett, seine Fassung oder sein Leser:
+## Der gesteckte Stempel unter pixel - sein Abdruck auf einem Brett, seine Fassung oder sein Platz:
 ## {index, cell} (-1 = keiner; index in _laid).
 func laid_at(pixel: Vector2) -> Dictionary:
 	var board_hit := cell_at(pixel)
@@ -1151,7 +1248,7 @@ static func _lock_of(pack: Pack) -> String:
 			return GameRun.PRESS_SOUL_PRECISE_ONLY
 	return "blind_forbidden"
 
-## Der EINE Schreiber von discharge. An: jede Lage fällt, die Stempel bleiben in ihren Lesern;
+## Der EINE Schreiber von discharge. An: jede Lage fällt, die Stempel bleiben in ihren Plätzen;
 ## gesperrt nennt die Abweisung den Grund. false = nicht geschaltet.
 func set_discharge(on: bool) -> bool:
 	if on == discharge:
@@ -1487,7 +1584,7 @@ func error_text() -> String:
 func plan_ready() -> bool:
 	return not plan().is_empty() and unplaced_uids().is_empty() and plan_error() == ""
 
-## Gesteckte Stempel ohne Platz (in der Hand oder nur im Leser): solange einer fehlt, prägt
+## Gesteckte Stempel ohne Platz (in der Hand oder nur gesteckt): solange einer fehlt, prägt
 ## nichts - sonst verfiele die eine Prägung des Blocks ohne ihn.
 func unplaced_uids() -> Array[int]:
 	var out: Array[int] = []
@@ -1784,6 +1881,7 @@ func request_press() -> bool:
 		if pack != null and pack.stamp != null and not pack.targets_die():
 			_press_stamps[int(entry["slice"])] = pack.stamp
 	_press_terms = run.card_stamp_terms()
+	set_armed(false)
 	press_requested.emit()
 	return true
 
@@ -1958,9 +2056,12 @@ func cell_at(pixel: Vector2) -> Dictionary:
 		return {"board": bay / BLOCK, "die": bay % BLOCK, "bay": bay, "face": int(DieNet.LINE[row])}
 	return {}
 
-## Was unter einem Display-Pixel liegt: {kind: reader/stamp/net/bay/press/digits, index, face}; index
+## Was unter einem Display-Pixel liegt: {kind: reader/stop/merge/all/stamp/net/bay/press/digits, index, face}; index
 ## einer Zelle oder Bucht ist die Bucht.
 func hit_at(pixel: Vector2) -> Dictionary:
+	var merge := merge_hit(pixel)
+	if not merge.is_empty():
+		return merge
 	var reader := reader_at(pixel)
 	if reader >= 0:
 		return {"kind": "reader", "index": reader, "uid": int(reader_state(reader)["uid"])}
@@ -1983,7 +2084,7 @@ func hit_at(pixel: Vector2) -> Dictionary:
 		return {"kind": "done", "index": 0}
 	return {}
 
-## Ein Linksklick (Display-Pixel): docken, zurück in die Hand, PRÄGEN, ENDZIFFER, Block, FERTIG.
+## Ein Linksklick (Display-Pixel): docken, zurück in die Hand, Joker scharf stellen, verschmelzen, ANWENDEN, ENDZIFFER, FERTIG.
 func click(pixel: Vector2) -> bool:
 	if not _cer.is_empty():
 		skip()
@@ -2002,9 +2103,20 @@ func click(pixel: Vector2) -> bool:
 	if kind == "done":
 		done_pressed.emit()
 		return true
+	if kind == "stop":
+		if not choice_locked:
+			stop_pressed.emit(String(hit["shelf"]), int(hit["rarity"]))
+		return true
+	if kind in ["merge", "all"]:
+		if all_ready if kind == "all" else bool((goods.get(hit["shelf"], {}) as Dictionary).get("ready", false)):
+			merge_pressed.emit(sorts_of(hit))
+		return true
 	if kind == "reader":
-		var uid := int(hit["uid"])
-		return activate(uid) if uid >= 0 else false
+		if int(hit["index"]) == JOKER:
+			set_armed(not armed)
+		if int(hit["uid"]) >= 0:
+			activate(int(hit["uid"]))
+		return true
 	if not _held.is_empty():
 		var over := String(held()["over"])
 		if over == "soul" or (over == "board" and not cell_at(pixel).is_empty()):
@@ -2015,7 +2127,7 @@ func click(pixel: Vector2) -> bool:
 		return activate(int(_laid[int(hit["index"])]["uid"]))
 	return false
 
-## Ein Rechtsklick: über einem Leser zieht er dessen Stempel heraus (er fliegt heim); sonst dreht
+## Ein Rechtsklick: über einem Platz zieht er dessen Stempel heraus (er fliegt heim); sonst dreht
 ## er den aktiven Stempel.
 func right_click(pixel: Vector2) -> bool:
 	if not _cer.is_empty():
@@ -2084,15 +2196,15 @@ func _draw_keys(font: Font) -> void:
 		sub = PRESS_READY % [_laid.size(), blocks_text()]
 		if discharge_count() > 0:
 			sub = PRESS_DISCHARGE % discharge_count()
-	var accent := (VIOLET if discharging() or discharge else GOLD) if bool(keys["press"]) else Color(MUTED, KEY_IDLE)
-	var title_px := _fit(font, title, press.size.x * 0.9, maxi(10, int(press.size.y * 0.36)))
-	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.48), title,
-		HORIZONTAL_ALIGNMENT_CENTER, press.size.x, title_px, accent)
-	var sub_px := _fit(font, sub, press.size.x * 0.9, maxi(8, int(press.size.y * KEY_SUB_SHARE)))
-	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.82), sub,
-		HORIZONTAL_ALIGNMENT_CENTER, press.size.x, sub_px, INK if ready else MUTED)
+	var called := bool(keys["press"])
+	var tone := VIOLET if discharging() or discharge else GOLD
+	# Die rufende Taste ist voll golden, sonst nur ein Wort auf dunklem Grund.
+	if called:
+		draw_rect(_local(press), tone)
+	_draw_line(font, press, 0.4, title, KEY_TITLE_SHARE, KEY_INK if called else Color(MUTED, KEY_IDLE))
+	_draw_line(font, press, 0.77, sub, KEY_SUB_SHARE, KEY_INK if called else MUTED)
 	var key := digits_rect()
-	var tone := TOGGLE_ON if _digits else MUTED
+	tone = TOGGLE_ON if _digits else INK
 	_draw_word(font, key, DIGITS_TEXT, tone)
 	if discharge_available():
 		_draw_discharge_key(font)
@@ -2100,8 +2212,12 @@ func _draw_keys(font: Font) -> void:
 
 ## EIN Wort mittig auf einer kleinen Taste.
 func _draw_word(font: Font, key: Rect2, text: String, tone: Color) -> void:
-	var px := _fit(font, text, key.size.x * 0.9, maxi(8, int(key.size.y * KEY_WORD_SHARE)))
-	draw_string(font, _local(key).position + Vector2(0.0, key.size.y * 0.5 + float(px) * 0.36), text,
+	_draw_line(font, key, 0.5, text, KEY_WORD_SHARE, tone)
+
+## Eine Zeile in Höhe at (Anteil der Taste).
+func _draw_line(font: Font, key: Rect2, at: float, text: String, share: float, tone: Color) -> void:
+	var px := _fit(font, text, key.size.x * 0.92, maxi(8, int(key.size.y * share)))
+	draw_string(font, _local(key).position + Vector2(0.0, key.size.y * at + float(px) * 0.36), text,
 		HORIZONTAL_ALIGNMENT_CENTER, key.size.x, px, tone)
 
 ## ENTLADEN in derselben Schrift wie ENDZIFFER: violett, solange es an ist.

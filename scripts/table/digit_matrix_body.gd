@@ -1,14 +1,13 @@
 class_name DigitMatrixBody
 extends Node3D
-## Der Körper der ZIFFERN-MATRIX (Plan docs/plan_ziffern_matrix_koerper.md): ein niedriger
-## Lack-Sockel mit Messing-Rahmen, darauf je Zelle eine GLAS-TASTE (Sitz × 10 + Ziffer), die nach
+## Der Körper der ZIFFERN-MATRIX (Plan docs/plan_ziffern_matrix_koerper.md): eine
+## versenkte Wanne in der Öffnung des Gehäuses (PressBenchBody), darin je Zelle eine GLAS-TASTE (Sitz × 10 + Ziffer), die nach
 ## der Zahl ihrer Seiten cyan leuchtet; Ziffern, Würfelnummern, Summen und die Fußzeile sind
-## gravierte Schrift. Gebaut aus BlockSummaryView.body_rects, geschrieben nur über seat().
+## gravierte Schrift, unter jeder Nummer ein Strich in der Farbe des Würfelrahmens. Gebaut aus BlockSummaryView.body_rects, geschrieben nur über seat().
 
-const PLINTH := 0.22
-const BEVEL := 0.06
-const FRAME_H := 0.04
-## Das dunkle Bett unter den Tasten steht eine Haaresbreite über dem Sockel.
+## Der Boden der Wanne, unter der Oberseite des Gehäuses (PressBenchBody.SOCKEL).
+const PLINTH := 0.6
+## Das dunkle Bett unter den Tasten steht eine Haaresbreite über dem Boden.
 const BED_H := 0.006
 ## Taste: Rand je Seite (Anteil der Zelle), Höhe belegt, flach, Hub unter dem Zeiger.
 const KEY_INSET := 0.12
@@ -20,11 +19,16 @@ const KEY_SPEED := 14.0
 const KEY_TOP := PLINTH + BED_H + KEY_H
 ## Der goldene Rahmen um eine Zelle, die Seiten verliert.
 const GOES_RIM := 0.09
-const TEXT_SHARE := 0.62
+const SHADE := 0.45
+## Der Strich unter der Nummer: Höhe über der Unterkante des Felds, Dicke, Breite als Anteil.
+const STROKE := Vector3(0.12, 0.09, 0.72)
+## Die Nummern so groß wie die auf dem Brett.
+const HEAD_SCALE := 0.72
+const STROKE_PLAIN := Color(0.62, 0.66, 0.78)
+const TEXT_SHARE := 0.72
 const COUNT_SHARE := 0.6
 
 const BED_COLOR := Color(0.05, 0.055, 0.07)
-const BRASS := Color(0.78, 0.6, 0.3)
 const CELL := Color(0.3, 0.75, 0.9)
 const CELL_EMPTY := Color(0.07, 0.085, 0.11)
 const SEAT_EMPTY := Color(0.035, 0.04, 0.05)
@@ -45,7 +49,8 @@ var _keys: Array[Dictionary] = []
 var _labels: Array[Label3D] = []
 var _totals: Array[Label3D] = []
 var _heads: Array[Label3D] = []
-var _foot: Label3D
+var _strokes: Array[StandardMaterial3D] = []
+var _foot: Array[Label3D] = []
 var _key_states: Array = []
 var _row_states: Array = []
 var _head_states: Array = []
@@ -69,7 +74,8 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	_labels.clear()
 	_totals.clear()
 	_heads.clear()
-	_foot = null
+	_strokes.clear()
+	_foot.clear()
 	_key_states.clear()
 	_row_states.clear()
 	_head_states.clear()
@@ -78,11 +84,15 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	if plinth_px.size.x <= 0.0:
 		return
 	var p := PressBenchBody._world_rect(plinth_px, to_world)
-	var brass := StationParts.steel(BRASS, 0.25, 0.15)
 	StationParts.box(self, "Sockel", Vector3(p.size.x, PLINTH, p.size.y),
 		Vector3(p.get_center().x, PLINTH * 0.5, p.get_center().y), DrumView.lacquer())
-	StationParts.swarm(self, "Rahmen", StationParts.frame_boxes(p.get_center(),
-		p.size + Vector2.ONE * BEVEL * 2.0, p.size, PLINTH + FRAME_H * 0.5 - 0.01, FRAME_H), brass)
+	# Die Wand des Gehäuses wirft ihren Schatten auf den Boden (gemalt).
+	var c := p.get_center()
+	for side: float in [-1.0, 1.0]:
+		StationParts.shade(self, "SchattenQuer", Vector2(p.size.y, SHADE), Vector3(c.x + side * (p.size.x - SHADE) * 0.5, PLINTH + 0.003, c.y),
+			Basis(Vector3.BACK, Vector3.RIGHT * side, Vector3.UP * side), PackedFloat32Array([0.8, 0.0]))
+		StationParts.shade(self, "SchattenHoch", Vector2(p.size.x, SHADE), Vector3(c.x, PLINTH + 0.003, c.y + side * (p.size.y - SHADE) * 0.5),
+			Basis(Vector3.RIGHT, Vector3.BACK * side, Vector3.UP), PackedFloat32Array([0.8, 0.0]))
 	var cells: Array = parts.get("cells", [])
 	if not cells.is_empty():
 		var field := PressBenchBody._world_rect(cells[0], to_world)
@@ -93,7 +103,7 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	var base := PLINTH + BED_H
 	for i in cells.size():
 		var r := PressBenchBody._world_rect(cells[i], to_world)
-		var c := r.get_center()
+		c = r.get_center()
 		var material := StationParts.lit(SEAT_EMPTY)
 		var node := StationParts.box(self, "Taste%d" % i,
 			Vector3(r.size.x * (1.0 - KEY_INSET * 2.0), 1.0, r.size.y * (1.0 - KEY_INSET * 2.0)),
@@ -115,17 +125,25 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	for r: Rect2 in parts.get("totals", []):
 		_totals.append(_engrave("Summe%d" % _totals.size(), r, y, to_world))
 	for r: Rect2 in parts.get("heads", []):
-		_heads.append(_engrave("Nummer%d" % _heads.size(), r, y, to_world))
+		var head := _engrave("Nummer%d" % _heads.size(), r, y, to_world)
+		head.position.x += STROKE.x
+		head.pixel_size *= HEAD_SCALE
+		_heads.append(head)
+		var w := PressBenchBody._world_rect(r, to_world)
+		var look := StationParts.lit(CELL_EMPTY)
+		StationParts.swarm(self, "Strich%d" % _strokes.size(), [StationParts.slab(Rect2(w.position.x + STROKE.x,
+			w.get_center().y - w.size.y * STROKE.z * 0.5, STROKE.y, w.size.y * STROKE.z), PLINTH, PLINTH + 0.03)] as Array[Transform3D], look)
+		_strokes.append(look)
 		_head_states.append(null)
-	var foot_px: Rect2 = parts.get("foot", Rect2())
-	if foot_px.size.x > 0.0:
-		_foot = _engrave("Fuss", foot_px, y, to_world)
+	for r: Rect2 in parts.get("foot", []):
+		_foot.append(_engrave("Fuss%d" % _foot.size(), r, y, to_world))
 
 ## Gravierte Schrift mittig in ihrem Feld; Welt-X ist Bild-oben, also die Zeilenhöhe.
 func _engrave(part: String, px: Rect2, y: float, to_world: Callable) -> Label3D:
 	var r := PressBenchBody._world_rect(px, to_world)
 	var c := r.get_center()
 	var label := StationParts.label(self, part, "", Vector3(c.x, y, c.y), r.size.x * TEXT_SHARE, INK)
+	label.font = DieFaceDisplay.NUMBER_FONT
 	label.set_meta("fit", Vector2(r.size.x * TEXT_SHARE, r.size.y * 0.94))
 	return label
 
@@ -184,11 +202,14 @@ func seat(state: Dictionary, hard := false) -> void:
 		_writes += 1
 		_write_text(_heads[s], String(want.get("text", "")))
 		_heads[s].modulate = tone_color(String(want.get("tone", "muted")))
-	var foot := String(state.get("foot", ""))
-	if _foot != null and (hard or foot != _foot_text):
-		_foot_text = foot
+		var frame: Variant = want.get("frame")
+		_strokes[s].albedo_color = CELL_EMPTY if not (frame is Color) else (STROKE_PLAIN if (frame as Color).a == 0.0 else Color(frame as Color, 1.0))
+	var foot: Array = state.get("foot", [])
+	if hard or foot != _foot_text:
+		_foot_text = foot.duplicate()
 		_writes += 1
-		_write_text(_foot, foot)
+		for i in _foot.size():
+			_write_text(_foot[i], foot[i] if i < foot.size() else "")
 	set_process(moving)
 
 func _write_key(i: int, want: Dictionary) -> void:
@@ -273,10 +294,10 @@ func head_text(s: int) -> String:
 	return _heads[s].text if s >= 0 and s < _heads.size() else ""
 
 func foot_text() -> String:
-	return _foot.text if _foot != null else ""
+	return " · ".join(_foot.map(func(line: Label3D) -> String: return line.text))
 
 func label_count() -> int:
-	return _labels.size() + _totals.size() + _heads.size() + (1 if _foot != null else 0)
+	return _labels.size() + _totals.size() + _heads.size() + _foot.size()
 
 func writes() -> int:
 	return _writes

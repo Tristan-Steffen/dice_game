@@ -51,7 +51,7 @@ func _own_essences(ids: Array[String]) -> void:
 
 func _snapshot() -> Array:
 	return [run.money, run.energy, run.projectors, run.projectors_gained, run.owned_charms.duplicate(), run.owned_packs.duplicate(),
-		run.store_waiting.duplicate(), run.retired_blocks.duplicate(), run.run_goal_shift, run.goal_relief, run.prestige_pending,
+		run.retired_blocks.duplicate(), run.run_goal_shift, run.goal_relief, run.prestige_pending,
 		run.prestige_deals, run.pack_serial, run.offer.duplicate(true), run.bench_block, run.secret_stock.duplicate(true)]
 
 func _assert_refused(index: int, charm := -1, block := -1, why := "") -> void:
@@ -196,7 +196,7 @@ func test_the_essence_is_one_nobody_holds() -> void:
 		held.erase(free)
 		_own_essences([held[0]] as Array[String])
 		run.grant_pack(Pack.essence_card(held[1]))
-		run.store_waiting.append(Pack.essence_card(held[2]))
+		run.grant_pack(Pack.essence_card(held[2]))
 		_win_at(3, 15, false)
 		run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": Pack.RARITY_LEGENDARY, "pack": Pack.essence_card(held[3])})
 		run.take_pot(_rng())
@@ -268,16 +268,6 @@ func test_the_essence_card_lays_the_shown_essence_into_the_store() -> void:
 	var receipt := _book(RunOffer.ESSENCE)
 	assert_eq(run.pack_by_uid(receipt["uid"]).essence_id, shown)
 	assert_eq([receipt["projector"], receipt["money"], receipt["charm"], receipt["block"]], [0, 0, -1, -1])
-
-func test_a_full_store_lets_the_essence_wait() -> void:
-	for i in GameRun.STORE_CAPACITY:
-		run._stash_pack(Pack.number_pack())
-	_win_at(3, 15)
-	var shown := String(_card(RunOffer.ESSENCE)["essence"])
-	var receipt := _book(RunOffer.ESSENCE)
-	assert_eq([run.owned_packs.size(), run.store_waiting.size()], [GameRun.STORE_CAPACITY, 1])
-	assert_eq([run.store_waiting[0].essence_id, run.store_waiting[0].pack_uid], [shown, receipt["uid"]])
-	assert_true(run.owned_essence_ids().has(shown), "auch wartend gehört sie dem Spieler")
 
 func test_the_projector_card_counts_as_gained() -> void:
 	_win_at(3, 15)
@@ -401,7 +391,7 @@ func test_declining_changes_nothing_else() -> void:
 	run.decline_offer()
 	assert_signal_emit_count(run, "stage_changed", 1)
 	assert_eq(run.offer, {})
-	before[13] = {}
+	before[12] = {}
 	assert_eq(_snapshot(), before)
 	assert_eq(_book(RunOffer.ESSENCE), {})
 

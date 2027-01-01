@@ -273,7 +273,7 @@ static func ware_name(offer: Dictionary) -> String:
 			return "Powerbank"
 	return (item as Pack).display_name if item is Pack else ""
 
-## Die Kurzform des vollen Lagers auf der Nase.
+## Warum ein Fach nicht verkauft, kurz auf der Nase.
 static func blocked_tag(kind: String) -> String:
 	match kind:
 		GameRun.KIND_CHARM:
@@ -284,7 +284,7 @@ static func blocked_tag(kind: String) -> String:
 			return "SPEICHER VOLL"
 		GameRun.KIND_PART:
 			return "STECKPLÄTZE VOLL"
-	return "LAGER VOLL"
+	return ""
 
 ## Preis und Zustand der Neuwurf-Taste von Fach i.
 func reroll_state(i: int) -> Dictionary:
@@ -333,7 +333,7 @@ func bay_info(i: int) -> Dictionary:
 			data["body"] = " · ".join(parts)
 	return data
 
-## Ob ein Platz an einem vollen Lager hängt (buy_secret_offer prüft dasselbe).
+## Ob für die Ware kein Platz ist (buy_secret_offer prüft dasselbe).
 func _offer_blocked(offer: Dictionary) -> bool:
 	if run == null:
 		return false
@@ -346,7 +346,7 @@ func _offer_blocked(offer: Dictionary) -> bool:
 			return run.projectors >= GameRun.MAX_PROJECTORS
 		GameRun.KIND_POWERBANK:
 			return run.powerbank_price() < 0
-	return run.secret_offer_store_blocked(offer)
+	return false
 
 # --- Knöpfe -----------------------------------------------------------------------------
 
@@ -410,7 +410,9 @@ func _buy(index: int, leaves := -1) -> void:
 		return
 	var offer := run.secret_stock[index]
 	var price := run.secret_offer_price(offer)
-	var stocked := run.owned_packs.size()
+	var known := {}
+	for pack in run.owned_packs:
+		known[pack.pack_uid] = true
 	var choices := run.pending_pack_choices.size()
 	var parts_waiting := run.pending_parts.size()
 	# Dieselben Bremsen wie die Buchung - erst dann gibt das Fach seine Ware ab.
@@ -427,10 +429,11 @@ func _buy(index: int, leaves := -1) -> void:
 	energy_spent.emit(price)
 	if powerbank:
 		powerbank_purchased.emit(position + bay_rect(index).get_center())
-	if run.owned_packs.size() > stocked:
-		var uids: Array[int] = []
-		for i in range(stocked, run.owned_packs.size()):
-			uids.append(run.owned_packs[i].pack_uid)
+	var uids: Array[int] = []
+	for pack in run.owned_packs:
+		if not known.has(pack.pack_uid):
+			uids.append(pack.pack_uid)
+	if not uids.is_empty():
 		goods_purchased.emit(uids)
 	elif run.pending_pack_choices.size() > choices:
 		soul_pack_purchased.emit(run.pending_pack_choices.back())

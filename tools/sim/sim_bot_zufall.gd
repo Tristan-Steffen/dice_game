@@ -74,7 +74,7 @@ func install_module(_sim, _part_index: int) -> Dictionary:
 		return {}
 	return {"row": places[pick].x, "slot": places[pick].y}
 
-## Bis zu vier zufällige Karten genau auf die Bank, oder eine Seele auf einen ihrer Würfel.
+## Zufällige Karten, die in die vier Plätze passen, genau auf die Bank, oder eine Seele auf einen ihrer Würfel.
 func workshop_press(sim) -> Dictionary:
 	var run: GameRun = sim.run
 	var cards := press_cards(run)
@@ -91,7 +91,8 @@ func workshop_press(sim) -> Dictionary:
 			"die": row * GameRun.BLOCK_SIZE + randi() % run.block_dice(row).size()}]}
 	cards.shuffle()
 	var plan: Array = []
-	var count := 1 + randi() % mini(cards.size(), GameRun.PRESS_SLICES)
+	cards = fitting(cards)
+	var count := 1 + randi() % cards.size()
 	for k in count:
 		var pack: Pack = cards[k]
 		var lages: Array[Dictionary] = []

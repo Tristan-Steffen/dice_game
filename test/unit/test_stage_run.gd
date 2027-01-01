@@ -180,7 +180,7 @@ func test_the_paid_pieces_reach_the_player() -> void:
 		for item: Dictionary in loot:
 			match String(item["kind"]):
 				PotPrize.ITEM_STAMP, PotPrize.ITEM_SOUL:
-					assert_true(game.owned_packs.has(item["pack"]) or game.store_waiting.has(item["pack"]))
+					assert_true(game.owned_packs.has(item["pack"]))
 
 func test_high_flyer_pays_per_level_and_copy() -> void:
 	Drive.begin(run)

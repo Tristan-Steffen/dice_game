@@ -1,7 +1,7 @@
 extends "res://tools/godot_offer_probe.gd"
 ## Randfälle von PRESTIGE und ANGEBOT, je Lauf einer (Name nach --), mit echten Maus- und Tastenereignissen:
 ##   vorsprung  drei Hebungen, das Prestige-Angebot zahlt am nächsten Ziel, Ende mit unbeschreibbarer Datei
-##   plan       Block gegen Projektor, Energie gegen Stempel bei vollem Lager, weichender Charm, Escape, Pausenmenü
+##   plan       Block gegen Projektor, Energie gegen Stempel, weichender Charm, Escape, Pausenmenü
 ##   start      Lauf mit Aufwertungen und höheren Startkosten
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 20000 --script tools/godot_offer_edge_probe.gd -- plan
 ## Bilder: E:/Generated Images/Fumble/Prestige/ablauf2/
@@ -212,8 +212,6 @@ func _play_plan() -> void:
 	await _shop_again()
 	_check("Block 3 gegen Projektor", run.retired_blocks == [2] and run.projectors == ports + 1)
 	await _overview("04_hub_danach")
-	while run.owned_packs.size() < GameRun.STORE_CAPACITY:
-		run.grant_pack(Pack.material_pack(null, Pack.RARITY_COMMON))
 	for charm: Charm in [Charm.horseshoe(), Charm.house_joker(), Charm.ladybug(), Charm.free_drink()]:
 		if not run.charms_full():
 			run.call("_grant_charm", charm)
@@ -221,21 +219,13 @@ func _play_plan() -> void:
 	await _to_goal(8, 10)
 	_offer_line("im Plan 2")
 	await _offer_shot("05_karten")
-	var waiting := run.store_waiting.size()
+	var lying := run.owned_packs.size()
 	var energy := run.energy
 	await _press_on(offer.take_buttons[_card_of(RunOffer.SWAP_ENERGY_STAMP)])
 	await _wait(0.4)
-	await _shot("06_stempel_wartet")
-	_check("volles Lager: %d liegen, %d -> %d warten, Energie %d -> %d" % [run.owned_packs.size(), waiting, run.store_waiting.size(), energy, run.energy],
-		run.owned_packs.size() == GameRun.STORE_CAPACITY and run.store_waiting.size() == waiting + 1 and run.energy == 0)
+	await _shot("06_stempel_kommt")
+	_check("der Stempel liegt im Lager", run.owned_packs.size() == lying + 1 and run.energy == 0)
 	await _shop_again()
-	await _zoom(CameraRig.Mode.WORKSHOP)
-	await _shot("07_lager_voll")
-	var last: Pack = run.store_waiting.back()
-	run.owned_packs.resize(run.owned_packs.size() - waiting - 1)
-	run.call("_admit_waiting")
-	run.packs_changed.emit()
-	_check("er rückt nach, wenn Platz ist", run.owned_packs.has(last) and run.store_waiting.is_empty())
 	await _to_goal(8, 10)
 	_offer_line("im Plan 3")
 	await _offer_shot("08_karten")

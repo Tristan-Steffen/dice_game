@@ -501,9 +501,8 @@ func place_sign(seat: int) -> Dictionary:
 		out["sold"] = true
 		return out
 	var price := pack_prices[seat]
-	var full := _store_blocked(pack)
-	var afford := _affords(price) and not full
-	out.merge({"price": STORE_FULL_TEXT if full else price_words(price), "affordable": afford,
+	var afford := _affords(price)
+	out.merge({"price": price_words(price), "affordable": afford,
 		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55),
 		"sold": seat < pack_bought.size() and pack_bought[seat]}, true)
 	return out
@@ -517,12 +516,6 @@ static func rarity_of(pack: Resource) -> int:
 	if pack is ModulePack:
 		return (pack as ModulePack).grade
 	return int(pack.get("rarity")) if pack != null else 0
-
-## Am vollen Lager ist kein Stempel und kein Karten-/Essenz-Paket kaufbar.
-const STORE_FULL_TEXT := "Lager voll"
-
-func _store_blocked(pack: Resource) -> bool:
-	return run != null and GameRun.takes_store_place(pack) and run.store_full()
 
 ## Das SCHILD eines Charm-Platzes: Seltenheit und Preis; den Namen trägt die Diskette. Ein Ausbau sagt statt der Seltenheit
 ## sein Wort, in der Farbe der Seltenheit SEINER Richtung.
@@ -613,7 +606,7 @@ func pack_info(seat: int) -> Dictionary:
 		title += " · " + grade
 	var price := pack_prices[seat] if seat < pack_prices.size() else 0
 	return {"title": title, "body": body + _hold_hint("pack", seat),
-		"price": STORE_FULL_TEXT if _store_blocked(pack) else price_words(price),
+		"price": price_words(price),
 		"price_color": CasinoStyle.MONEY, "net": null}
 
 ## Die Auskunft eines Charm-Platzes ({} = leer).
@@ -806,12 +799,12 @@ func idle_info() -> Dictionary:
 		"sub": " · ".join(news) if not news.is_empty() else IDLE_SELLING, "status": status_line(),
 		"sub_color": CasinoStyle.GOLD if not news.is_empty() else SecretShopInfoView.HINT_COLOR}
 
-## Womit der Spieler rechnet: Geld, was als Nächstes kommt, freie Plätze.
+## Womit der Spieler rechnet: Geld, was als Nächstes kommt, Charm-Plätze.
 func status_line() -> String:
 	if run == null:
 		return ""
-	return "Geld %s · %s · Lager %d frei · Charms %d/%d" % [signed_money(run.money), StageText.shop_line(run.stage_state()),
-		run.store_free(), run.owned_charms.size(), run.charm_capacity()]
+	return "Geld %s · %s · Charms %d/%d" % [signed_money(run.money), StageText.shop_line(run.stage_state()),
+		run.owned_charms.size(), run.charm_capacity()]
 
 ## „Kontostand −$23 · Rahmen −$50“ (samt Rabatt), solange Schulden stehen; sonst "".
 func debt_line() -> String:
@@ -946,7 +939,7 @@ func buy_pack(seat: int) -> void:
 	if pack == null or run == null or not selling:
 		return
 	var price := pack_prices[seat]
-	if not _affords(price) or _store_blocked(pack):
+	if not _affords(price):
 		purchase_denied.emit()
 		return
 	var bought := false

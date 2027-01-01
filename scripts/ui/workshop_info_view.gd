@@ -15,7 +15,7 @@ const ROW_GAP := 0.8
 ## Die Grade von Titel, Wirkung (größter) und Geste in u; LINE_BOX ist die Zeilenhöhe je
 ## Grad einer einzeiligen Zeile (gemessen ~1,42 samt Luft).
 const TITLE_UNITS := 6.0
-const BODY_UNITS := 5.4
+const BODY_UNITS := 4.7
 const ACTION_UNITS := 4.2
 const LINE_BOX := 1.5
 ## Die Unterzeile steht eine Spur kleiner als der Titel.
@@ -138,7 +138,7 @@ func _sync_card() -> void:
 	# Unter dem Vergleich bleibt die rote Zeile frei.
 	var inner := inner_rect()
 	if die_shown and _compare_note != "":
-		inner.size.y = maxf(action_rect().position.y - inner.position.y, 1.0)
+		inner.size.y = maxf(_foot(1).position.y - inner.position.y, 1.0)
 	_die_card.size = inner.size
 	if die_shown and _compare_old != null:
 		_die_card.show_compare(_compare_old, _die)
@@ -175,8 +175,12 @@ func head_rect() -> Rect2:
 
 ## Die Fußzeile (die Geste).
 func action_rect() -> Rect2:
+	var action := String(_shown.get("action", ""))
+	return _foot(action.count("\n") + 1 if action != "" else 0)
+
+func _foot(lines: int) -> Rect2:
 	var inner := inner_rect()
-	var high := minf(unit() * ACTION_UNITS * LINE_BOX, inner.size.y)
+	var high := minf(unit() * ACTION_UNITS * LINE_BOX * float(lines), inner.size.y)
 	return Rect2(Vector2(inner.position.x, inner.end.y - high), Vector2(inner.size.x, high))
 
 ## Wo die Wirkung bzw. die Würfel-Auskunft steht: alles zwischen Kopf und Fuß.
@@ -261,7 +265,7 @@ func _rebuild() -> void:
 	add_child(_die_card)
 	_die_card.position = inner.position
 	_die_card.size = inner.size
-	_note = _line("Ersetzt", action_rect(), CasinoStyle.RED, false)
+	_note = _line("Ersetzt", _foot(1), CasinoStyle.RED, false)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_note.visible = false
 	_apply_die()
@@ -294,6 +298,9 @@ func _paint() -> void:
 		_shown.get("sub_tint", WorkshopView.MUTED_COLOR))
 	_body.text = String(_shown.get("body", ""))
 	_action.text = String(_shown.get("action", ""))
+	var foot := action_rect()
+	_action.position = foot.position
+	_action.size = foot.size
 	_fit()
 
 ## Titel und Unterzeile steigen gemeinsam ab, bis sie nebeneinander in den Kopf passen;
@@ -393,7 +400,7 @@ static func pack_info(pack: Pack, action := "") -> Dictionary:
 	var sort := Pack.shelf_name(shelf) if pack.essence_id == "" else "Essenz"
 	var rarity := Pack.rarity_name(pack.rarity).capitalize()
 	return {"title": pack.display_name,
-		"sub": rarity if sort == pack.display_name else "%s%s%s" % [rarity, JOIN, sort],
+		"sub": rarity if pack.display_name.contains(sort) else "%s%s%s" % [rarity, JOIN, sort],
 		"sub_tint": Pack.rarity_color(pack.rarity),
 		"body": Pack.info_body(pack) if pack.essence_id == "" else PathText.essence_hover(pack.essence_id), "action": action}
 

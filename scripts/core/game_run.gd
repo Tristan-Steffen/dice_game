@@ -142,7 +142,6 @@ var owned_pool: Array[DieDefinition] = []
 var owned_charms: Array[Charm] = []
 ## Versiegelte Pakete im Werkstatt-Lager; sie warten dort beliebig lange. Eine
 ## Aufwertung existiert nur SO oder angewendet - einen losen Vorrat gibt es nicht.
-## Es faßt STORE_CAPACITY; was nicht paßt, wartet in store_waiting.
 var owned_packs: Array[Pack] = []
 ## Laufende Paket-Nummer: _stash_pack stempelt sie beim Einlagern. An ihr hängen
 ## Lager-Platz, Vormerkung und Körper - Indizes brechen beim Umsortieren.
@@ -507,7 +506,7 @@ func grant_material_pack(material: DieMaterial) -> Pack:
 
 ## Kauft ein versiegeltes Paket; false = nichts gebucht.
 func purchase_pack(pack: Pack, price: int) -> bool:
-	if pack == null or store_full() or not shop_open():
+	if pack == null or not shop_open():
 		return false
 	add_money(-price)
 	opening_free_pack = false
@@ -532,48 +531,12 @@ var pending_pack_choices: Array[PackChoice] = []
 ## Neu mischen kostet so viel ⚡.
 const PACK_RESHUFFLE_ENERGY := 1
 ## Kauft ein KARTEN-PAKET (auch das Essenz-Paket): zahlen, sofort
-## ÖFFNEN. null = nichts gebucht (auch bei vollem Lager).
+## ÖFFNEN. null = nichts gebucht.
 func purchase_card_pack(card_pack: CardPack, price: int,
 		rng: RandomNumberGenerator = null) -> PackChoice:
-	if store_full() or not shop_open():
+	if not shop_open():
 		return null
 	return _purchase_open(card_pack, price, rng)
-
-# --- Das LAGER faßt STORE_CAPACITY Stempel ------------------------------------------
-# Gemeinsame Plätze für jede Karte; eine offene Karten-/Essenz-Wahl reserviert je einen. Freie Quellen (Charms, Topf) legen
-# trotzdem ein - Wegwerfen gibt es nicht.
-
-const STORE_CAPACITY := 49
-## Freie Lieferungen am vollen Lager (älteste zuerst); sie zählen nicht als Reservierung und
-## rücken nach, sobald ein Platz frei wird (_admit_waiting).
-var store_waiting: Array[Pack] = []
-signal store_admitted(uid: int)
-
-func store_waiting_count() -> int:
-	return store_waiting.size()
-
-## Nimmt diese Ware einen Platz im Lager (einzelne Karte, Karten- oder Essenz-Paket)?
-static func takes_store_place(ware: Resource) -> bool:
-	return ware is Pack or ware is CardPack
-
-## Reservierte Plätze: offene Karten-Wahlen.
-func store_reserved() -> int:
-	var count := 0
-	for choice in pending_pack_choices:
-		if choice != null and choice.pack is CardPack:
-			count += choice.picks
-	return count
-
-## Freie Plätze nach Bestand und Reservierungen.
-func store_free() -> int:
-	return maxi(0, STORE_CAPACITY - owned_packs.size() - store_reserved())
-
-func store_full() -> bool:
-	return store_free() < 1
-
-## Altname: das Lager ist voll.
-func packs_full() -> bool:
-	return store_full()
 
 func _purchase_open(pack: Resource, price: int, rng: RandomNumberGenerator) -> PackChoice:
 	if pack == null:
@@ -693,34 +656,20 @@ func confirm_pack_choice(choice: PackChoice, indices: Array) -> Dictionary:
 ## Der EINE Einlagerungsweg: stempelt die uid und legt das Paket an seinen Platz
 ## in der Lager-Ordnung - die ist IMMER nach Typ sortiert, eine Lieferung landet also mitten unter ihresgleichen.
 ## Bewusst ohne Signal: das setzt der Aufrufer, damit eine Sammellieferung nur
-## einmal meldet. Ist das Lager voll, wartet das Paket (store_waiting).
-func _stash_pack(pack: Pack) -> Pack:
+## einmal meldet.
+func _stash_pack(pack: Pack, sorted := true) -> Pack:
 	lift_pack(pack)
 	pack_serial += 1
 	pack.pack_uid = pack_serial
-	if owned_packs.size() >= STORE_CAPACITY:
-		store_waiting.append(pack)  # volles Lager: die Lieferung wartet, nichts geht verloren
-		return pack
 	owned_packs.append(pack)
-	_sort_packs()
+	if sorted:
+		_sort_packs()
 	return pack
 
 ## Legt die Stempel-Aufwertungen des Laufs auf eine Karte, je Karte einmal. Wo eine Karte GEZEIGT wird, bevor sie ins Lager
 ## geht, steht der Aufruf schon dort: das gezeigte Stück ist das gebuchte.
 func lift_pack(pack: Pack, rng: RandomNumberGenerator = null) -> Pack:
 	return pack.lift(perks, paths, rng) if pack != null else null
-
-## Rückt wartende Lieferungen nach, solange Platz ist (älteste zuerst). Der EINE Schreiber der
-## Warteschlange; meldet je Nachrücker store_admitted. true = es rückte einer nach.
-func _admit_waiting() -> bool:
-	var moved := false
-	while not store_waiting.is_empty() and owned_packs.size() < STORE_CAPACITY:
-		var pack: Pack = store_waiting.pop_front()
-		owned_packs.append(pack)
-		_sort_packs()
-		moved = true
-		store_admitted.emit(pack.pack_uid)
-	return moved
 
 # --- Das SORTEN-MODELL des Lagers -----------------------------------------------
 # Je Sorte (Pack.SHELF_ORDER) EIN Tablett; eine Karte liegt IMMER im Tablett ihrer
@@ -768,68 +717,46 @@ func pack_by_uid(uid: int) -> Pack:
 	var index := pack_index_of(uid)
 	return owned_packs[index] if index >= 0 else null
 
+## uid -> Index in owned_packs; ein überholter Eintrag fällt beim Lesen auf und baut neu.
+var _pack_index := {}
+
 func pack_index_of(uid: int) -> int:
 	if uid <= 0:
 		return -1
+	var index := int(_pack_index.get(uid, -1))
+	if index >= 0 and index < owned_packs.size() and owned_packs[index].pack_uid == uid:
+		return index
+	_pack_index.clear()
 	for i in owned_packs.size():
-		if owned_packs[i].pack_uid == uid:
-			return i
-	return -1
+		_pack_index[owned_packs[i].pack_uid] = i
+	return int(_pack_index.get(uid, -1))
 
-## Räumt das Lager auf: nach Typ (_type_key), dann uid. Ändert nur etwas,
-## wenn sich ein Stempel geändert hat.
+## Räumt das Lager auf: das Beste jeder Sorte steht vorn (_type_key), dann die uid.
 func tidy_packs() -> void:
 	if owned_packs.size() < 2:
 		return
 	_sort_packs()
 	packs_changed.emit()
 
+## Die uid schließt den Schlüssel, weil sort_custom nicht stabil ist.
 func _sort_packs() -> void:
-	owned_packs.sort_custom(func(a: Pack, b: Pack) -> bool:
-		return _tidy_key(a) < _tidy_key(b))
+	var keys := {}
+	for pack in owned_packs:
+		keys[pack] = _type_key(pack) + [pack.pack_uid]
+	owned_packs.sort_custom(func(a: Pack, b: Pack) -> bool: return keys[a] < keys[b])
 
-## Sortierschlüssel eines Pakets: Typ, dann uid - der explizite Endvergleich, weil
-## sort_custom nicht stabil ist.
-func _tidy_key(pack: Pack) -> Array:
-	return _type_key(pack) + [pack.pack_uid]
-
-## Der TYP eines Pakets: Sorten-Rang, Seltenheit, Inhalts-id und - für Material-Karten, deren
-## Inhalt sonst gleich hieße - das häufigste Material ihres Stempels. Essenz-Karten stehen hinter den übrigen Sonderkarten.
+## Der RANG eines Pakets: Sorte, dann absteigend Seltenheit, Ladungen und Stärke, dann Inhalt und Material.
 func _type_key(pack: Pack) -> Array:
-	var shelf_rank := Pack.SHELF_ORDER.find(Pack.shelf_of(pack))
-	if shelf_rank < 0:
-		shelf_rank = Pack.SHELF_ORDER.size()
-	if pack.targets_die():
-		return [shelf_rank, 1, pack.essence_rarity(), pack.essence_id, ""]
 	var content := pack.type
-	if pack.is_catalyst():
+	if pack.targets_die():
+		content = pack.essence_id
+	elif pack.is_catalyst():
 		content = pack.catalyst_id
 	elif pack.is_operator():
 		content = pack.operator_id
 	elif pack.fixed_engraving != null:
 		content = pack.fixed_engraving.id
-	var cells: Array = []
-	if pack.stamp != null:
-		for entry in pack.stamp.cells:
-			cells.append(entry["cell"])
-	return [shelf_rank, 0, pack.rarity, content, _dominant_id(cells)]
-
-## Die häufigste Material-id dieser Zellen ("" = keine); gleich häufige
-## entscheidet die id selbst, damit der Schlüssel fest steht.
-static func _dominant_id(net: Array) -> String:
-	var counts := {}
-	for cell in net:
-		if cell is Dictionary and cell.get("kind") == StampNet.KIND_MATERIAL:
-			var id := String(cell.get("id", ""))
-			counts[id] = int(counts.get(id, 0)) + 1
-	var best := ""
-	var most := 0
-	for id: String in counts:
-		var count := int(counts[id])
-		if count > most or (count == most and id < best):
-			best = id
-			most = count
-	return best
+	return [Pack.shelf_rank(pack), -pack.rarity, -pack.charges, -pack.strength(), content, pack.material_id()]
 
 ## Legt ein Paket ohne Zahlung ins Lager und liefert es samt uid.
 func grant_pack(pack: Pack) -> Pack:
@@ -880,10 +807,8 @@ func press_allowed() -> bool:
 const PRESS_SEAT_BOARD := "board"
 const PRESS_SEAT_CLAMP := "clamp"
 const PRESS_SEAT_SOUL := "soul"
-## Höchstens so viele Leser je Prägung (Brett, Essenz, Erdungsklemme zusammen).
+## Die vier Plätze je Prägung: Zahlen, Material, Essenzen, Joker (slots_fit).
 const PRESS_READERS := 4
-## Alte Leser zählen noch Scheiben.
-const PRESS_SLICES := PRESS_READERS
 const PRESS_PRECISE := "precise"
 const PRESS_BLIND := "blind"
 ## So viele Blöcke liegen zugleich auf der Bank.
@@ -1060,6 +985,22 @@ static func _board_fields(stamp: BossStamp, entry: Dictionary, width: int) -> Ar
 			break
 	return fields
 
+## Die Art eines Stempels: Zahl, Material, Essenz oder Sonder (Pack.SHELF_ORDER).
+static func press_sort(pack: Pack) -> String:
+	return Pack.shelf_of(pack)
+
+## Passen diese Stempel in die vier Plätze? Zahl, Material und Essenz haben je einen eigenen; was keinen findet, braucht
+## den EINEN Joker, der Sonderbestand immer.
+static func slots_fit(packs: Array) -> bool:
+	var counts := {}
+	for pack: Pack in packs:
+		if pack != null:
+			counts[press_sort(pack)] = int(counts.get(press_sort(pack), 0)) + 1
+	var homeless := 0
+	for sort: String in counts:
+		homeless += int(counts[sort]) - (0 if sort == Pack.SHELF_SPECIAL else 1)
+	return homeless <= 1
+
 ## Ist dieser Plan jetzt prägbar? "" = ja, sonst ein Grund-Schlüssel.
 func press_plan_error(plan: Array, discharge := false) -> String:
 	var bench := _bench_indices()
@@ -1072,8 +1013,8 @@ func press_plan_error(plan: Array, discharge := false) -> String:
 	var entries := _press_entries(plan)
 	if entries.is_empty():
 		return "empty"
-	if entries.size() > PRESS_READERS:
-		return "readers"
+	if not slots_fit(entries.map(func(entry: Dictionary) -> Pack: return entry["pack"])):
+		return "slots"
 	var uids: Array[int] = []
 	var souls: Array[int] = []
 	var grounded := false
@@ -1348,7 +1289,7 @@ func press_cards(plan: Array, rng: RandomNumberGenerator = null, discharge := fa
 			add_money(recovered)
 		if rig.overvoltage() and not bench_rows.is_empty():
 			sit_out_next = bench_rows[0]
-	_admit_waiting()
+	_sort_packs()  # die Ladungen sind gesunken
 	if not grounded:
 		pressed_blocks.append_array(bench_rows)
 	packs_changed.emit()
@@ -1357,78 +1298,122 @@ func press_cards(plan: Array, rng: RandomNumberGenerator = null, discharge := fa
 	return {"steps": steps, "free": grounded, "burned": burned, "kept": kept, "residual": residual,
 		"energy": paid, "money": recovered, "sit_out": sit_out_next if discharge and rig.overvoltage() else -1}
 
-# --- Der VERSCHMELZER (Plan docs/plan_verschmelzer.md) ---------------------------------------
-# Drei Stempel derselben Sorte und Seltenheit werden EIN zufälliger der nächsten.
+# --- VERSCHMELZEN (Plan docs/plan_werkstatt_register.md) --------------------------------------
+# Je drei Stempel derselben Sorte und Seltenheit werden EIN zufälliger der nächsten, in Kette bis unter den Halt.
 
 const MERGE_COUNT := 3
-## Höher geht es nicht: legendär bleibt Fund.
-const MERGE_TOP := Pack.RARITY_EPIC
+const MERGE_SORTS: Array[String] = [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL, Pack.SHELF_ESSENCE]
+const MERGE_OFF := -1
+## Legendär bleibt Fund.
+const MERGE_STOPS: Array[int] = [Pack.RARITY_UNCOMMON, Pack.RARITY_RARE, Pack.RARITY_EPIC]
+## Der HALT je Sorte: diese Seltenheit entsteht noch, verbraucht wird nur, was darunter liegt.
+var merge_stop := {Engraving.CATEGORY_NUMBER: Pack.RARITY_EPIC, Engraving.CATEGORY_MATERIAL: Pack.RARITY_RARE,
+	Pack.SHELF_ESSENCE: MERGE_OFF}
 
-## Die Sorte, unter der ein Stempel verschmilzt ("" = nie: Sonderbestand).
-static func merge_sort(pack: Pack) -> String:
-	if pack == null:
-		return ""
-	if pack.targets_die():
-		return CardPack.SORT_SOUL
-	var shelf := Pack.shelf_of(pack)
-	return "" if shelf == Pack.SHELF_SPECIAL else shelf
+func merge_stop_of(sort: String) -> int:
+	return int(merge_stop.get(sort, MERGE_OFF))
 
-## Warum dieser Stempel nicht zu den schon gesteckten paßt ("" = er paßt): "merge_missing", "merge_special",
-## "merge_top", "merge_full", "merge_unlike".
-func merge_refusal(uid: int, laid: Array[int] = []) -> String:
+## Setzt den Halt einer Sorte; derselbe noch einmal schaltet sie aus. false = nichts geändert.
+func toggle_merge_stop(sort: String, rarity: int) -> bool:
+	if not MERGE_SORTS.has(sort) or not MERGE_STOPS.has(rarity):
+		return false
+	merge_stop[sort] = MERGE_OFF if merge_stop_of(sort) == rarity else rarity
+	return true
+
+## BEHALTEN an oder aus: ein behaltener Stempel wird nie verschmolzen.
+func toggle_kept(uid: int) -> bool:
 	var pack := pack_by_uid(uid)
-	if pack == null or laid.has(uid):
-		return "merge_missing"
-	if merge_sort(pack) == "":
-		return "merge_special"
-	if pack.rarity >= MERGE_TOP:
-		return "merge_top"
-	if laid.size() >= MERGE_COUNT:
-		return "merge_full"
-	var first := pack_by_uid(laid[0]) if not laid.is_empty() else null
-	if first != null and (merge_sort(first) != merge_sort(pack) or first.rarity != pack.rarity):
-		return "merge_unlike"
-	return ""
+	if pack == null:
+		return false
+	pack.kept = not pack.kept
+	return true
 
-## Warum sich diese uids nicht verschmelzen lassen ("" = es geht).
-func merge_error(uids: Array[int]) -> String:
+## Was VERSCHMELZEN täte, ohne zu würfeln: {groups: [{sort, rarity, uids, made (verbrauchte Zwischenstücke), merges}],
+## before, after (Stempel je Seltenheit), charges_before, charges_after, merges, kept, off, left}; left nennt je
+## Sorte, was fertig übrig bleibt: {sort: [Anzahl je Seltenheit]}.
+func merge_plan(sorts: Array[String], excluded: Array[int] = []) -> Dictionary:
+	var out := {"groups": [] as Array[Dictionary], "before": [0, 0, 0, 0, 0], "after": [0, 0, 0, 0, 0],
+		"charges_before": 0, "charges_after": 0, "merges": 0, "kept": 0, "off": [] as Array[String], "left": {}}
+	for sort in sorts:
+		_plan_sort(sort, excluded, out)
+	return out
+
+func _plan_sort(sort: String, excluded: Array[int], out: Dictionary) -> void:
+	var stop := merge_stop_of(sort)
+	if stop == MERGE_OFF:
+		(out["off"] as Array[String]).append(sort)
+	var free: Array = [[], [], [], [], []]
+	for pack in owned_packs:
+		if press_sort(pack) != sort:
+			continue
+		out["before"][pack.rarity] += 1
+		out["after"][pack.rarity] += 1
+		out["charges_before"] += pack.charges
+		out["charges_after"] += pack.charges
+		if pack.rarity >= stop:
+			continue
+		if pack.kept:
+			out["kept"] += 1
+		elif not excluded.has(pack.pack_uid):
+			(free[pack.rarity] as Array).append(pack)
+	# Zwischenstücke gehen zuerst: sie sind gewürfelt, die eigenen hat der Spieler gesehen.
+	var made: Array[int] = [0, 0, 0, 0, 0]
+	for rarity in range(0, stop):
+		var packs: Array = free[rarity]
+		var merges := (packs.size() + made[rarity]) / MERGE_COUNT
+		if merges < 1 or not _can_make(sort, rarity + 1):
+			continue
+		packs.sort_custom(func(a: Pack, b: Pack) -> bool:
+			return [a.strength(), a.charges, a.pack_uid] < [b.strength(), b.charges, b.pack_uid])
+		var from_made := mini(made[rarity], merges * MERGE_COUNT)
+		var uids: Array[int] = []
+		for pack: Pack in packs.slice(0, merges * MERGE_COUNT - from_made):
+			uids.append(pack.pack_uid)
+			out["charges_after"] -= pack.charges
+		made[rarity] -= from_made
+		made[rarity + 1] += merges
+		out["after"][rarity] -= merges * MERGE_COUNT
+		out["after"][rarity + 1] += merges
+		out["charges_after"] += merges - from_made
+		out["merges"] += merges
+		(out["groups"] as Array[Dictionary]).append({"sort": sort, "rarity": rarity, "uids": uids, "made": from_made, "merges": merges})
+	out["left"][sort] = made
+
+## Gibt es in dieser Sorte und Seltenheit überhaupt etwas zu würfeln?
+func _can_make(sort: String, rarity: int) -> bool:
+	return sort != Pack.SHELF_ESSENCE or DiceOffer.roll_tradeable_soul(owned_essence_ids(), rarity, null, paths) != ""
+
+## Verschmilzt alles unter dem Halt dieser Sorten: {victims (Pack), results (Pack), merges}; {} = nichts gebucht.
+## excluded: uids im Leser, in der Hand oder im Flug.
+func merge_all(sorts: Array[String], excluded: Array[int] = [], rng: RandomNumberGenerator = null) -> Dictionary:
 	if not shop_open():
-		return "block"
-	var laid: Array[int] = []
-	for uid in uids:
-		var refusal := merge_refusal(uid, laid)
-		if refusal != "":
-			return refusal
-		laid.append(uid)
-	return "" if laid.size() == MERGE_COUNT else "merge_count"
-
-## Verschmilzt die drei; das Ergebnis liegt dann schon im Lager. null = nichts gebucht.
-func merge_packs(uids: Array[int], rng: RandomNumberGenerator = null) -> Pack:
-	if merge_error(uids) != "":
-		return null
-	var first := pack_by_uid(uids[0])
-	var rarity := first.rarity + 1
-	var result: Pack = null
-	match merge_sort(first):
-		CardPack.SORT_SOUL:
-			result = Pack.essence_card(DiceOffer.roll_tradeable_soul(owned_essence_ids(), rarity, rng, paths))
-		Engraving.CATEGORY_NUMBER:
-			result = Pack.number_pack(rng, rarity)
-		Engraving.CATEGORY_MATERIAL:
-			result = Pack.material_pack(rng, rarity)
-	if result == null:
-		return null
-	lift_pack(result, rng)
-	# EINE Ladung: sonst gäben drei fast leere Stempel mehr Prägungen zurück, als sie kosten.
-	if not result.targets_die():
-		result.charges_max = 1
-		result.charges = 1
-	for uid in uids:
-		owned_packs.remove_at(pack_index_of(uid))
-	# Vor den Wartenden: das Ergebnis hat seinen Platz selbst frei gemacht.
-	_stash_pack(result)
-	_admit_waiting()
+		return {}
+	var plan := merge_plan(sorts, excluded)
+	if int(plan["merges"]) < 1:
+		return {}
+	var gone := {}
+	for group: Dictionary in plan["groups"]:
+		for uid: int in group["uids"]:
+			gone[uid] = true
+	var victims: Array[Pack] = []
+	victims.assign(owned_packs.filter(func(pack: Pack) -> bool: return gone.has(pack.pack_uid)))
+	owned_packs.assign(owned_packs.filter(func(pack: Pack) -> bool: return not gone.has(pack.pack_uid)))
+	var results: Array[Pack] = []
+	for sort: String in plan["left"]:
+		for rarity in Pack.RARITIES:
+			for n in int(plan["left"][sort][rarity]):
+				results.append(_stash_pack(_merge_result(sort, rarity, rng), false))
+	_sort_packs()
 	packs_changed.emit()
+	return {"victims": victims, "results": results, "merges": plan["merges"]}
+
+func _merge_result(sort: String, rarity: int, rng: RandomNumberGenerator) -> Pack:
+	if sort == Pack.SHELF_ESSENCE:
+		return lift_pack(Pack.essence_card(DiceOffer.roll_tradeable_soul(owned_essence_ids(), rarity, rng, paths)), rng)
+	var result := lift_pack(Pack.number_pack(rng, rarity) if sort == Engraving.CATEGORY_NUMBER else Pack.material_pack(rng, rarity), rng)
+	# EINE Ladung: sonst gäben drei fast leere Stempel mehr Prägungen zurück, als sie kosten.
+	result.charges_max = 1
+	result.charges = 1
 	return result
 
 # --- Steckplätze: Module in den Kombinations-Reihen --------------------------
@@ -2779,10 +2764,10 @@ func smother_slot(defs: Array[DieDefinition], slots: Array[int]) -> int:
 			return i
 	return -1
 
-## Alle Essenzen im Besitz: auf Würfeln und als Karte, im Lager wie in der Warteschlange davor. Grundlage der Unikat-Sperre.
+## Alle Essenzen im Besitz: auf Würfeln und als Karte im Lager. Grundlage der Unikat-Sperre.
 func owned_essence_ids() -> Array[String]:
 	var ids := pool_essence_ids()
-	for pack in owned_packs + store_waiting:
+	for pack in owned_packs:
 		if pack.targets_die() and not ids.has(pack.essence_id):
 			ids.append(pack.essence_id)
 	return ids
@@ -2919,7 +2904,7 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	return out
 
 ## Bucht fertige Stücke (PotPrize) an ihren Platz. Stempel und Essenzen ins
-## Lager (voll: store_waiting), Module als from_pot nach pending_parts, Charms in freie Projektoren; was
+## Lager, Module als from_pot nach pending_parts, Charms in freie Projektoren; was
 ## keinen Platz mehr findet, zahlt seinen Ladenpreis. Projektoren und Powerbanks zuerst, damit Charms und
 ## Energie ihren Platz finden. {money, energy, packs, parts, part_sources, uids, charms, powerbanks, projectors};
 ## part_sources[i] ist das Stück der Beute, aus dem parts[i] wurde.
@@ -2953,7 +2938,7 @@ func _book_items(items: Array[Dictionary]) -> Dictionary:
 			PotPrize.ITEM_STAMP, PotPrize.ITEM_SOUL:
 				var pack: Pack = item["pack"]
 				packs.append(pack)
-				uids.append(_stash_pack(pack).pack_uid)
+				uids.append(_stash_pack(pack, false).pack_uid)  # geordnet wird einmal am Ende: eine Riesenhand bringt Tausende
 			PotPrize.ITEM_PART:
 				if can_place(item["part"] as ComboPart):
 					parts.append(stash_part(item["part"] as ComboPart, false, true))
@@ -2975,6 +2960,7 @@ func _book_items(items: Array[Dictionary]) -> Dictionary:
 	if money_got > 0:
 		add_money(money_got)
 	if not packs.is_empty():
+		_sort_packs()
 		packs_changed.emit()
 	return {"money": money_got, "energy": energy_got, "packs": packs, "parts": parts, "part_sources": part_sources, "uids": uids,
 		"charms": charms_got, "powerbanks": powerbanks, "projectors": added_projectors}
@@ -3185,11 +3171,6 @@ func _open_vault() -> void:
 		secret_stock.append(_secret_offer_for(index))
 	secret_stock_changed.emit()
 
-## Ein Stempel oder Essenz-Paket des Schwarzmarkts braucht einen freien Platz im Lager.
-func secret_offer_store_blocked(offer: Dictionary) -> bool:
-	var item: Variant = offer.get(OFFER_ITEM)
-	return item is Resource and takes_store_place(item) and store_full()
-
 ## Findet das angebotene Modul keinen Platz? Im Bearbeitungs-Fenster (editable) verdrängt es ein
 ## gestecktes, dann sperrt auch das volle Brett nicht.
 func secret_part_blocked(offer: Dictionary, editable := false) -> bool:
@@ -3222,8 +3203,6 @@ func buy_secret_offer(index: int, editable := false, leaves := -1) -> bool:
 	if offer[OFFER_KIND] == KIND_PROJECTOR and projectors >= MAX_PROJECTORS:
 		return false
 	if offer[OFFER_KIND] == KIND_POWERBANK and powerbank_price() < 0:
-		return false
-	if secret_offer_store_blocked(offer):
 		return false
 	spend_energy(price)
 	match offer[OFFER_KIND]:

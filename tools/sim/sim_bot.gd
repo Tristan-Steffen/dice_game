@@ -140,8 +140,6 @@ static func legal_shop_buys(run: GameRun, spread) -> Array[Dictionary]:
 	for i in spread.packs.size():
 		if spread.pack_bought[i] or spread.packs[i] == null:
 			continue
-		if GameRun.takes_store_place(spread.packs[i]) and run.store_full():
-			continue
 		if run.can_afford(ShopStock.pack_price(run, spread.packs[i])):
 			out.append({"type": "pack", "index": i})
 	if not spread.patch_sold:
@@ -188,8 +186,6 @@ static func legal_secret_actions(run: GameRun) -> Array[Dictionary]:
 static func secret_buyable(run: GameRun, offer: Dictionary) -> bool:
 	if run.energy < run.secret_offer_price(offer):
 		return false
-	if run.secret_offer_store_blocked(offer):
-		return false
 	match offer[GameRun.OFFER_KIND]:
 		GameRun.KIND_CHARM:
 			return not run.charms_full()
@@ -200,6 +196,16 @@ static func secret_buyable(run: GameRun, offer: Dictionary) -> bool:
 		GameRun.KIND_POWERBANK:
 			return run.powerbank_price() >= 0
 	return true
+
+## Aus dieser Reihenfolge, was zusammen mit taken in die vier Plätze paßt, höchstens limit Stück.
+static func fitting(cards: Array[Pack], taken: Array[Pack] = [], limit := GameRun.PRESS_READERS) -> Array[Pack]:
+	var out: Array[Pack] = []
+	for pack in cards:
+		if out.size() >= limit:
+			break
+		if GameRun.slots_fit(taken + out + [pack]):
+			out.append(pack)
+	return out
 
 ## Karten des Magazins mit Stempel und Ladung (Katalysatoren legt kein Bot).
 static func press_cards(run: GameRun) -> Array[Pack]:

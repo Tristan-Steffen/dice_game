@@ -407,7 +407,7 @@ static func _option_value(card: Pack) -> float:
 
 # --- Werkstatt ---------------------------------------------------------------------
 
-## Bis zu vier der stärksten Karten GENAU: je Karte die Lage mit der größten Augensumme beider
+## Die stärksten Karten, die in die vier Plätze passen, GENAU: je Karte die Lage mit der größten Augensumme beider
 ## Bank-Blöcke nach press_preview. Eine Seelen-Karte geht zuerst auf den schwächsten Würfel ohne
 ## bessere Seele eines Bank-Blocks.
 func workshop_press(sim) -> Dictionary:
@@ -421,7 +421,7 @@ func workshop_press(sim) -> Dictionary:
 				var plan: Array = [{"slice": 0, "uid": souls[0].pack_uid,
 					"mode": GameRun.PRESS_PRECISE, "die": die}]
 				cards.sort_custom(func(a, b): return card_value(a) > card_value(b))
-				for pack in cards.slice(0, GameRun.PRESS_SLICES - 1):
+				for pack in fitting(cards, [souls[0]] as Array[Pack]):
 					var pick := _best_lay(run, plan, pack)
 					if not pick.is_empty():
 						plan.append(pick["entry"])
@@ -429,7 +429,7 @@ func workshop_press(sim) -> Dictionary:
 	if cards.is_empty():
 		return {}
 	cards.sort_custom(func(a, b): return card_value(a) > card_value(b))
-	cards = cards.slice(0, GameRun.PRESS_SLICES)
+	cards = fitting(cards)
 	var plan: Array = []
 	for pack in cards:
 		var pick := _best_lay(run, plan, pack)

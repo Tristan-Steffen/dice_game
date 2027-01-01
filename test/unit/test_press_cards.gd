@@ -26,6 +26,13 @@ func _card(cell: Dictionary, charges := 1) -> Pack:
 	pack.charges_max = charges
 	return run.grant_pack(pack)
 
+func _material(charges := 1) -> Pack:
+	var pack := Pack.material_pack()
+	pack.stamp = BossStamp.make(BossStamp.PUNKT, [StampNet.material_cell(DieMaterial.RUBY)])
+	pack.charges = charges
+	pack.charges_max = charges
+	return run.grant_pack(pack)
+
 ## Ein Punkt aufs Brett: Spalte = Pool-Index % 6, Reihe = Seite.
 func _precise(pack: Pack, die: int, face: int, slice := -1) -> Dictionary:
 	var entry := {"uid": pack.pack_uid,
@@ -159,27 +166,45 @@ func test_the_board_books_before_souls() -> void:
 	assert_eq(String(steps[0]["mode"]), GameRun.PRESS_PRECISE)
 	assert_eq(int(steps[1]["uid"]), soul.pack_uid)
 
-func test_four_stamps_per_press_at_most() -> void:
-	var plan := []
-	for col in GameRun.PRESS_READERS:
-		plan.append(_precise(_card(StampNet.value_cell(1), 1), col, col))
+func test_each_sort_has_one_slot_and_the_joker_takes_one_more() -> void:
+	var plan := [_precise(_card(StampNet.value_cell(1), 1), 0, 0), _precise(_material(), 1, 1), _soul_entry(_soul(), 0),
+		_precise(_card(StampNet.value_cell(1), 1), 3, 3)]
 	assert_eq(run.press_plan_error(plan), "")
-	plan.append(_precise(_card(StampNet.value_cell(1), 1), 5, 5))
-	assert_eq(run.press_plan_error(plan), "readers", "ein fünfter paßt nicht")
+	plan.append(_precise(_material(), 5, 5))
+	assert_eq(run.press_plan_error(plan), "slots", "der Joker ist belegt")
 	var before := _snapshot()
 	assert_true(run.press_cards(plan).is_empty())
 	assert_eq(_snapshot(), before, "nichts gebucht")
 	plan.pop_back()
 	assert_eq((run.press_cards(plan)["steps"] as Array).size(), GameRun.PRESS_READERS)
 
-func test_souls_and_the_clamp_count_as_readers() -> void:
+func test_specials_only_fit_the_joker() -> void:
+	var mirror := run.grant_pack(Pack.operator_pack(StampNet.OP_MIRROR))
+	var clamp_card := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
+	assert_eq(GameRun.press_sort(mirror), Pack.SHELF_SPECIAL)
+	assert_true(GameRun.slots_fit([mirror]))
+	assert_false(GameRun.slots_fit([mirror, clamp_card]), "zwei Sonder finden keinen Platz")
+	assert_true(GameRun.slots_fit([mirror, _card(StampNet.value_cell(1)), _material(), _soul()]))
+	assert_false(GameRun.slots_fit([mirror, _card(StampNet.value_cell(1)), _card(StampNet.value_cell(1))]))
+
+func test_the_store_is_sorted_again_after_a_press() -> void:
+	var first := _card(StampNet.value_cell(2), 2)
+	var second := _card(StampNet.value_cell(1), 2)
+	first.rarity = Pack.RARITY_COMMON
+	second.rarity = Pack.RARITY_COMMON
+	run.tidy_packs()
+	assert_eq(run.owned_packs[0], first)
+	run.press_cards([_precise(first, 0, 0)])
+	assert_eq(run.owned_packs[0], second, "mit mehr Ladungen steht er nun vorn")
+
+func test_souls_and_the_clamp_fill_slots() -> void:
 	var plan := [{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid},
 		_soul_entry(_soul(), 0)]
 	plan.append(_precise(_card(StampNet.value_cell(1), 1), 3, 0))
-	plan.append(_precise(_card(StampNet.value_cell(1), 1), 4, 0))
-	assert_eq(run.press_plan_error(plan), "", "Klemme, Essenz, zwei Brett = vier Leser")
+	plan.append(_precise(_material(), 4, 0))
+	assert_eq(run.press_plan_error(plan), "", "Klemme im Joker, Essenz, Zahl, Material")
 	plan.append(_precise(_card(StampNet.value_cell(1), 1), 5, 0))
-	assert_eq(run.press_plan_error(plan), "readers")
+	assert_eq(run.press_plan_error(plan), "slots")
 
 func test_the_seat_format_places_board_clamp_and_soul() -> void:
 	var board := _card(StampNet.value_cell(2), 2)
@@ -233,13 +258,11 @@ func test_an_invalid_plan_books_nothing() -> void:
 	assert_eq(run.press_plan_error([{"uid": 9999}]), "unknown_card")
 	assert_eq(run.press_plan_error([_precise(card, 0, 0), _precise(card, 1, 0)]), "duplicate")
 
-func test_discharge_takes_four_stamps_at_most() -> void:
-	var plan := []
-	for i in GameRun.PRESS_READERS:
-		plan.append(_blind(_card(StampNet.value_cell(1), 1)))
-	assert_eq(run.press_plan_error(plan, true), "", "vier entladen")
+func test_discharge_keeps_the_slots() -> void:
+	var plan := [_blind(_card(StampNet.value_cell(1), 1)), _blind(_card(StampNet.value_cell(1), 1)), _blind(_material())]
+	assert_eq(run.press_plan_error(plan, true), "")
 	plan.append(_blind(_card(StampNet.value_cell(1), 1)))
-	assert_eq(run.press_plan_error(plan, true), "readers", "ein fünfter nicht")
+	assert_eq(run.press_plan_error(plan, true), "slots")
 
 func test_discharge_switches_the_whole_press() -> void:
 	var card := _card(StampNet.value_cell(1), 2)
