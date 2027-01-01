@@ -92,6 +92,7 @@ const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, GELD, AUSL
 ## Begriffe geparkter Mechaniken: ohne ihren Schalter fehlen sie samt ihren Verweisen.
 const BET_CONCEPTS: Array[String] = [NEBENWETTE]
 const RULE_CONCEPTS: Array[String] = [REGEL]
+const OFFER_CONCEPTS: Array[String] = [ANGEBOT]
 const EXPANSION_CONCEPTS: Array[String] = [EXPANSION, PATCH, FIRMWARE, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]
 const PRESTIGE_CONCEPTS: Array[String] = [PRESTIGE, FREIWURF, VERSICHERUNG, ZUGABE]
 
@@ -421,10 +422,12 @@ static func _mark(text: String, exclude_id: String, clickable: bool) -> String:
 ## Fehlt ein Begriff, weil seine Mechanik geparkt ist?
 static func parked(id: String) -> bool:
 	return (not SideBet.ENABLED and id in BET_CONCEPTS) or (not ExpansionRig.ENABLED and id in EXPANSION_CONCEPTS) \
-		or (not BarRule.ENABLED and id in RULE_CONCEPTS) or (not Prestige.ENABLED and id in PRESTIGE_CONCEPTS)
+		or (not BarRule.ENABLED and id in RULE_CONCEPTS) or (not Prestige.ENABLED and id in PRESTIGE_CONCEPTS) \
+		or (not RunOffer.ENABLED and id in OFFER_CONCEPTS)
 
 static func _build() -> void:
-	var stand := int(SideBet.ENABLED) + 2 * int(ExpansionRig.ENABLED) + 4 * int(BarRule.ENABLED) + 8 * int(Prestige.ENABLED)
+	var stand := int(SideBet.ENABLED) + 2 * int(ExpansionRig.ENABLED) + 4 * int(BarRule.ENABLED) + 8 * int(Prestige.ENABLED) \
+		+ 16 * int(RunOffer.ENABLED)
 	if not _entries.is_empty() and stand == _built_for:
 		return
 	_built_for = stand
@@ -502,8 +505,9 @@ static func _build_concepts() -> void:
 			"das Prestige" if Prestige.ENABLED else "dein Bestwert"),
 		CAT_BEGRIFFE)
 	_add(BLOCK, "Block",
-		"%d Würfel des Vorrats, die zusammen in die Grube gehen; %d Blöcke hast du. Vor jeder Hand wählst du einen, auch mehrmals hintereinander denselben. Je Etappe spielt er höchstens %d Hände: die Lampen an seiner Taste zeigen die übrigen Einsätze, und auch ein Fumble kostet einen. Gibst du einen Block für ein Angebot her, spielt und prägt er den ganzen Lauf nicht mehr und steht dunkel im Vorrat. Manche Wirkungen zählen nur Hände und Fumbles desselben Blocks." % [
-			GameRun.BLOCK_SIZE, GameRun.BLOCK_COUNT, GameRun.USES_PER_BLOCK],
+		"%d Würfel des Vorrats, die zusammen in die Grube gehen; %d Blöcke hast du. Vor jeder Hand wählst du einen, auch mehrmals hintereinander denselben. Je Etappe spielt er höchstens %d Hände: die Lampen an seiner Taste zeigen die übrigen Einsätze, und auch ein Fumble kostet einen.%s Manche Wirkungen zählen nur Hände und Fumbles desselben Blocks." % [
+			GameRun.BLOCK_SIZE, GameRun.BLOCK_COUNT, GameRun.USES_PER_BLOCK,
+			" Gibst du einen Block für ein Angebot her, spielt und prägt er den ganzen Lauf nicht mehr und steht dunkel im Vorrat." if RunOffer.ENABLED else ""],
 		CAT_BEGRIFFE)
 	_add(ABLAGE, "Ablage",
 		"Alle Würfel der Blöcke, die in dieser Etappe schon gespielt haben, jeder einmal, mit der Seite, die in seiner letzten Hand oben lag. Spielt ein Block noch einmal, zählen seine Würfel weiter mit. Mit der nächsten Etappe ist die Ablage leer.",
@@ -526,8 +530,9 @@ static func _build_concepts() -> void:
 			Stage.QUARTERS, Stage.STAGES_PER_GOAL, Stage.LEVELS_PER_GOAL, " und zahlt Prestige" if Prestige.ENABLED else "", quarter_factors()],
 		CAT_BEGRIFFE)
 	_add(LAUFZIEL, "Laufziel",
-		"%d Level muß der ganze Lauf bringen, die %d Viertel allein verlangen nur %d. Wann du die übrigen holst, entscheidest du: frühe Level sind billig, machen aber jedes spätere Viertel teurer. Geprüft wird erst am Ende von Viertel %d; es verlangt das Größere, Level %d oder was zum Laufziel noch fehlt. Mit ihm ist der Lauf gewonnen und zu Ende, gewertet wird das Level des Laufs. Manche Angebote heben oder senken das Laufziel." % [
-			Stage.RUN_GOAL, Stage.QUARTERS, Stage.QUARTERS * Stage.LEVELS_PER_GOAL, Stage.QUARTERS, Stage.LEVELS_PER_GOAL],
+		"%d Level muß der ganze Lauf bringen, die %d Viertel allein verlangen nur %d. Wann du die übrigen holst, entscheidest du: frühe Level sind billig, machen aber jedes spätere Viertel teurer. Geprüft wird erst am Ende von Viertel %d; es verlangt das Größere, Level %d oder was zum Laufziel noch fehlt. Mit ihm ist der Lauf gewonnen und zu Ende, gewertet wird das Level des Laufs.%s" % [
+			Stage.RUN_GOAL, Stage.QUARTERS, Stage.QUARTERS * Stage.LEVELS_PER_GOAL, Stage.QUARTERS, Stage.LEVELS_PER_GOAL,
+			" Manche Angebote heben oder senken das Laufziel." if RunOffer.ENABLED else ""],
 		CAT_BEGRIFFE)
 	_add(ANGEBOT, "Angebot",
 		"Nach manchen Etappen macht das Haus ein Angebot, ehe der Laden öffnet: du nimmst höchstens eine Karte, ABLEHNEN geht immer. VORSPRUNG, ab %d Leveln über dem Viertelziel: es gibt etwas geschenkt, dafür steigt das Laufziel um die Hälfte des Vorsprungs. IM PLAN, nach jeder anderen Ziel-Etappe: du tauschst Projektor, Block oder Energie gegen Besseres. RÜCKSTAND, vor einer Ziel-Etappe, wenn noch viel fehlt: für einen Projektor oder Block sinkt dieses eine Viertelziel um %d, im letzten Viertel auch das Laufziel. Nach dem letzten Viertel kommt keines mehr." % [
@@ -585,7 +590,7 @@ static func _build_concepts() -> void:
 		"Ein Stempel, der eine Seite rechnet statt sie zu belegen. Gelegte Stempel wirken in Planfolge nacheinander. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), der Vervierfacher nimmt sie ×4, der Zwilling verdoppelt zwei benachbarte Seiten; der Spiegel kopiert sie auf die Gegenseite - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus.",
 		CAT_BEGRIFFE)
 	_add(SCHWARZMARKT, "Schwarzmarkt",
-		"Unter der Theke, wie der Laden nur zwischen zwei Etappen offen. Zwei Schubfächer, nach dem ersten Viertel ein drittes, der Tresor, der mit einem Projektor öffnet; bezahlt in Energie statt Geld: Charms ab selten, Projektoren, Powerbanks, Essenz-Pakete und Sonderbestand. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes; verkaufte Fächer füllt der Händler nach jeder Etappe gratis auf. Geheime Essenzen gibt es nur hier.",
+		"Unter der Theke, wie der Laden nur zwischen zwei Etappen offen. Zwei Schubfächer, nach dem ersten Viertel ein drittes, der Tresor, der mit einem Projektor öffnet; bezahlt in Energie statt Geld: Charms ab selten, Projektoren, Powerbanks, Essenz-Pakete und Sonderbestand. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes. Sind alle Projektoren belegt, tauschst du einen Charm: er weicht und bringt seinen Verkaufswert. Verkaufte Fächer füllt der Händler nach jeder Etappe gratis auf. Geheime Essenzen gibt es nur hier.",
 		CAT_BEGRIFFE)
 	_add(LADEN, "Laden",
 		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: vier Charms und vier Pakete auf festen Bahnen - Zahlen, Material oder Sonder, Essenzen, Module. Vor der ersten Etappe und nach jeder gewonnenen Etappe öffnen die Rolltore; während der Etappe ist alles zu. Wie selten die Ware ist, sagt die Chancentafel: jeder volle rechte Balken macht auch den Laden besser. Jeder Preis schwankt um bis zu 20 %. Nachschub füllt es neu: der erste je Besuch ist frei, dann ab $4, jedes Mal $1 mehr. Ein Rechtsklick sperrt eine Ware: sie bleibt liegen, bis du sie kaufst; das Schloß sperrt alles. Ein Mittelklick ignoriert einen Charm oder Ausbau: er kommt in diesem Lauf nicht wieder; auf dem leeren Platz nimmt er es zurück, bis zum nächsten Nachschub. Sind alle Projektoren belegt, tauschst du einen Charm: sein Verkaufswert geht vom Preis ab. Fertig fährt weiter an die Werkstatt oder die Grube, ein Rechtsklick neben die Ware in die Übersicht. Du kannst jederzeit zurückkommen: der Laden schließt erst, wenn du an der Grube die Etappe beginnst. Darunter liegt der Schwarzmarkt.",

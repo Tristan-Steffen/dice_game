@@ -20,6 +20,7 @@ var offer: OfferView
 var bad := 0
 
 func _initialize() -> void:
+	RunOffer.ENABLED = true
 	Prestige.ENABLED = true
 	DirAccess.make_dir_recursive_absolute(out)
 	for ending: String in ["cfg", "bak", "tmp"]:

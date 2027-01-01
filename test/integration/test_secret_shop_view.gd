@@ -199,11 +199,35 @@ func test_the_key_of_a_sold_bay_rides_in_with_the_nose_and_restocks() -> void:
 	assert_true(view.bay_open(0), "der verkaufte Platz ist neu bestückt")
 	assert_eq(view.reroll_rect(0), open_key)
 
-func test_a_full_dock_blocks_the_charm_bay() -> void:
+func test_a_full_dock_asks_which_charm_leaves() -> void:
 	while not run.charms_full():
 		run.owned_charms.append(Charm.rabbits_foot())
-	assert_eq(String(view.bay_state(0)["state"]), SecretShopView.STATE_BLOCKED)
-	assert_ne(SecretShopView.blocked_tag(GameRun.KIND_CHARM), "")
+	var asked: Array = []
+	var denied: Array = []
+	view.charm_swap_requested.connect(func(i: int) -> void: asked.append(i))
+	view.purchase_denied.connect(func() -> void: denied.append(true))
+	assert_eq(String(view.bay_state(0)["state"]), SecretShopView.STATE_AFFORD)
+	assert_string_contains(String(view.bay_info(0)["body"]), ShopController.SWAP_HINT)
+	var energy := run.energy
+	view.bay_buttons[0].pressed.emit()
+	assert_eq([asked, denied.size(), run.energy], [[0], 0, energy], "gefragt, nichts gebucht")
+	var charm: Charm = view.offer_at(0)[GameRun.OFFER_ITEM]
+	var count := run.owned_charms.size()
+	assert_false(view.swap_charm(0, 99), "kein solcher Platz")
+	assert_true(view.swap_charm(0, 1))
+	assert_eq([run.owned_charms.size(), run.owned_charms.back()], [count, charm])
+	assert_eq(String(view.bay_state(0)["state"]), SecretShopView.STATE_SOLD)
+	assert_false(view.swap_charm(0, 0), "je Auslage einmal")
+
+func test_a_full_dock_without_energy_is_denied() -> void:
+	while not run.charms_full():
+		run.owned_charms.append(Charm.rabbits_foot())
+	run.energy = 0
+	watch_signals(view)
+	view.buy_offer(0)
+	assert_signal_not_emitted(view, "charm_swap_requested")
+	assert_signal_emitted(view, "purchase_denied")
+	assert_false(view.can_swap(0, 0))
 
 func test_the_window_paints_nothing() -> void:
 	for child in view.get_children():
@@ -253,3 +277,15 @@ func test_the_black_market_is_closed_during_a_stage() -> void:
 	run.begin_stage()
 	assert_true(shelf.closed())
 	assert_eq(SecretShopView.HELD_NAME, "ETAPPE LÄUFT")
+
+## Nach der Etappe kommt kein Signal mehr: allein das Öffnen muß die Knöpfe wecken.
+func test_opening_the_shop_wakes_the_buttons() -> void:
+	view.held_back = true
+	run.energy_changed.emit(run.energy)
+	assert_true(view.bay_buttons[0].disabled)
+	assert_true(view.reroll_buttons[0].disabled)
+	view.held_back = false
+	assert_false(view.bay_buttons[0].disabled, "das Fach verkauft")
+	assert_false(view.reroll_buttons[0].disabled, "und würfelt neu")
+	view.held_back = true
+	assert_true(view.bay_buttons[0].disabled, "und schließt ebenso")

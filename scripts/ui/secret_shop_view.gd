@@ -23,6 +23,8 @@ signal purchase_denied
 signal offer_buying(index: int)
 ## Gleich wird der Charm gebucht: seine Diskette fliegt zum Projektor.
 signal charm_buying
+## Alle Projektoren sind belegt: scene_root fragt, welcher Charm weicht, dann bucht swap_charm.
+signal charm_swap_requested(index: int)
 ## Gleich wird der Projektor gebucht: sein Körper fliegt an den Port.
 signal projector_buying
 
@@ -123,7 +125,12 @@ var run: GameRun:
 
 ## Je Fach ein unsichtbarer Knopf über Schale und Nase und einer über seiner Neuwurf-Taste.
 ## Die Fächer bleiben eingefahren und verkaufen nichts (von außen; in der Etappe ohnehin, siehe closed).
-var held_back := false
+var held_back := false:
+	set(value):
+		if held_back == value:
+			return
+		held_back = value
+		_refresh_buttons()  # der Ladenbeginn selbst meldet am Lauf nichts
 ## Das Bearbeitungs-Fenster (setzt scene_root): nur darin verkauft sich ein Modul bei vollen
 ## Steckplätzen, denn es verdrängt dann ein gestecktes.
 var parts_editable := false
@@ -303,6 +310,8 @@ func bay_info(i: int) -> Dictionary:
 	match String(offer[GameRun.OFFER_KIND]):
 		GameRun.KIND_CHARM:
 			data["body"] = PathText.charm_hover(offer[GameRun.OFFER_ITEM])
+			if run.charms_full():
+				data["body"] += "\n" + ShopController.SWAP_HINT
 		GameRun.KIND_SOUL_PACK:
 			data["body"] = CardPack.info_body(offer[GameRun.OFFER_ITEM] as CardPack)
 		GameRun.KIND_PART:
@@ -330,7 +339,7 @@ func _offer_blocked(offer: Dictionary) -> bool:
 		return false
 	match String(offer[GameRun.OFFER_KIND]):
 		GameRun.KIND_CHARM:
-			return run.charms_full()
+			return run.charms_full() and not run.can_swap_charm(0, 0)
 		GameRun.KIND_PART:
 			return run.secret_part_blocked(offer, parts_editable)
 		GameRun.KIND_PROJECTOR:
@@ -378,7 +387,25 @@ func _place_reroll_button(i: int) -> void:
 func buy_offer(index: int) -> void:
 	_on_offer_pressed(index)
 
+## Darf der eigene Charm auf Platz owned für den in Fach index weichen?
+func can_swap(index: int, owned: int) -> bool:
+	return not closed() and run.can_swap_secret_charm(index, owned)
+
+## Bucht den TAUSCH: der eigene Charm auf Platz owned weicht, der des Fachs kommt.
+func swap_charm(index: int, owned: int) -> bool:
+	if not can_swap(index, owned):
+		purchase_denied.emit()
+		return false
+	_buy(index, owned)
+	return true
+
 func _on_offer_pressed(index: int) -> void:
+	if not closed() and run.charms_full() and run.can_swap_secret_charm(index, 0):
+		charm_swap_requested.emit(index)
+		return
+	_buy(index)
+
+func _buy(index: int, leaves := -1) -> void:
 	if closed() or index < 0 or index >= run.secret_stock.size():
 		return
 	var offer := run.secret_stock[index]
@@ -394,7 +421,7 @@ func _on_offer_pressed(index: int) -> void:
 		elif offer[GameRun.OFFER_KIND] == GameRun.KIND_PROJECTOR:
 			projector_buying.emit()
 	var powerbank: bool = offer[GameRun.OFFER_KIND] == GameRun.KIND_POWERBANK
-	if not run.buy_secret_offer(index, parts_editable):
+	if not run.buy_secret_offer(index, parts_editable, leaves):
 		purchase_denied.emit()
 		return
 	energy_spent.emit(price)

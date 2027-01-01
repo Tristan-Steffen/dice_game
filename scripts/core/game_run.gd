@@ -3195,17 +3195,27 @@ func secret_offer_store_blocked(offer: Dictionary) -> bool:
 func secret_part_blocked(offer: Dictionary, editable := false) -> bool:
 	return offer.get(OFFER_KIND) == KIND_PART and not editable and not can_place(offer[OFFER_ITEM] as ComboPart)
 
+## Darf der eigene Charm auf Platz leaves für den Charm in Fach index weichen? Das Fach kostet die volle Energie,
+## der Verkaufswert kommt als Geld.
+func can_swap_secret_charm(index: int, leaves: int) -> bool:
+	if index < 0 or index >= secret_stock.size():
+		return false
+	var offer := secret_stock[index]
+	return offer[OFFER_KIND] == KIND_CHARM and not bool(offer[OFFER_SOLD]) and energy >= secret_offer_price(offer) \
+		and can_swap_charm(leaves, 0)
+
 ## Kauft Platz index; je Auslage einmal, der verkaufte Platz bleibt leer. editable = das
 ## Bearbeitungs-Fenster des Aufrufers: nur dann verkauft sich ein Modul bei vollem Brett.
-func buy_secret_offer(index: int, editable := false) -> bool:
+## leaves = der eigene Charm, der am vollen Dock weicht.
+func buy_secret_offer(index: int, editable := false, leaves := -1) -> bool:
 	if index < 0 or index >= secret_stock.size() or not shop_open():
 		return false
 	var offer := secret_stock[index]
 	var price := secret_offer_price(offer)
 	if bool(offer[OFFER_SOLD]) or energy < price:
 		return false
-	# Voller Dock: der Charm-Platz bleibt liegen, die Energie wird nicht abgebucht.
-	if offer[OFFER_KIND] == KIND_CHARM and charms_full():
+	# Am vollen Dock nur im TAUSCH; ohne ihn bleibt der Charm liegen, die Energie wird nicht abgebucht.
+	if offer[OFFER_KIND] == KIND_CHARM and charms_full() and not can_swap_secret_charm(index, leaves):
 		return false
 	if secret_part_blocked(offer, editable):
 		return false
@@ -3224,6 +3234,8 @@ func buy_secret_offer(index: int, editable := false) -> bool:
 			_add_projector()
 		KIND_CHARM:
 			var charm: Charm = offer[OFFER_ITEM]
+			if charms_full():
+				sell_charm(leaves)
 			_grant_charm(charm)
 		KIND_SOUL_PACK:
 			# Öffnet sofort; die Wahl wartet in pending_pack_choices.

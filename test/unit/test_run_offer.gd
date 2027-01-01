@@ -9,9 +9,11 @@ const LEGENDARY: Array[String] = [Essence.AURORA, Essence.QUINTESSENCE, Essence.
 var run: GameRun
 
 func before_each() -> void:
+	RunOffer.ENABLED = true
 	run = GameRun.new_run()
 
 func after_each() -> void:
+	RunOffer.ENABLED = false
 	Prestige.ENABLED = false
 	GameRun.secret_projector_chance = GameRun.SECRET_PROJECTOR_CHANCE
 
@@ -131,6 +133,18 @@ func test_the_other_stages_offer_nothing() -> void:
 	assert_eq(RunOffer.roll(GameRun.new_run()), {}, "im Eröffnungsladen")
 	Drive.begin(run)
 	assert_eq(RunOffer.roll(run), {}, "in der Etappe")
+
+func test_parked_no_stage_lays_out_an_offer() -> void:
+	for row: Array in [[3, 15], [3, 10], [2, 0]]:
+		before_each()
+		RunOffer.ENABLED = false
+		_win_at(row[0], row[1])
+		assert_eq(run.offer, {}, "Etappe %d, Level %d" % row)
+	assert_false(Lexikon.has_entry(Lexikon.ANGEBOT))
+	for id: String in [Lexikon.BLOCK, Lexikon.LAUFZIEL]:
+		assert_false(String(Lexikon.entry(id)["body"]).contains("Angebot"), id)
+	RunOffer.ENABLED = true
+	assert_true(Lexikon.has_entry(Lexikon.ANGEBOT))
 
 # --- Karten ---
 

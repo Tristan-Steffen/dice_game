@@ -12,6 +12,7 @@ func before_each() -> void:
 	_clean()
 
 func after_each() -> void:
+	RunOffer.ENABLED = false
 	Prestige.ENABLED = false
 	_clean()
 
@@ -173,6 +174,7 @@ func test_no_hand_is_measured() -> void:
 	assert_false(run.usage.entries.is_empty(), "derselbe Zug zählte mit Prestige")
 
 func test_the_ahead_offer_has_no_prestige() -> void:
+	RunOffer.ENABLED = true
 	var run := GameRun.new_run()
 	Drive.skip_to(run, Stage.STAGES_PER_GOAL)
 	Drive.begin(run)

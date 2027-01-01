@@ -1782,7 +1782,9 @@ func _on_charms_changed() -> void:
 		_sfx(&"shop_buy")
 	_sfx_charm_count = run.owned_charms.size()
 	charm_row.set_charms(run.owned_charms, _incoming_charm_disks)
-	_incoming_charm_disks.clear()
+	# Ein Tausch meldet erst den Verkauf: die Diskette des neuen wartet dann noch auf ihren Charm.
+	for charm in run.owned_charms:
+		_incoming_charm_disks.erase(charm)
 	var effects := {}
 	var ids := run.charm_ids()
 	for j in ids.size():
@@ -4312,6 +4314,7 @@ func _setup_secret_body() -> void:
 		market.offer_buying.connect(_on_secret_offer_buying)
 		market.purchase_denied.connect(_sfx.bind(&"ui_denied", 0.0, 1.0))
 		market.charm_buying.connect(_claim_secret_charm_disk)
+		market.charm_swap_requested.connect(_on_secret_charm_swap)
 		market.projector_buying.connect(_claim_secret_projector)
 
 ## Je Bild der EINE Abgleich: Zustand je Fach samt Neuwurf-Taste, Hover und INFO-DISPLAY. Eine Maschine,
@@ -6658,19 +6661,33 @@ func _end_charm_pick(home: CameraRig.Mode) -> void:
 func _on_shop_charm_swap(index: int) -> void:
 	if run == null or charm_row == null or not _shop_selling() or not _charm_pick.is_empty():
 		return
+	var charm := charm_shop.charm_options[index]
+	await _swap_at_row(_swap_price_text.bind(index),
+		func(i: int) -> bool: return charm_shop.charm_options[index] == charm and charm_shop.can_swap(index, i),
+		func(i: int) -> void: charm_shop.swap_charm(index, i))
+
+## Dasselbe im Schwarzmarkt: die Energie ist für jeden Charm gleich, an der Reihe steht, was der weichende bringt.
+func _on_secret_charm_swap(index: int) -> void:
+	var market := _secret_window()
+	if run == null or market == null or charm_row == null or not _shop_selling() or not _charm_pick.is_empty():
+		return
+	var charm: Variant = market.offer_at(index).get(GameRun.OFFER_ITEM)
+	await _swap_at_row(func(i: int) -> String: return "+$%d" % run.charm_sell_value(i),
+		func(i: int) -> bool: return market.offer_at(index).get(GameRun.OFFER_ITEM) == charm and market.can_swap(index, i),
+		func(i: int) -> void: market.swap_charm(index, i))
+
+## Der Gang an die Reihe und zurück, für beide Läden: price (Platz -> Text), allowed (Platz -> bool), book (Platz).
+func _swap_at_row(price: Callable, allowed: Callable, book: Callable) -> void:
 	var launched := run
 	var home := camera_rig.mode
-	var charm := charm_shop.charm_options[index]
-	var price := _swap_price_text.bind(index)
-	var allowed := func(i: int) -> bool: return charm_shop.can_swap(index, i)
 	var leaves: int = await _pick_leaving_charm(price,
-		func(i: int) -> String: return "TAUSCH " + _swap_price_text(i, index) if charm_shop.can_swap(index, i) else "ZU TEUER", allowed)
+		func(i: int) -> String: return "TAUSCH " + price.call(i) if allowed.call(i) else "ZU TEUER", allowed)
 	if run != launched:
 		return
-	if leaves >= 0 and charm_shop.charm_options[index] == charm and charm_shop.can_swap(index, leaves):
+	if leaves >= 0 and allowed.call(leaves):
 		var disk := charm_row.release_disk(leaves)
 		_money_comet_origin = _charm_anchor_px(leaves)
-		charm_shop.swap_charm(index, leaves)
+		book.call(leaves)
 		_money_comet_origin = Vector2.INF
 		_sfx(&"shop_buy")
 		if disk != null:

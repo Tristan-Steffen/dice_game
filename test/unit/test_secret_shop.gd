@@ -621,3 +621,26 @@ func test_an_owned_unique_never_returns_from_the_back_room() -> void:
 		var cards := DiceOffer.roll_soul_cards(CardPack.secret_soul_pack(), run.owned_essence_ids())
 		for card in cards:
 			assert_ne(card.essence_id, Essence.ANTIMATTER, "Unikat schon im Besitz")
+
+## Der gezeigte Preis gilt, auch wenn mit dem weichenden Charm sein Nachlaß geht.
+func test_a_charm_swap_pays_energy_and_returns_money() -> void:
+	var run := _run()
+	var charm := Charm.spotlight()
+	run.secret_stock[0] = run._secret_offer(GameRun.KIND_CHARM, charm, 10)
+	run.owned_charms = [Charm.fenced_goods()] as Array[Charm]
+	while not run.charms_full():
+		run.owned_charms.append(Charm.rabbits_foot())
+	var price := run.secret_offer_price(run.secret_stock[0])
+	assert_lt(price, 10)
+	run.energy = price - 1
+	assert_false(run.buy_secret_offer(0, false, 0), "zu wenig Energie")
+	run.energy = price
+	assert_false(run.buy_secret_offer(0), "niemand weicht")
+	assert_false(run.buy_secret_offer(0, false, run.owned_charms.size()), "den gibt es nicht")
+	assert_eq(run.energy, price)
+	var money := run.money
+	var worth := run.charm_sell_value(0)
+	assert_true(run.buy_secret_offer(0, false, 0))
+	assert_eq([run.energy, run.money], [0, money + worth])
+	assert_eq([run.owned_charms.size(), run.owned_charms.back()], [run.charm_capacity(), charm])
+	assert_false(run.charm_ids().has(Charm.FENCED_GOODS))

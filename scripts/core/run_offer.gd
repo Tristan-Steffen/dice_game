@@ -3,6 +3,9 @@ extends RefCounted
 ## Das ANGEBOT nach einer gewonnenen Etappe (docs/plan_ziele_angebote_prestige.md, 1.2): welche Lage gilt und welche
 ## Karten sich gerade erfüllen lassen. Rein; gebucht wird in GameRun.book_offer.
 
+## Geparkt: aus legt keine Etappe ein Angebot aus.
+static var ENABLED := false
+
 # --- Lagen ---
 const AHEAD := "ahead"
 const ON_TRACK := "on_track"
@@ -51,6 +54,8 @@ const PROJECTOR_WORD := "1 Projektor"
 ## takes, essence, needs_charm, needs_block, pack}]}. Erst nach dem Nehmen der Beute rufen: sie füllt Energie,
 ## Projektoren und Essenzen.
 static func roll(run: GameRun, rng: RandomNumberGenerator = null) -> Dictionary:
+	if not ENABLED:
+		return {}
 	var out := situation_of(run)
 	if out.is_empty():
 		return {}

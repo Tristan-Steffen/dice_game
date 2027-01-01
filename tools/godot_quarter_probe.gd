@@ -6,6 +6,7 @@ extends "res://tools/godot_offer_probe.gd"
 var turned := false
 
 func _initialize() -> void:
+	RunOffer.ENABLED = true
 	out = "E:/Generated Images/Fumble/viertel/ablauf/"
 	DirAccess.make_dir_recursive_absolute(out)
 	for ending: String in ["cfg", "bak", "tmp"]:

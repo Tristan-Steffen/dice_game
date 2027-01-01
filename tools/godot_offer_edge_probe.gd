@@ -9,6 +9,7 @@ extends "res://tools/godot_offer_probe.gd"
 var mode := "vorsprung"
 
 func _initialize() -> void:
+	RunOffer.ENABLED = true
 	if not OS.get_cmdline_user_args().is_empty():
 		mode = OS.get_cmdline_user_args()[0]
 	out = "E:/Generated Images/Fumble/Prestige/ablauf2/%s_" % mode

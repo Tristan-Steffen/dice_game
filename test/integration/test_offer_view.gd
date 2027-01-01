@@ -14,6 +14,9 @@ func before_each() -> void:
 	view.picked.connect(func(index: int, block: int) -> void: seen.append([index, block]))
 	view.declined.connect(func() -> void: seen.append("nein"))
 
+func after_each() -> void:
+	RunOffer.ENABLED = false
+
 static func card(id: String, gives: String, takes := "", more := {}) -> Dictionary:
 	var out := {"id": id, "gives": gives, "takes": takes, "essence": "", "needs_charm": false, "needs_block": false, "pack": null}
 	out.merge(more, true)
@@ -78,6 +81,7 @@ func test_the_last_quarter_lowers_both_goals() -> void:
 	run.begin_stage()
 	run.stage.bars[Stage.CENTER]["runs"] = 34
 	run.finish_stage()
+	RunOffer.ENABLED = true
 	run.offer = RunOffer.roll(run)
 	assert_eq(run.offer["kind"], RunOffer.BEHIND)
 	_open(run.offer)
