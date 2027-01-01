@@ -35,9 +35,9 @@ void fragment() {
 	}
 	float up = step(0.5, abs(normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz).y));
 	vec3 c = vec3(0.055, 0.060, 0.115) * (0.8 + 0.5 * smoothstep(r_in, r_out, r));
-	c += up * max(socket(angle, r, counts.x, rings.x), socket(angle, r, counts.y, rings.y)) * vec3(0.20, 0.24, 0.46) * (1.0 - full);
+	c += up * max(socket(angle, r, counts.x, rings.x), socket(angle, r, counts.y, rings.y)) * vec3(0.045, 0.060, 0.110) * (1.0 - full);  // leer nur geahnt: voll soll auffallen
 	vec3 line = mix(vec3(0.20, 0.85, 1.0), vec3(1.0, 0.66, 0.24), brass);
 	float edge = max(1.0 - smoothstep(0.05, 0.12, abs(r - lip - 0.07)), (1.0 - up) * 0.8);
-	c += line * edge * (0.55 + 1.25 * full + 1.6 * glow) + line * glow * 0.35;
+	c += line * edge * (0.10 + 0.35 * full + 1.6 * glow) + line * glow * 0.35;
 	ALBEDO = c * (1.0 - 0.50 * dark);
 }

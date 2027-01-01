@@ -125,7 +125,7 @@ Die Regeln bucht `GameRun`; Zahlen stehen als Konstanten dort. Pläne mit Begrü
 | Angebot: Vorsprung, Im Plan, Rückstand; Hebung, Nachlaß (nur im Code) | `run.offer`: `RunOffer.AHEAD`, `ON_TRACK`, `BEHIND`; `run_goal_shift`, `goal_relief` |
 | Ausbau; Richtung; Diskette mit Ausbau; ihre Wirkungs-id | `CharmWay`; `way`; `Charm.with_way`; `effect_id()` |
 | Rad (der Viertel); Krone; Etappen des Laufs | `QuarterWheelView`; `_rays`; `stage_history`, `StageText.stages_of` |
-| Schacht, Block (je Level einer), Fach (des Viertels), Deckel | `LevelShaftBody`, `LevelStack`; `PIT_LEVELS` |
+| Wagen (je Viertel einer); Schacht, Block (je Level einer), Graben (dazwischen), Deckel | `LevelWagonsBody`, `dock`; `LevelShaftBody`, `LevelStack`; `PIT_LEVELS` |
 | Startkosten; Startsatz; Aufgeben | `cost_step`; `StartSet`; `book_run(run, true)` |
 | Rohling; Wanne (unter der Mitte) | `LootBlank`; `BarWareBody`, `PIT_BAR` |
 | Aufstieg; Stück aus der Menge; Art (eines Abschnitts) | `rise_chance`, `odds`; `bonus`, `extra`; `kinds`, `roll_kinds` |

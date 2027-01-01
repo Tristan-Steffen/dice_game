@@ -18,7 +18,7 @@ void fragment() {
 	float beam_at = abs(fract((deep - drop - 0.6) / 2.7 + 0.5) - 0.5) * 2.7;
 	vec3 c = vec3(0.090, 0.099, 0.189) * (0.8 + 0.4 * (1.0 - rail));
 	c = mix(c, vec3(0.13, 0.14, 0.25), 1.0 - smoothstep(0.10, 0.14, beam_at));
-	c += (1.0 - smoothstep(0.03, 0.12, abs(beam_at - 0.16))) * vec3(0.05, 0.22, 0.34);
-	c += led * vec3(0.12, 0.55, 0.75) * (0.8 + 1.6 * glow);
+	c += (1.0 - smoothstep(0.03, 0.12, abs(beam_at - 0.16))) * vec3(0.02, 0.07, 0.11);
+	c += led * vec3(0.12, 0.55, 0.75) * 1.6 * glow;
 	ALBEDO = c * exp(-max(deep - 3.0, 0.0) * 0.095) + vec3(0.05, 0.16, 0.30) * exp(-deep * 0.9);
 }

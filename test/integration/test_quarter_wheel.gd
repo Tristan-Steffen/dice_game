@@ -54,7 +54,7 @@ func test_a_click_opens_it_and_the_ring_shuts_it() -> void:
 	await _tap(Vector2(525.0, 910.0))
 	assert_eq(_stand(), [1, false, 5])
 	await _tap(Vector2(525.0, 606.0))
-	assert_true(wheel.is_open(), "auch die Scheibe öffnet")
+	assert_true(wheel.is_open(), "auch die Säule öffnet")
 
 func test_dragging_right_shows_what_was() -> void:
 	await _drag([Vector2(300, 250), Vector2(525, 190), Vector2(760, 260)])
@@ -103,6 +103,23 @@ func test_sending_home_shuts_and_turns_back() -> void:
 func test_turning_by_hand_is_not_the_change_of_the_quarter() -> void:
 	wheel.turn_to(0)
 	assert_false(hub.quarter_turning())
+
+## Gehoben ist der obere Wagen nur, solange nichts rollt.
+func test_the_station_is_free_while_it_rolls() -> void:
+	assert_eq(hub.shaft_state()["dock"], 1)
+	wheel.turn_to(0)
+	assert_eq(hub.shaft_state()["dock"], -1)
+	await _settle()
+	assert_eq(hub.shaft_state()["dock"], 0)
+
+## Die Fassungen zeigen, was die Hand am Balken brächte.
+func test_the_preview_lights_the_coming_seats() -> void:
+	assert_eq(hub.shaft_state()["coming"], [])
+	run.choose_block(0)
+	hub.set_stage_state(run.stage_state(), run.preview_assign(Stage.CENTER, 1.0e6), Stage.CENTER)
+	var state := hub.shaft_state()
+	assert_gt((state["coming"] as Array).size(), 0)
+	assert_eq(state["levels"], run.stage.level(), "gebucht ist nichts")
 
 func test_a_hand_explains_itself() -> void:
 	run.choose_block(0)

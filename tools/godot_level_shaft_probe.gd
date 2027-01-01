@@ -1,10 +1,10 @@
 extends SceneTree
-## Sichtprobe des LEVEL-SCHACHTS auf dem echten Tisch: Blöcke steigen, Deckel und Krone, Umzug samt sinkendem Stockwerk, Satz,
+## Sichtprobe der LEVEL-WAGEN und ihres Schachts auf dem echten Tisch: Blöcke steigen, die Wagen rollen, Deckel und Krone, Umzug samt sinkendem Stockwerk, Satz,
 ## große Pflicht, Übersicht und Grube, Sieg; dazu die Bildzeit. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 4000 --script tools/godot_level_shaft_probe.gd
-## Bilder: E:/Generated Images/Fumble/hub_schacht_spiel/.
+## Bilder: E:/Generated Images/Fumble/hub_wagen_spiel/.
 
-const OUT := "E:/Generated Images/Fumble/hub_schacht_spiel/"
+const OUT := "E:/Generated Images/Fumble/hub_wagen_spiel/"
 
 var game: Node
 var run: GameRun
@@ -122,9 +122,15 @@ func _play() -> void:
 	await _shot("02_steigen")
 	await _still()
 	await _shot("03_achtzehn")
+	for to: int in [0, 1]:
+		hub.home.wheel.turn_to(to)
+		await _wait(0.35)
+		await _shot("03_rollen_%d" % to)
+		await _still()
+		await _shot("03_oben_%d" % to)
 	hub.home.wheel.set_open(true)
 	for i in 3:
-		await _wait(0.1)
+		await _wait(0.12)
 		await _shot("04_deckel_%d" % i)
 	await _wait(0.8)
 	_check("Loch ist zu", not (game.get("table_screen") as TableScreen).pit_open(TableScreen.PIT_LEVELS))
@@ -135,8 +141,9 @@ func _play() -> void:
 	await _still()
 	_check("Loch ist offen", (game.get("table_screen") as TableScreen).pit_open(TableScreen.PIT_LEVELS))
 	_set_run([4, 6, 8], 0)
-	await _wait(1.1)
-	await _shot("07_umzug")
+	for i in 8:
+		await _wait([0.7, 0.5, 0.5, 0.8, 0.8, 0.5, 0.6, 0.6][i])
+		await _shot("07_umzug_%d" % i)
 	await _still()
 	await _shot("08_viertel_2")
 	_check("18 im Schacht", shaft.number_shown() == 18)
@@ -152,12 +159,20 @@ func _play() -> void:
 	_set_run([4, 6, 8, 7, 10, 14, 8, 13, 17], 6)
 	await _still()
 	await _shot("11_viertel_4")
+	hub.home.wheel._levels_after = hub.home.wheel._levels + 7
+	await _wait(0.2)
+	await _shot("11_vorschau")
+	hub.home.wheel._levels_after = hub.home.wheel._levels
 	game.set("probe_pointer", _place(hub.home.wheel.corner_rects()[0].get_center()))
 	await _wait(0.4)
 	await _shot("12_satz")
 	game.set("probe_pointer", Vector2(640, 715))
 	await _zoom(CameraRig.Mode.PIT)
 	await _shot("13_grube")
+	game.set("probe_pointer", _place(hub.home.wheel.corner_rects()[-1].get_center()))
+	await _wait(0.5)
+	await _shot("13_grube_satz")
+	game.set("probe_pointer", Vector2(640, 715))
 	await _zoom(CameraRig.Mode.OVERVIEW)
 	await _shot("14_uebersicht")
 	await _zoom(CameraRig.Mode.HUB)

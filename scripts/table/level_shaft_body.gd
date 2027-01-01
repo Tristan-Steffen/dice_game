@@ -1,15 +1,15 @@
 class_name LevelShaftBody
 extends Node3D
-## Der LEVEL-SCHACHT in der Mitte des Rads (QuarterWheelView): je Level ein Block. Er steigt im Fach des laufenden Viertels,
-## am Ende des Viertels ziehen alle in den Schacht unter der Anzeige; je LevelStack.STOREY ein Stockwerk, ein volles preßt
-## sich und sinkt. Mit dem Sieg schließt ein Messingring. Ein DECKEL verschließt ihn, solange dort etwas anderes steht.
+## Das RAD als Maschine: vier WAGEN (LevelWagonsBody) um den LEVEL-SCHACHT. Je Level ein Block: er steigt im Wagen des laufenden
+## Viertels, an dessen Ende rutschen alle hinaus, laufen wie Roulettekugeln um den Schacht und fallen auf ihren Platz; je
+## LevelStack.STOREY ein Stockwerk, ein volles preßt sich und sinkt. Der Ring der Plätze dreht mit den Wagen. Mit dem Sieg
+## schließt ein Messingring. Ein DECKEL verschließt alles, solange dort etwas anderes steht.
 ## Lokal: Ursprung = Mitte des Rads auf der Tischfläche, +X Bild-oben, +Z Bild-rechts; Winkel laufen von oben nach rechts.
 ## Maße in Entwurfs-Einheiten, UNIT davon ist eine Einheit der Hub-Seite.
 
 const UNIT := 0.02714282
 const HOLE := 6.75
 const LID_TIME := QuarterWheelView.LID_TIME
-const DIP_TIME := 0.16
 const SEAL_TIME := QuarterWheelView.SEAL_TIME
 
 const FLOOR_Y := -0.62
@@ -27,24 +27,30 @@ const STOREYS_SHOWN := 22
 const RINGS_BUILT := 24
 ## Der Schacht lehnt sich zur Kamera des Hubs, sonst sähe man nur die nahe Wand.
 const LEAN := -0.2224
-const TRAY_Y := 0.27
-const LAYER := 0.52
 ## So hoch heben Kragen und Anzeige; mit dem Deckel sinken sie darunter.
 const HEAD_SINK := 0.4
 
 const LOOSE_COLOR := Color(1.0, 0.80, 0.10)
 const TEN_COLOR := Color(1.0, 0.93, 0.66)
 const FIFTY_COLOR := Color(1.0, 0.58, 0.20)
-## Im Schacht wechselt die Farbe von Viertel zu Viertel.
-const KEPT_COLORS: Array[Color] = [Color(0.30, 0.86, 1.0), Color(0.22, 0.50, 1.0)]
+## Cyan heißt im Hub: liegt im Schacht.
+const KEPT_COLOR := Color(0.30, 0.86, 1.0)
 const MARK_COLOR := Color("#3a2500")
 const NUMBER_COLOR := Color("#f4f6ff")
 const WORD_COLOR := Color("#9a9cc8")
 const WON_COLOR := Color("#ffb84d")
-const NUMBER_WIDE := 3.45
+const REACHED_COLOR := Color("#4dffa1")
+## So hoch liegt die Scheibe eines Satzes über den Wagen.
+const PLATE_Y := 2.1
+const RUN_Y := 0.62
+## Hier verläßt ein Stein seinen Wagen.
+const LIP_R := 8.7
+const NUMBER_WIDE := 4.3
+## Die Säule in der Mitte; was sie frei läßt, zeigt die Tiefe.
+const COLUMN := 2.72
 const MARKS_BUILT := 24
 const STONES_BUILT := 1700
-const WORD := "Schacht"
+const WORD := "Lauf"
 const WON_WORD := "GEWONNEN"
 
 var _banked: Array[int] = []
@@ -54,10 +60,9 @@ var _goal := 0
 var _won := false
 var _known := false
 var _lid_goal := 1.0
-var _dip_goal := 1.0
 var _lid := 1.0
-var _dip := 1.0
-var _turn := 0.0
+## Was der Stand sonst noch sagt: turn, dock, needs, hot, alarm, coming, next, share, plate.
+var _more := {}
 
 var _clock := 0.0
 ## Das Fach und wie lange es noch wächst.
@@ -84,6 +89,10 @@ var _wall_skin: ShaderMaterial
 var _collar_skin: ShaderMaterial
 var _cap_skin: ShaderMaterial
 var _lid_skin: ShaderMaterial
+var _wagons: LevelWagonsBody
+var _wall: MeshInstance3D
+var _sheet: MeshInstance3D
+var _sheet_skin: ShaderMaterial
 
 ## at = Mitte des Rads auf dem Tisch, unit = Welt je Einheit der Hub-Seite, display = TableScreen.display_skin().
 func setup(at: Vector3, unit: float, display: ShaderMaterial = null) -> void:
@@ -94,28 +103,34 @@ func setup(at: Vector3, unit: float, display: ShaderMaterial = null) -> void:
 	if display != null:
 		for key: String in ["screen_texture", "display_map", "emission_energy"]:
 			_lid_skin.set_shader_parameter(key, display.get_shader_parameter(key))
+			_sheet_skin.set_shader_parameter(key, display.get_shader_parameter(key))
 	_dirty = true
 
 # --- Schreiber -------------------------------------------------------------------------------------
 
-## state: {banked: Array[int] (Level je geschlossenem Viertel), levels, need, goal (Laufziel), won, turn (Viertel oben, ab 0),
-## lid (Deckel zu), dip (das Fach taucht unter)}. Mehr Level steigen auf, ein neu geschlossenes Viertel zieht um, jeder andere Sprung steht sofort.
+## state: {banked: Array[int] (Level je geschlossenem Viertel), levels, need, goal (Laufziel), won, turn (Viertel oben, ab 0), dock (der
+## gehobene Wagen, -1 = keiner), needs (Pflicht je Viertel), coming, next, share (die gezeigte Hand), hot, alarm, lid (Deckel zu), plate (Rect2
+## eines Satzes in Einheiten der Seite)}. Mehr Level steigen auf, ein neu geschlossenes Viertel zieht um, jeder andere Sprung steht sofort.
 func seat(state: Dictionary, hard := false) -> void:
 	var banked: Array[int] = []
 	banked.assign(state.get("banked", []))
 	var levels := int(state.get("levels", 0))
 	var need := int(state.get("need", _need))
-	if not is_equal_approx(_turn, float(state.get("turn", 0.0))):
-		_turn = float(state.get("turn", 0.0))
+	var more := {"turn": float(state.get("turn", 0.0)), "dock": int(state.get("dock", banked.size())), "needs": state.get("needs", []),
+		"hot": state.get("hot", false), "alarm": state.get("alarm", false), "coming": state.get("coming", []), "next": state.get("next", []),
+		"share": snappedf(float(state.get("share", 0.0)), 0.01), "plate": state.get("plate", Rect2())}
+	if more != _more:
+		_more = more
 		_dirty = true
 	_lid_goal = float(bool(state.get("lid", false)))
-	_dip_goal = maxf(_lid_goal, float(bool(state.get("dip", false))))
 	if int(state.get("goal", _goal)) != _goal:
 		_goal = int(state["goal"])
 		_dirty = true
 	var won := bool(state.get("won", false))
 	if not _known or banked != _banked or levels != _levels or need != _need or won != _won:
 		_take(banked, levels, need, won)
+	if _dirty:
+		_wagons.aim(_aim_of())
 	if hard:
 		settle_hard()
 
@@ -132,6 +147,8 @@ func _take(banked: Array[int], levels: int, need: int, won: bool) -> void:
 	if closed:
 		_move = LevelStack.move(_base() - banked.back(), banked.back(), needed)
 		_move["base"] = _base() - int(banked.back())
+		_move["need"] = needed
+		_move["out"] = (_move["flights"] as Array).reduce(func(last: float, flight: Dictionary) -> float: return maxf(last, flight["go"]), 0.0)
 		_clock = 0.0
 		_seal = 0.0
 		_pieces = LevelStack.rest(int(banked.back()), needed)
@@ -144,6 +161,8 @@ func _take(banked: Array[int], levels: int, need: int, won: bool) -> void:
 	elif not grows:
 		_known = true
 		_rest()
+		_wagons.aim(_aim_of())
+		_wagons.settle()
 	_known = true
 
 func _base() -> int:
@@ -167,7 +186,8 @@ func _end_move() -> void:
 func settle_hard() -> void:
 	_rest()
 	_lid = _lid_goal
-	_dip = _dip_goal
+	_wagons.aim(_aim_of())
+	_wagons.settle()
 	_write()
 
 ## Schneidet die Anzeige gerade ein Loch? Erst der ganz geschlossene Deckel schließt es.
@@ -175,7 +195,8 @@ func hole_open() -> bool:
 	return _lid < 1.0
 
 func animating() -> bool:
-	return not _move.is_empty() or _clock < _grow_end or _seal < float(_won) or not is_equal_approx(_lid, _lid_goal) or not is_equal_approx(_dip, _dip_goal)
+	return not _move.is_empty() or _clock < _grow_end or _seal < float(_won) or not is_equal_approx(_lid, _lid_goal) \
+		or (_wagons != null and _wagons.animating())
 
 func moving() -> bool:
 	return not _move.is_empty()
@@ -184,31 +205,83 @@ func moving() -> bool:
 func number_shown() -> int:
 	return _number
 
+## Der Lauf, wie ihn die Säule nennt: samt den Leveln, die schon im Wagen liegen.
+func run_shown() -> int:
+	return _base() + _levels_shown()
+
+func wagons() -> LevelWagonsBody:
+	return _wagons
+
+## Die Level des laufenden Viertels, soweit ihr Block schon steigt.
+func _levels_shown() -> int:
+	return _levels - _pieces.filter(func(piece: Dictionary) -> bool: return int(piece["value"]) == 1 and float(piece["born"]) > _clock).size() if _move.is_empty() else _levels
+
+## Der Stand für die Wagen: solange Level umziehen, läuft noch das geschlossene Viertel.
+func _aim_of() -> Dictionary:
+	var moved := not _move.is_empty()
+	var done := _banked.size() - int(moved)
+	var counts: Array[int] = [0, 0, 0, 0]
+	var needs: Array[int] = [10, 10, 10, 10]
+	for i in 4:
+		if i < (_more["needs"] as Array).size():
+			needs[i] = int(_more["needs"][i])
+		if i < _banked.size():
+			counts[i] = _banked[i]
+	if done < 4:
+		needs[done] = int(_move["need"]) if moved else _need
+		if not moved:
+			counts[done] = _levels_shown()
+	var out := _more.duplicate()
+	out.merge({"now": done if done < 4 and (moved or not _won) else -1, "done": done, "counts": counts, "needs": needs}, true)
+	return out
+
 func stones_shown() -> int:
 	return _stones_shown
 
 func _process(delta: float) -> void:
+	_write_sheet()
 	if not _dirty and not animating():
 		return
 	_dirty = false
 	_clock += delta
 	_lid = move_toward(_lid, _lid_goal, delta / LID_TIME)
-	_dip = move_toward(_dip, _dip_goal, delta / DIP_TIME)
 	if not _move.is_empty() and _clock >= float(_move["end"]):
 		_end_move()
 	elif _move.is_empty() and _won:
 		_seal = move_toward(_seal, 1.0, delta / SEAL_TIME)
+	_wagons.aim(_aim_of())
+	_wagons.step(delta)
 	_write()
+
+## Die Scheibe liegt auf dem Sehstrahl genau über ihrem Bild auf der Seite: so steht nirgends ein zweiter Rand daneben.
+func _write_sheet() -> void:
+	if _sheet == null or not _sheet.visible:
+		return
+	var area: Rect2 = _more["plate"]
+	var half := Vector2(area.size.y, area.size.x) * UNIT * 0.5
+	var at := Vector3((QuarterWheelView.SHUT[QuarterWheelView.HUB_Y] - area.get_center().y) * UNIT, 0.0, (area.get_center().x - QuarterWheelView.MID) * UNIT)
+	_sheet_skin.set_shader_parameter("half_size", half)
+	_sheet_skin.set_shader_parameter("middle", to_global(at))
+	_sheet_skin.set_shader_parameter("span", Vector2(half.x * global_basis.x.length(), half.y * global_basis.z.length()))
+	var camera := get_viewport().get_camera_3d()
+	var near := 0.0
+	if camera != null:
+		var eye := to_local(camera.global_position)
+		near = clampf(PLATE_Y / maxf(eye.y, PLATE_Y), 0.0, 0.9)
+		at = at.lerp(eye, near)
+	else:
+		at.y = PLATE_Y
+	_sheet.position = at
+	_sheet.scale = Vector3(half.x * (1.0 - near), 1.0, half.y * (1.0 - near))
 
 # --- Lage ------------------------------------------------------------------------------------------
 
 static func around(angle: float, radius: float, y: float) -> Vector3:
 	return Vector3(cos(angle) * radius, y, sin(angle) * radius)
 
-## Platz und Winkel eines Sitzes im Fach des oben stehenden Viertels.
-static func seat_pose(seat: Vector3i) -> Array:
-	var angle := QuarterWheelView.seat_angle(seat.x, seat.y)
-	return [around(angle, QuarterWheelView.TRAY_ROWS[seat.x] * UNIT, TRAY_Y + float(seat.z) * LAYER), angle]
+## So weit ist der Ring der Plätze gedreht: das erste Level liegt an der linken Kante des ersten Wagens.
+func _spin() -> float:
+	return -(_wagons.turn_shown() + 0.5) * LevelWagonsBody.TURN
 
 static func _ease_back(share: float) -> float:
 	var x := clampf(share, 0.0, 1.0) - 1.0
@@ -220,15 +293,6 @@ static func _share(now: float, from: float, to: float) -> float:
 static func _soft(now: float, from: float, to: float) -> float:
 	return smoothstep(0.0, 1.0, _share(now, from, to))
 
-## Zu welchem Viertel ein Level des Schachts gehört, sagt seine Farbe.
-func _kept_color(mark: int) -> Color:
-	var sum := 0
-	for i in _banked.size():
-		sum += _banked[i]
-		if mark <= sum:
-			return KEPT_COLORS[i % KEPT_COLORS.size()]
-	return KEPT_COLORS[0]
-
 func _write() -> void:
 	if _well == null:
 		return
@@ -237,12 +301,19 @@ func _write() -> void:
 		_stones_shown = 0
 		_number = _base()
 		return
-	var head := smoothstep(0.0, 0.7, _lid)
-	_head.position.y = -HEAD_SINK * head
-	_lid_plate.visible = _lid > 0.0
-	_lid_skin.set_shader_parameter("shut", _lid)
+	_head.position.y = -HEAD_SINK * smoothstep(0.0, 0.5, _lid)
+	var blades := clampf((_lid - 0.3) / 0.7, 0.0, 1.0)
+	_lid_plate.visible = blades > 0.0
+	_lid_skin.set_shader_parameter("shut", blades)
+	_sheet.visible = (_more.get("plate", Rect2()) as Rect2).has_area() and _lid <= 0.0
+	_write_sheet()
 	_stones_shown = 0
 	var marks: Array[Array] = []
+	var tip := 0.0
+	if not _move.is_empty():
+		tip = _share(_clock, 0.0, 0.5) * (1.0 - _share(_clock, float(_move["out"]) + 0.35, float(_move["out"]) + 0.8))
+	var born := _pieces.reduce(func(last: float, piece: Dictionary) -> float: return maxf(last, piece["born"]) if float(piece["born"]) <= _clock else last, -INF) as float
+	_wagons.write(smoothstep(0.2, 1.0, tip), smoothstep(0.0, 0.6, _lid), exp((born - _clock) * 9.0) if _move.is_empty() else 0.0)
 	_write_shaft()
 	_write_tray(marks)
 	_stones.multimesh.visible_instance_count = _stones_shown
@@ -290,7 +361,7 @@ func _write_shaft() -> void:
 		var skin := _storeys[i].material_override as ShaderMaterial
 		var tight: float = pressed.call(j)
 		_storeys[i].position.y = FLOOR_Y - deep[j]
-		_storeys[i].scale = Vector3(lerpf(1.0, PRESSED, tight), 1.0, lerpf(1.0, PRESSED, tight))
+		_storeys[i].basis = LevelWagonsBody.turned(_spin()).scaled(Vector3(lerpf(1.0, PRESSED, tight), 1.0, lerpf(1.0, PRESSED, tight)))
 		skin.set_shader_parameter("dark", 1.0 - exp(-deep[j] * 0.075))
 		skin.set_shader_parameter("brass", LevelStack.packed(j, sunk))
 		skin.set_shader_parameter("glow", glow * exp(-deep[j] * 0.3))
@@ -313,7 +384,8 @@ func _write_shaft() -> void:
 			# Ein Zehner oder Fünfziger zerfällt über dem Schacht in seine Level.
 			var way := _soft(_clock, maxf(float(flight["arrive"]), land - 0.22), land)
 			var place := _places[(int(stone["mark"]) - 1) % LevelStack.STOREY]
-			_put(_hover_of(flight).lerp(_landing_of(place), way), place.x, _kept_color(stone["mark"]), 1.0 - way, 0.0, Vector3.ONE * lerpf(0.4, 1.0, way))
+			_put(_hover_of(flight).lerp(_landing_of(place), way), place.x + _spin(), KEPT_COLOR, 1.0 - way, 0.0, Vector3.ONE * lerpf(0.4, 1.0, way))
+	_wall.basis = LevelWagonsBody.turned(_spin())
 	_wall_skin.set_shader_parameter("glow", glow)
 	_wall_skin.set_shader_parameter("drop", deep[0])
 	_collar_skin.set_shader_parameter("glow", glow)
@@ -328,20 +400,21 @@ func _put_kept(mark: int, deep: PackedFloat32Array, pressed: Callable, glow: flo
 	var place := _places[(mark - 1) % LevelStack.STOREY]
 	var tight: float = pressed.call(j)
 	var y := FLOOR_Y - deep[j] + BLOCK.y
-	var at := around(place.x, lerpf(RING_AT[int(place.y)], RING_PRESSED[int(place.y)], tight), y)
+	var at := around(place.x + _spin(), lerpf(RING_AT[int(place.y)], RING_PRESSED[int(place.y)], tight), y)
 	at.x += LEAN * y
-	_put(at, place.x, _kept_color(mark), maxf(heat, tight * glow * 0.7 * float(deep[j] < 3.0)), 0.9 * (1.0 - exp(-deep[j] * 0.115)), Vector3(1.0, 1.0 - squash, 1.0))
+	_put(at, place.x + _spin(), KEPT_COLOR, maxf(heat, tight * glow * 0.7 * float(deep[j] < 3.0)), 0.9 * (1.0 - exp(-deep[j] * 0.115)), Vector3(1.0, 1.0 - squash, 1.0))
 
 func _landing_of(place: Vector2) -> Vector3:
-	return around(place.x, RING_AT[int(place.y)], FLOOR_Y + BLOCK.y)
+	return around(place.x + _spin(), RING_AT[int(place.y)], FLOOR_Y + BLOCK.y) + Vector3(LEAN * (FLOOR_Y + BLOCK.y), 0.0, 0.0)
 
 func _hover_of(flight: Dictionary) -> Vector3:
 	if int(flight["piece"]["value"]) == LevelStack.FIFTY:
 		return Vector3(3.6, 1.6, 0.0)
-	return around(_places[(int(flight["mark"]) - 1) % LevelStack.STOREY].x + 0.5, 5.4, 1.5)
+	return around(_places[(int(flight["mark"]) - 1) % LevelStack.STOREY].x + 0.5 + _spin(), 5.4, 1.5)
 
 func _write_number(bump: float) -> void:
-	var text := BigNumber.grouped(_number)
+	var shown := run_shown()
+	var text := BigNumber.grouped(shown)
 	_number_label.text = text
 	var wide := _number_label.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _number_label.font_size).x * _number_label.pixel_size
 	_number_label.scale = Vector3.ONE * minf(1.0, NUMBER_WIDE / maxf(wide, 0.01)) * bump
@@ -350,70 +423,87 @@ func _write_number(bump: float) -> void:
 	if _won and _move.is_empty():
 		foot = WON_WORD
 		tint = WON_COLOR
-	elif _number > LevelStack.STOREY:
-		foot = "%d×%d" % [LevelStack.storeys_full(_number), LevelStack.STOREY]
+	elif _goal > 0 and shown >= _goal:
+		tint = REACHED_COLOR
 	_foot_label.text = foot
 	_foot_label.modulate = tint
 	_foot_label.scale = Vector3.ONE * (0.72 if foot.length() > 5 else 1.0)
 
-## Das Fach dreht mit dem Rad; taucht es unter, sinkt alles durch die Anzeige.
+## Die Steine im Wagen des laufenden Viertels und ihr Weg hinaus.
 func _write_tray(marks: Array[Array]) -> void:
 	var flights := {}
 	for flight: Dictionary in _move.get("flights", []):
 		flights[flight["piece"]["seat"]] = flight
 	var quarter := _banked.size() - int(not _move.is_empty())
-	var turn := (float(quarter) - _turn) * PI * 0.5
-	var high := 0
-	for piece in _pieces:
-		high = maxi(high, (piece["seat"] as Vector3i).z)
-	var sink := -smoothstep(0.0, 1.0, _dip) * (0.7 + LAYER * float(high))
+	if quarter > 3:
+		return
+	var need := int(_move["need"]) if not _move.is_empty() else _need
 	for piece in _pieces:
 		var born := float(piece["born"])
 		if _move.is_empty() and (_clock < born or _clock > float(piece["dies"])):
 			continue
 		var value := int(piece["value"])
-		var pose := seat_pose(piece["seat"])
-		var at: Vector3 = pose[0]
-		var angle: float = pose[1]
+		var slot := LevelWagonsBody.slot_of(piece["seat"], need)
 		var color := LOOSE_COLOR if value == 1 else (TEN_COLOR if value == LevelStack.TEN else FIFTY_COLOR)
-		var glow := exp((born - _clock) * 6.0)
-		var size := Vector3.ONE if value == 1 else Vector3.ONE * 1.04
 		var flight: Dictionary = flights.get(piece["seat"], {})
 		if not flight.is_empty() and _clock > float(flight["go"]):
-			if _clock >= float(flight["arrive"]):
-				continue
-			var way := _soft(_clock, flight["go"], flight["arrive"])
-			var arc := sin(way * PI)
-			var goal := _hover_of(flight)
-			if value == 1:
-				var place := _places[(int(flight["mark"]) - 1) % LevelStack.STOREY]
-				goal = _landing_of(place)
-				angle = lerp_angle(angle, place.x, way)
-				color = color.lerp(_kept_color(flight["mark"]), smoothstep(0.0, 1.0, way * 1.6 - 0.3))
-			at = at.lerp(goal, way)
-			at.y += arc * (2.0 if value == 1 else 1.4)
-			glow = maxf(glow, arc * 0.35)
+			if _clock < float(flight["arrive"]):
+				_put_flight(flight, quarter, slot, color)
+			continue
+		var glow := exp((born - _clock) * 6.0)
+		var size := 1.0 if value == 1 else 1.04
+		var up := float(slot[2])
+		var dies := float(piece["dies"])
+		var pose := Transform3D()
+		if _clock > dies - 0.22 and not is_inf(dies):
+			var way := _soft(_clock, dies - 0.22, dies)
+			var goal := LevelWagonsBody.slot_of(piece["to"], need)
+			pose = _wagons.tray_pose(quarter, lerpf(slot[0], goal[0], way), lerpf(slot[1], goal[1], way), lerpf(up, goal[2], way) + sin(way * PI) * 0.7)
+			glow = maxf(glow, way)
 		else:
-			var dies := float(piece["dies"])
-			if _clock > dies - 0.22 and not is_inf(dies):
-				var way := _soft(_clock, dies - 0.22, dies)
-				var goal := seat_pose(piece["to"])
-				at = at.lerp(goal[0], way)
-				at.y += sin(way * PI) * 0.7
-				angle = lerp_angle(angle, goal[1], way)
-				glow = maxf(glow, way)
-			elif value > 1:
+			if value > 1:
 				size *= 0.5 + 0.5 * _ease_back(_share(_clock, born, born + 0.2))
 			else:
-				at.y = lerpf(-0.4, at.y, _ease_back(_share(_clock, born, born + 0.22)))
-			at = at.rotated(Vector3.UP, -turn)
-			angle += turn
-			at.y += sink
-		if at.y + BLOCK.y * size.y <= 0.0 and _dip > 0.0:
-			continue
-		_put(at, angle, color, glow, 0.0, size)
+				up = lerpf(-0.3, up, _ease_back(_share(_clock, born, born + 0.22)))
+			pose = _wagons.tray_pose(quarter, slot[0], slot[1], up)
+		_put_pose(pose.scaled_local(Vector3.ONE * size), color, glow)
 		if value > 1 and marks.size() < _marks.size() and not _covered(piece):
-			marks.append([at + Vector3(0.0, BLOCK.y * size.y + 0.02, 0.0), str(value)])
+			marks.append([pose * Vector3(0.0, BLOCK.y * size + 0.02, 0.0), str(value)])
+
+## Ein einzelner rutscht hinaus, springt über den Graben und läuft im Uhrzeigersinn um den Schacht; ein Zehner oder Fünfziger schwebt hinüber.
+func _put_flight(flight: Dictionary, quarter: int, slot: Array, color: Color) -> void:
+	var way := _share(_clock, flight["go"], flight["arrive"])
+	if int(flight["piece"]["value"]) > 1:
+		var from := _wagons.tray_pose(quarter, slot[0], slot[1], slot[2])
+		var soft := smoothstep(0.0, 1.0, way)
+		var at := from.origin.lerp(_hover_of(flight), soft)
+		at.y += sin(soft * PI) * 1.4
+		_put_pose(Transform3D(from.basis, at), color, sin(soft * PI) * 0.35)
+		return
+	var lip := 0.26
+	if way < lip:
+		var out := way / lip
+		_put_pose(_wagons.tray_pose(quarter, lerpf(slot[0], LIP_R, out * out), slot[1], slot[2]), color, 0.1 + 0.1 * out)
+		return
+	var edge := _wagons.tray_pose(quarter, LIP_R, slot[1], slot[2]).origin
+	var start := atan2(edge.z, edge.x)
+	var place := _places[(int(flight["mark"]) - 1) % LevelStack.STOREY]
+	var goal := _landing_of(place)
+	var run := (way - lip) / (1.0 - lip)
+	var angle := start + fposmod(place.x + _spin() - start, TAU) * (1.0 - pow(1.0 - run, 1.7))
+	var fall := smoothstep(0.86, 1.0, run)
+	var at := around(angle, lerpf(Vector2(edge.x, edge.z).length(), RING_AT[int(place.y)], smoothstep(0.0, 0.2, run)), lerpf(lerpf(edge.y, RUN_Y, smoothstep(0.0, 0.3, run)), goal.y, fall))
+	at.x += LEAN * goal.y * fall
+	at.y += 0.45 * sin(PI * _share(run, 0.0, 0.25))
+	_put(at, angle, color.lerp(KEPT_COLOR, smoothstep(0.5, 1.0, run)), 0.1 + 0.15 * (1.0 - run))
+
+func _put_pose(pose: Transform3D, color: Color, glow: float) -> void:
+	if _stones_shown >= STONES_BUILT:
+		return
+	_stones.multimesh.set_instance_transform(_stones_shown, pose)
+	_stones.multimesh.set_instance_color(_stones_shown, color)
+	_stones.multimesh.set_instance_custom_data(_stones_shown, Color(glow, 0.0, 0.0, 0.0))
+	_stones_shown += 1
 
 func _covered(piece: Dictionary) -> bool:
 	var over: Vector3i = (piece["seat"] as Vector3i) + Vector3i(0, 0, 1)
@@ -431,25 +521,38 @@ func _build() -> void:
 	_head.name = "Kopf"
 	add_child(_head)
 	_wall_skin = _skin(preload("res://assets/shaders/level_shaft_wall.gdshader"))
-	_mesh(lathe([Vector2(HOLE, 0.0), Vector2(HOLE, -1.0), Vector2(5.62, -1.25), Vector2(5.62, -SHAFT_DEEP)]), _wall_skin, _well)
+	_wall = _mesh(lathe([Vector2(HOLE, 0.0), Vector2(HOLE, -1.0), Vector2(5.62, -1.25), Vector2(5.62, -SHAFT_DEEP)]), _wall_skin, _well)
 	_mesh(lathe([Vector2(HOLE, 0.1 - SHAFT_DEEP), Vector2(0.01, 0.1 - SHAFT_DEEP)]), _flat(Color("#03030a")), _well)
-	_mesh(lathe([Vector2(2.02, -0.55), Vector2(2.02, 1.0 - SHAFT_DEEP)]), _flat(Color("#0c0c22")), _well)
+	_mesh(lathe([Vector2(COLUMN - 0.1, -0.55), Vector2(COLUMN - 0.1, 1.0 - SHAFT_DEEP)]), _flat(Color("#0c0c22")), _well)
 	_collar_skin = _skin(preload("res://assets/shaders/level_collar.gdshader"))
-	_mesh(lathe([Vector2(6.72, -0.7), Vector2(6.72, 0.10), Vector2(6.82, 0.20), Vector2(7.16, 0.20), Vector2(7.28, 0.08), Vector2(7.28, 0.0)]), _collar_skin, _head)
+	_mesh(lathe([Vector2(6.66, -0.7), Vector2(6.66, 0.10), Vector2(6.73, 0.17), Vector2(7.00, 0.17), Vector2(7.07, 0.10), Vector2(7.07, -4.0)]), _collar_skin, _head)
 	_cap_skin = _skin(preload("res://assets/shaders/level_collar.gdshader"))
-	_mesh(lathe([Vector2(1.96, -0.05), Vector2(2.02, 0.02), Vector2(2.12, 0.02), Vector2(2.18, -0.12), Vector2(2.02, -0.7)]), _cap_skin, _head)
-	_mesh(lathe([Vector2(1.98, -0.04), Vector2(0.01, -0.04)]), _flat(Color("#0d0c28")), _head)
-	_number_label = StationParts.label(_head, "Zahl", "", Vector3(-0.05, 0.03, 0.0), 1.5, NUMBER_COLOR)
-	_word_label = StationParts.label(_head, "Wort", WORD, Vector3(0.98, 0.03, 0.0), 0.72, WORD_COLOR)
-	_foot_label = StationParts.label(_head, "Fuss", "", Vector3(-1.08, 0.03, 0.0), 0.84, WORD_COLOR)
+	_mesh(lathe([Vector2(COLUMN - 0.16, -0.05), Vector2(COLUMN - 0.1, 0.02), Vector2(COLUMN, 0.02), Vector2(COLUMN + 0.06, -0.12), Vector2(COLUMN - 0.1, -0.7)]), _cap_skin, _head)
+	_mesh(lathe([Vector2(COLUMN - 0.14, -0.04), Vector2(0.01, -0.04)]), _flat(Color("#0d0c28")), _head)
+	_number_label = StationParts.label(_head, "Zahl", "", Vector3(0.0, 0.03, 0.0), 2.3, NUMBER_COLOR)
+	_word_label = StationParts.label(_head, "Wort", WORD, Vector3(1.58, 0.03, 0.0), 0.86, WORD_COLOR)
+	_foot_label = StationParts.label(_head, "Fuss", "", Vector3(-1.52, 0.03, 0.0), 1.06, WORD_COLOR)
 	for label: Label3D in [_number_label, _word_label, _foot_label]:
 		label.font = ThemeDB.fallback_font
 	var ring := lathe([Vector2(6.72, 0.0), Vector2(4.40, 0.0), Vector2(4.40, -0.30)])
 	for i in RINGS_BUILT:
 		_storeys.append(_mesh(ring, _skin(preload("res://assets/shaders/level_storey.gdshader")), _well))
 	_lid_skin = _skin(preload("res://assets/shaders/level_lid.gdshader"))
-	_lid_plate = _mesh(lathe([Vector2(HOLE + 0.1, -0.02), Vector2(0.001, -0.02)]), _lid_skin, self)
+	_lid_plate = _mesh(lathe([Vector2(LevelWagonsBody.HOLE + 0.1, -0.02), Vector2(0.001, -0.02)]), _lid_skin, self)
 	_lid_plate.name = "Deckel"
+	_lid_skin.set_shader_parameter("reach", LevelWagonsBody.HOLE + 0.2)
+	# Bleibt stehen, wenn die Maschine sinkt: sonst sähe man am Rand vorbei unter den Tisch.
+	_mesh(lathe([Vector2(LevelWagonsBody.HOLE + 0.03, 0.0), Vector2(LevelWagonsBody.HOLE + 0.03, -7.5)]), LevelWagonsBody.metal(Color(0.05, 0.05, 0.12), 0.2), self)
+	_wagons = LevelWagonsBody.new()
+	_wagons.name = "Wagen"
+	add_child(_wagons)
+	_wagons.build()
+	_sheet_skin = _skin(preload("res://assets/shaders/level_plate.gdshader"))
+	var sheet := PlaneMesh.new()
+	sheet.size = Vector2(2.0, 2.0)
+	_sheet = _mesh(sheet, _sheet_skin, self)
+	_sheet.name = "Satz"
+	_sheet.visible = false
 	var swarm := MultiMesh.new()
 	swarm.transform_format = MultiMesh.TRANSFORM_3D
 	swarm.use_colors = true

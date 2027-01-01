@@ -1315,6 +1315,7 @@ func _sync_wheel() -> void:
 				wheel.drag(table_screen.hub.wheel_point(pixel), wheel_pointer)
 			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and wheel.release():
 				_sfx(&"ui_click")
+	wheel.far = not (camera_rig.mode in [CameraRig.Mode.HUB, CameraRig.Mode.OVERVIEW])
 	if camera_rig.mode != CameraRig.Mode.HUB or not (phase in [Phase.IDLE, Phase.SHOP]):
 		wheel.send_home()
 	var pointed := _screen_pixel(_part_pointer())

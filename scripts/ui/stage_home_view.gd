@@ -18,8 +18,9 @@ const HANDS_WORD_FONT := 40
 const NEED_FONT := 34
 const STAGE_TOP := 112.0
 const STAGE_END := 1134.0
-## Die Tafel eines Satzes: zu unter den Eckzahlen, offen zwischen Etappe und Krone.
-const SAY_SHUT := 226.0
+## Die Tafel eines Satzes: zu unter dem oberen Wagen, offen zwischen Etappe und Krone.
+const SAY_SHUT := 422.0
+const SAY_FAR := 226.0
 const SAY_OPEN := 492.0
 const SAY_HIGH := 146.0
 const LINE_FONT := 40
@@ -149,12 +150,12 @@ func hand_log() -> Dictionary:
 func stake() -> Dictionary:
 	return StageText.stake_card(_state, _loot, _fumble)
 
-## Der Stand des LEVEL-SCHACHTS (LevelShaftBody.seat): unter der Matrix schließt der Deckel, unter der Tafel eines Satzes
-## taucht das Fach weg, denn seine Blöcke stehen über der Anzeige.
+## Der Stand des LEVEL-SCHACHTS (LevelShaftBody.seat): unter der Matrix schließt der Deckel; die Tafel eines Satzes läge im Loch,
+## darum zeigt sie eine Scheibe über den Wagen (plate, in Einheiten der Seite).
 func shaft_state() -> Dictionary:
 	var out := wheel.shaft_state()
 	out["lid"] = bool(out["lid"]) or shows_matrix()
-	out["dip"] = not lines().is_empty()
+	out["plate"] = Rect2(SIDE, _say_y(), DRAW_WIDE - SIDE * 2.0, SAY_HIGH) if not lines().is_empty() and not shows_matrix() else Rect2()
 	return out
 
 ## Die Matrix des Neuwurfs deckt die Mitte des Rads.
@@ -182,7 +183,11 @@ func spot_at(at: Vector2) -> String:
 		return SPOT_STAKE
 	return SPOT_AVERAGE if StageText.running(_state) and (plan["hands"] as Rect2).has_point(at) else ""
 
-## Rechtecke in eigenen Pixeln: head (Geld und Energie), hands, stage (alles unter dem Kopf), say und say_open (die Tafel eines Satzes),
+## Am Hub deckt die Tafel den Wagen nicht, von der Grube aus sieht man nur den oberen Rand der Seite.
+func _say_y() -> float:
+	return SAY_OPEN if wheel.is_open() else (SAY_FAR if wheel.far else SAY_SHUT)
+
+## Rechtecke in eigenen Pixeln: head (Geld und Energie), hands, stage (alles unter dem Kopf), say, say_far und say_open (die Tafel eines Satzes),
 ## log (die Matrix), foot, darin links stake; worth und marks die unteren Ecken neben dem Rad (nur mit Prestige).
 static func layout(area: Vector2) -> Dictionary:
 	var k := area.x / DRAW_WIDE
@@ -192,6 +197,7 @@ static func layout(area: Vector2) -> Dictionary:
 		"hands": _rect(DRAW_WIDE - SIDE - HANDS_WIDE, HEAD_Y, HANDS_WIDE, HEAD_HIGH, k),
 		"stage": _rect(SIDE, STAGE_TOP, wide, STAGE_END - STAGE_TOP, k),
 		"say": _rect(SIDE, SAY_SHUT, wide, SAY_HIGH, k),
+		"say_far": _rect(SIDE, SAY_FAR, wide, SAY_HIGH, k),
 		"say_open": _rect(SIDE, SAY_OPEN, wide, SAY_HIGH, k),
 		"log": _rect(SIDE, LOG_Y, wide, LOG_HIGH, k),
 		"stake": _rect(SIDE, STAGE_END, STAKE_WIDE, foot, k),
@@ -219,7 +225,7 @@ func _draw() -> void:
 	fade = 1.0
 	var said := lines()
 	if not said.is_empty() and not shows_matrix():
-		_say(rects["say_open" if wheel.is_open() else "say"], said, k)
+		_say(rects["say_open" if wheel.is_open() else ("say_far" if wheel.far else "say")], said, k)
 
 ## „9 Hände“ rechts oben, die Zahl groß; davor, was jede bis zum Viertelziel bringen muß.
 func _hands(box: Rect2, k: float) -> void:

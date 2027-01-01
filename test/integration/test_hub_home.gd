@@ -22,7 +22,7 @@ func test_the_page_shows_the_stage_state() -> void:
 	hub.set_loot([PotPrize.money_piece(Pack.RARITY_RARE)], "−1 Stück Beute")
 	assert_eq(hub.home.stake()["pieces"].size(), 1)
 
-## Die Eckzahl des gezeigten Viertels in Display-Pixeln.
+## Die Zahl des laufenden Viertels in Display-Pixeln.
 func _corner(hub: HubView) -> Vector2:
 	return hub.home.get_global_rect().position + hub.home.wheel.corner_rects()[0].get_center() * hub.home.size.x / QuarterWheelView.WIDE
 
@@ -129,10 +129,13 @@ func test_the_parts_never_overlap_and_stay_inside() -> void:
 	assert_true((plan["foot"] as Rect2).grow(0.5).encloses(plan["stake"]))
 	assert_lt((plan["stake"] as Rect2).end.x, hub.settings_button.get_global_rect().position.x - hub.global_position.x, "neben dem Menü")
 	var k := hub.home.size.x / QuarterWheelView.WIDE
-	for corner in hub.home.wheel.corner_rects():
-		assert_gte(corner.position.y * k, (plan["head"] as Rect2).end.y)
-		assert_lte(corner.end.y, StageHomeView.PIT_SIGHT, "von der Grube aus sichtbar")
-	assert_lte(QuarterWheelView.SHUT[0] + QuarterWheelView.SHUT[1], StageHomeView.STAGE_END, "das geschlossene Rad läßt den Fuß frei")
+	hub.home.wheel.far = true
+	var spots := hub.home.wheel.corner_rects()
+	for spot: Rect2 in [spots[0], spots[-1]]:
+		assert_gte(spot.position.y * k, (plan["head"] as Rect2).end.y)
+		assert_lte(spot.end.y, StageHomeView.PIT_SIGHT, "von der Grube aus sichtbar")
+	assert_gte(QuarterWheelView.SHUT[0] - QuarterWheelView.MACHINE, StageHomeView.HEAD_Y + StageHomeView.HEAD_HIGH)
+	assert_lte(QuarterWheelView.SHUT[0] + QuarterWheelView.MACHINE, StageHomeView.STAGE_END, "das Loch läßt den Fuß frei")
 	assert_true(Rect2(Vector2.ZERO, hub.size).grow(0.5).encloses(
 		Rect2(hub.footer.global_position - hub.global_position, hub.footer.size)))
 

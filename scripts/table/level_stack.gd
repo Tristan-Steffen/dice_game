@@ -1,6 +1,6 @@
 class_name LevelStack
 extends RefCounted
-## Rein: die LEVEL als Blöcke. Erst sammelt sie das Fach ihres Viertels (hinten die Pflicht, vorn der Überschuß), am Ende des
+## Rein: die LEVEL als Blöcke. Erst sammelt sie der Wagen ihres Viertels (BACK die Pflicht, FRONT der Überschuß), am Ende des
 ## Viertels ziehen sie in den Schacht um, Stockwerk für Stockwerk zu je STOREY. Zehn lose werden ein ZEHNER, fünf Zehner
 ## ein FÜNFZIGER. Rad (ui/) und Körper rechnen ihre Zeiten beide hier aus.
 
@@ -20,8 +20,8 @@ const GROW_SHOWN := 120
 const MERGE_TIME := 0.3
 
 ## Der Umzug: Vorlauf, Flug eines Blocks, Takt der einzelnen; ein volles Stockwerk preßt sich und sinkt.
-const LEAD := 0.5
-const FLIGHT := 0.42
+const LEAD := 0.6
+const FLIGHT := 0.85
 const SINGLE_STEP := 0.052
 const SINGLE_STEP_FAST := 0.035
 const TEN_STEP := 0.15

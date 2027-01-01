@@ -1,8 +1,8 @@
 class_name QuarterWheelView
 extends HubPainter
-## Das RAD der Hub-Seite: vier VIERTEL im Uhrzeigersinn, je drei Etappen am Rand, innen das FACH mit einer Fassung je Level,
-## in der Mitte das Loch des LEVEL-SCHACHTS (LevelShaftBody; shaft_state meldet ihm den Stand). Das laufende Viertel steht oben.
-## Ein Klick darauf öffnet das Rad, sobald der Deckel des Schachts zu ist: es wächst und sinkt, bis nur sein oberer
+## Das RAD der Hub-Seite: vier VIERTEL im Uhrzeigersinn, das laufende oben. Geschlossen ist es ein Loch mit den vier WAGEN um
+## den LEVEL-SCHACHT (LevelShaftBody; shaft_state meldet ihm den Stand), gemalt sieht man es dann nur durch den Deckel.
+## Ein Klick auf den oberen Wagen öffnet das Rad, sobald der Deckel zu ist: es wächst und sinkt, bis nur sein oberer
 ## Bogen zu sehen ist; dann ist jede Hand ein STRAHL auf dem Rand (die Krone), und die Tafel darüber zeigt EINE Etappe.
 ## Ziehen dreht zu anderen Vierteln, zwischen dem vierten und dem ersten steht die Naht. Kennt nur StageText-Karten.
 
@@ -43,7 +43,7 @@ const SOCKET := Vector2(20.5, 16.5)
 ## Um das Loch liegt der Kragen, darunter ist die Seite dunkel.
 const COLLAR := 268.0
 ## So lange schließt der Deckel des Schachts, und so lange der Messingring des Siegs.
-const LID_TIME := 0.28
+const LID_TIME := 0.42
 const SEAL_TIME := 0.9
 
 const CORNER_FONT := 78.0
@@ -62,8 +62,15 @@ const DRAG_PX := 6.0
 ## Ab diesem Teil eines Viertels rastet das Loslassen beim nächsten ein.
 const SNAP := 0.28
 const GLIDE := 0.45
-## So lange dreht der Wechsel des Viertels.
-const QUARTER_TURN := 1.5
+## Der Wechsel des Viertels: der alte Wagen schließt und sinkt, alle rollen, der neue steigt auf und öffnet sich.
+const CLOSE_TIME := 1.05
+const QUARTER_TURN := 1.3
+const DOCK_TIME := 0.7
+const CHANGE_TIME := CLOSE_TIME + QUARTER_TURN + DOCK_TIME
+## Das Loch der Maschine, und was darin auf die Zahlen zeigt: die Scheibe des oberen Wagens und die Säule.
+const MACHINE := 499.0
+const DIAL_SPOT := Rect2(447.0, 108.0, 156.0, 150.0)
+const COLUMN_SPOT := Rect2(445.0, 526.0, 160.0, 160.0)
 
 const DONE_FILL := Color("#2b8da6")
 const NOW_FILL := Color("#a58812")
@@ -88,6 +95,12 @@ var _goal_open := false
 var _open := 0.0
 var _picked := 0
 var _hot := false
+## Der Spieler sieht das Rad nicht von seiner Station: dann steht der Lauf auch in der Ecke.
+var far := false:
+	set(value):
+		if far != value:
+			far = value
+			queue_redraw()
 var _turn_tween: Tween
 var _open_tween: Tween
 var _changing := false
@@ -172,8 +185,10 @@ func _change() -> void:
 	if not is_inside_tree():
 		return
 	_turn = float(_now - 1)
-	_hold(_now - 1, QUARTER_TURN)
+	_hold(_now - 1, CHANGE_TIME)
+	_turn_tween.tween_interval(CLOSE_TIME)
 	_turn_tween.tween_method(_set_turn, _turn, float(_now), QUARTER_TURN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_turn_tween.tween_interval(DOCK_TIME)
 	_turn_tween.tween_callback(func() -> void: _changing = false)
 
 ## Der Lauf ist gewonnen: auch das letzte Viertel zieht um, dann schließt der Ring; gedreht wird nicht mehr.
@@ -202,10 +217,26 @@ func _hold(quarter: int, after: float) -> void:
 func change_time() -> float:
 	return _change_time if _changing else 0.0
 
-## Der Stand für LevelShaftBody.seat; dip und was den Deckel sonst noch schließt, weiß HubView.
+## Der Stand für LevelShaftBody.seat; plate und was den Deckel sonst noch schließt, wissen StageHomeView und HubView.
 func shaft_state() -> Dictionary:
-	return {"banked": _banked, "levels": _levels, "need": _need, "goal": _run_goal, "won": _won, "turn": _turn,
-		"lid": _stages.is_empty() or _goal_open or _open > 0.0}
+	var coming: Array[Vector3i] = []
+	var next: Array[Vector3i] = []
+	if not _stages.is_empty() and not _won and not _changing:
+		next.append(LevelStack.next_seat(_levels_after, _need))
+		if _levels_after > _levels:
+			var lying := LevelStack.rest(_levels, _need).map(func(piece: Dictionary) -> Vector3i: return piece["seat"])
+			for piece in LevelStack.rest(_levels_after, _need):
+				if not lying.has(piece["seat"]):
+					coming.append(piece["seat"])
+	return {"banked": _banked, "levels": _levels, "need": _need, "goal": _run_goal, "won": _won, "turn": _turn, "dock": _docked(),
+		"needs": _quarters.map(func(plate: Dictionary) -> int: return int(plate["target"])), "coming": coming, "next": next, "share": _share,
+		"hot": _hot, "alarm": not _changing and String(_goal.get("tone", "")) == StageText.TONE_DANGER, "lid": _stages.is_empty() or _goal_open or _open > 0.0}
+
+## Der Wagen in der Station, -1 = alle rollen oder warten.
+func _docked() -> int:
+	if _held >= 0:
+		return _held
+	return _goal_turn if not _dragging and is_equal_approx(_turn, float(_goal_turn)) else -1
 
 ## Winkel eines Platzes im Fach des oben stehenden Viertels, von oben nach rechts.
 static func seat_angle(row: int, i: int) -> float:
@@ -408,7 +439,7 @@ func _tap(at: Vector2) -> bool:
 	if beside:
 		turn_to(spot["quarter"])
 		return true
-	if radius > _span(RIM_IN):
+	if _goal_open and radius > _span(RIM_IN):
 		_picked = spot["stage"]
 	set_open(not _goal_open or radius > _span(RIM_IN))
 	_touch()
@@ -427,10 +458,18 @@ func tab_rect() -> Rect2:
 		return Rect2()
 	return Rect2(Vector2(WIDE - TAB.x if _now > _viewed() else 0.0, TAB_Y), TAB)
 
-## Die beiden Eckzahlen: das gezeigte Viertel und der Lauf.
+## Die Zahlen von Viertel und Lauf: offen in den Ecken, sonst auf Wagen und Säule und von fern auch in der rechten Ecke.
 func corner_rects() -> Array[Rect2]:
-	var top := lerpf(CORNER_SHUT, CORNER_OPEN, _open) - 60.0
-	return [Rect2(44.0, top, 230.0, 104.0), Rect2(776.0, top, 230.0, 104.0)]
+	var out: Array[Rect2] = []
+	if _goal_open:
+		out.assign([Rect2(44.0, CORNER_OPEN - 60.0, 230.0, 104.0), Rect2(776.0, CORNER_OPEN - 60.0, 230.0, 104.0)])
+		return out
+	if _viewed() == _now:
+		out.append(DIAL_SPOT)
+	out.append(COLUMN_SPOT)
+	if far:
+		out.append(Rect2(830.0, CORNER_SHUT - 60.0, 176.0, 104.0))
+	return out
 
 ## Die Säule der Tafel unter einem Punkt, -1 = keine.
 func hand_at(at: Vector2) -> int:
@@ -665,6 +704,8 @@ func _flag(foot: Vector2, high: float, color: Color) -> void:
 
 ## Hier beginnt und endet der Lauf.
 func _seam() -> void:
+	if _open <= 0.0:
+		return  # ihr Knopf ragte aus dem Loch
 	var angle := _start_of(0)
 	var from := at_angle(_middle(), _span(RING_IN) - 4.0, angle)
 	var to := at_angle(_middle(), _span(RIM_OUT) + 20.0, angle)
@@ -702,7 +743,14 @@ func _chevron(at: Vector2, reach: float, color: Color) -> void:
 
 ## Links das gezeigte Viertel, rechts der Lauf.
 func _corners() -> void:
-	var y := lerpf(CORNER_SHUT, CORNER_OPEN, _open)
+	if far and _open <= 0.0:
+		_write(Vector2(1006.0, CORNER_SHUT), String(_run["text"]), RUN_FONT, StageText.tone_color(String(_run["tone"])), 2, 170.0)
+		_write(Vector2(1006.0, CORNER_SHUT + 40.0), "Lauf", WORD_FONT, StageBarsView.INK, 2)
+		return
+	fade = clampf(_open * 2.0 - 1.0, 0.0, 1.0)
+	if fade <= 0.0:
+		return
+	var y := CORNER_OPEN
 	var viewed := _viewed()
 	var tint := StageBarsView.CYAN if _quarters[viewed]["state"] == "done" else StageBarsView.MUTED
 	if viewed == _held:
@@ -713,6 +761,7 @@ func _corners() -> void:
 	_write(Vector2(44.0, y + 40.0), "Viertel %d" % (viewed + 1), WORD_FONT, StageBarsView.INK)
 	_write(Vector2(1006.0, y), String(_run["text"]), RUN_FONT, StageText.tone_color(String(_run["tone"])), 2, 230.0)
 	_write(Vector2(1006.0, y + 40.0), "Lauf", WORD_FONT, StageBarsView.INK, 2)
+	fade = 1.0
 
 func _tab() -> void:
 	var rect := tab_rect()

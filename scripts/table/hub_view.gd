@@ -643,7 +643,7 @@ func settle_quarter() -> void:
 func quarter_time() -> float:
 	return home.wheel.change_time() if _built else 0.0
 
-## Der Stand des LEVEL-SCHACHTS; liegt etwas anderes auf der Seite, ist der Deckel zu.
+## Der Stand der LEVEL-MASCHINE; liegt etwas anderes auf der Seite, ist der Deckel zu.
 func shaft_state() -> Dictionary:
 	var out := home.shaft_state()
 	out["lid"] = bool(out["lid"]) or not page_free()
@@ -653,7 +653,7 @@ func shaft_state() -> Dictionary:
 func shaft_place() -> Dictionary:
 	var unit := home.size.x / QuarterWheelView.WIDE
 	return {"center": home.get_global_rect().position + Vector2(QuarterWheelView.MID, QuarterWheelView.SHUT[QuarterWheelView.HUB_Y]) * unit,
-		"radius": QuarterWheelView.SHUT[QuarterWheelView.DISC] * unit, "unit": unit}
+		"radius": QuarterWheelView.MACHINE * unit, "unit": unit}
 
 ## Der Zeiger in Display-Pixeln: über Eckzahlen, Händen, Säulen und Beute zeigt die Seite die Einzelheiten.
 func point_at(pixel: Vector2) -> void:
