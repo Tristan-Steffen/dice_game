@@ -238,7 +238,7 @@ func test_modules_are_found_at_their_path_level() -> void:
 		for part in ModulePack.roll_contents(pack, -1, _rng(step), paths):
 			assert_eq(part.level, found[step] if part.id == ComboPart.SOLDER_JOINT else 1)
 		var room := PotPrize.room_of(_run([], {}, paths))
-		for level in [1, StageRewards.BIG_PART_LEVEL]:
+		for level in [1, 2]:
 			for part in StageRewards._parts_for(Pack.RARITY_COMMON, level, room, true):
 				assert_eq(part.level, level + (found[step] - 1 if part.id == ComboPart.SOLDER_JOINT else 0))
 

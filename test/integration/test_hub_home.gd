@@ -1,113 +1,149 @@
 extends GutTest
-## Die Startseite des Hubs: Kopf, das Rad der Viertel, die Beute; Sätze erst unter dem Zeiger.
-
-const Drive := preload("res://test/stage_drive.gd")
+## Die Startseite des Hubs: Kopf, Boss-Kette und Register (nur Plätze und Zahlen), die vier Viertel, die Beute als Zeichen;
+## Sätze erst unter dem Zeiger.
 
 func after_each() -> void:
 	Prestige.ENABLED = false
 
-func _hub() -> HubView:
+func _hub(state := {}) -> HubView:
 	var hub: HubView = add_child_autofree(HubView.new())
 	hub.size = Vector2(1068, 1252)  # das Maß des echten Hubs
 	hub.layout()
+	if not state.is_empty():
+		hub.set_stage_state(state)
+		hub.set_loot(state["loot"])
 	return hub
 
-func test_the_page_shows_the_stage_state() -> void:
-	var hub := _hub()
-	var run := GameRun.new_run()
-	Drive.begin(run, 600, false)
-	hub.set_stage_state(run.stage_state())
-	assert_eq(hub.home.lines(), {}, "ohne Zeiger kein Satz")
-	assert_eq(hub.home.hand_log()["left"], StageText.stage_hands())
-	hub.set_loot([PotPrize.money_piece(Pack.RARITY_RARE)], "−1 Stück Beute")
-	assert_eq(hub.home.stake()["pieces"].size(), 1)
+func _point(hub: HubView, at: Vector2) -> void:
+	hub.point_at(hub.home.get_global_rect().position + at)
 
-## Die Zahl des laufenden Viertels in Display-Pixeln.
-func _corner(hub: HubView) -> Vector2:
-	return hub.home.get_global_rect().position + hub.home.wheel.corner_rects()[0].get_center() * hub.home.size.x / QuarterWheelView.WIDE
-
-## Ziel, Prestige und Beute erklären sich erst unter dem Zeiger, die Matrix ebenso.
-func test_details_wait_for_the_pointer() -> void:
-	Prestige.ENABLED = true
-	var hub := _hub()
-	var run := GameRun.new_run()
-	Drive.begin(run, 600, false)
-	hub.set_stage_state(run.stage_state())
-	hub.set_loot([PotPrize.money_piece(Pack.RARITY_RARE)], "−1 Stück Beute")
+func test_sentences_wait_for_the_pointer() -> void:
+	var state := StageFixture.late()
+	var hub := _hub(state)
 	await wait_frames(2)
-	var plan := StageHomeView.layout(hub.home.size)
-	var origin := hub.home.get_global_rect().position
-	hub.point_at(_corner(hub))
-	assert_eq(hub.home.lines(), StageText.peek_goal(run.stage_state()))
-	hub.point_at(origin + (plan["worth"] as Rect2).get_center())
-	assert_eq(hub.home.lines(), StageText.peek_prestige(run.stage_state()))
-	hub.point_at(origin + (plan["marks"] as Rect2).get_center())
-	assert_eq(hub.home.lines(), StageText.peek_choices(run.stage_state()))
-	hub.point_at(origin + (plan["stake"] as Rect2).get_center())
-	assert_string_contains(hub.home.lines()["line"], "−1 Stück Beute")
+	assert_eq(hub.home.lines(), {}, "ohne Zeiger kein Satz")
+	var plan := hub.home.plan()
+	var said := {"lamps": StageText.peek_boss(state), "register": StageText.peek_register(state), "hands": StageText.peek_hands(state)}
+	for part: String in said:
+		_point(hub, (plan[part] as Rect2).get_center())
+		assert_eq(hub.home.lines(), said[part], part)
+	for q in 4:
+		_point(hub, (plan["plates"][q] as Rect2).get_center())
+		assert_eq(hub.home.lines(), StageText.peek_quarter(state, q))
+	_point(hub, hub.home.loot_point(7))
+	assert_eq(hub.home.lines(), StageText.peek_piece(state["loot"][7]))
+	hub.settings_button.pressed.emit()
+	_point(hub, (plan["lamps"] as Rect2).get_center())
+	assert_eq(hub.home.spot, "", "unter dem offenen Menü schweigt die Seite")
+
+## Die Matrix des Neuwurfs steht nur, solange ein Wurf liegt und der Zeiger auf den Händen ist.
+func test_the_reroll_matrix_needs_a_throw_and_the_hands() -> void:
+	var hub := _hub(StageFixture.early())
+	await wait_frames(2)
+	var hands := (hub.home.plan()["hands"] as Rect2).get_center()
+	_point(hub, hands)
 	assert_false(hub.reroll_panel.visible, "ohne Wurf keine Matrix")
 	hub.set_reroll({"dice": []})
 	assert_true(hub.reroll_panel.visible)
-	hub.point_at(Vector2(-1, -1))
+	_point(hub, Vector2(-5, -5))
 	assert_false(hub.reroll_panel.visible)
-	hub.settings_button.pressed.emit()
-	hub.point_at(_corner(hub))
-	assert_eq(hub.home.spot, "", "unter dem offenen Menü schweigt die Seite")
 
-func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
-	var hub := _hub()
-	var run := GameRun.new_run()
-	Drive.begin(run, 600, false)
-	run.choose_block(0)
-	hub.set_stage_state(run.stage_state(), run.preview_assign(0, 700.0), 0)
-	assert_ne(hub.home.hand_log()["need"], StageText.log_card(run.stage_state())["need"], "eine Hand weniger verlangt mehr von jeder")
-	assert_string_contains(hub.home.lines()["hint"], "100 Punkte verfallen")
+func test_prestige_answers_only_with_its_switch() -> void:
+	var state := StageFixture.state(4, 130, {"prestige": {"now": 7.0, "worth": 9.0, "step": 1, "deals": 0}})
+	for on: bool in [false, true]:
+		Prestige.ENABLED = on
+		var hub := _hub(state)
+		await wait_frames(2)
+		var plan := hub.home.plan()
+		_point(hub, (plan["worth"] as Rect2).get_center())
+		assert_eq(hub.home.spot == StageHomeView.SPOT_WORTH, on)
+		_point(hub, (plan["marks"] as Rect2).get_center())
+		assert_eq(hub.home.spot == StageHomeView.SPOT_MARKS, on)
 
-## Die Zahlen in den Ecken haben Platz, auch wenn alles groß ist.
-func test_the_figures_fit() -> void:
+## Jede Länge des Bosses hat Platz, und nichts überdeckt etwas.
+func test_the_parts_never_overlap_and_stay_inside() -> void:
 	var hub := _hub()
-	var font := hub.home.get_theme_default_font()
-	for row: Array in [["28/30", QuarterWheelView.CORNER_FONT], ["188/154", QuarterWheelView.RUN_FONT]]:
-		assert_lte(font.get_string_size(row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, int(row[1])).x, 262.0, row[0])
-	hub.set_money(-12345, 50)
-	hub.set_energy_display(20, 20)
-	assert_gt(hub.home.head_end, 0.0)
-	assert_lt(hub.home.head_end, StageHomeView.layout(hub.home.size)["hands"].end.x)
+	await wait_frames(2)
+	var area := Rect2(Vector2.ZERO, hub.home.size)
+	for on: bool in [false, true]:
+		Prestige.ENABLED = on
+		for length: int in [16, 20, 32, 48, 64, 80, 120, 200]:
+			var plan := StageHomeView.layout(hub.home.size, length)
+			var rects: Array[Rect2] = []
+			for part: String in ["head", "hands", "title", "lamps", "register", "caption", "loot_title", "loot"]:
+				rects.append(plan[part])
+			rects.append_array(plan["plates"])
+			if on:
+				rects.append_array([plan["worth"], plan["marks"]])
+			for i in rects.size():
+				assert_true(area.grow(0.5).encloses(rects[i]), "%d: Teil %d liegt auf der Seite" % [length, i])
+				for j in range(i + 1, rects.size()):
+					assert_false(rects[i].grow(-0.5).intersects(rects[j]), "%d: %d überdeckt %d" % [length, i, j])
+			assert_lte((plan["title"] as Rect2).end.y, StageHomeView.PIT_SIGHT, "von der Grube aus sichtbar")
+			assert_false((plan["say"] as Rect2).intersects(plan["register"]), "die Tafel liegt nie über einem Körper")
+			assert_false((plan["say_up"] as Rect2).intersects(plan["register"]))
+	var menu := hub.settings_button.get_global_rect()
+	menu.position -= hub.home.get_global_rect().position
+	assert_false((hub.home.plan()["loot"] as Rect2).intersects(menu), "neben dem Menü")
 
-## Nach dem Kassieren wechselt das Viertel: der Stand ist sofort der neue, die Tafeln fahren nur den Weg.
-func test_the_quarter_turns_once_and_ends_at_the_new_state() -> void:
-	var hub := _hub()
-	var run := GameRun.new_run()
-	Drive.skip_to(run, Stage.STAGES_PER_GOAL)
-	hub.set_stage_state(run.stage_state())
-	assert_false(hub.quarter_turning(), "der erste Stand steht")
-	Drive.begin(run, 600)
-	Drive.win(run, 14)
-	hub.set_stage_state(run.stage_state(true))
-	assert_false(hub.quarter_turning(), "bis zum Kassieren bleibt das alte")
-	hub.set_stage_state(run.stage_state())
-	assert_true(hub.quarter_turning())
-	assert_eq(StageText.goal_card(hub.home.state())["goal"], "0/10", "Endzustand zuerst")
-	hub.set_stage_state(run.stage_state(), {}, -1, {"line": "x", "hint": "", "tone": StageText.TONE_ASK})
-	assert_true(hub.quarter_turning(), "derselbe Stand bricht ihn nicht ab")
-	await wait_seconds(hub.quarter_time() + 0.2)
-	assert_false(hub.quarter_turning())
+func test_the_chain_breaks_into_lines_of_sixteen() -> void:
+	assert_eq(StageHomeView.chain_grid(16)["lines"], 1)
+	assert_eq(StageHomeView.chain_grid(64)["lines"], 4)
+	assert_eq(StageHomeView.chain_grid(80)["per"], StageHomeView.PER_LINE)
+	assert_eq(StageHomeView.chain_grid(200)["per"], StageHomeView.PER_LINE * 2, "sehr lange Bosse stehen dichter")
 
-func test_the_quarter_turn_settles_and_skips_jumps() -> void:
+## Sechzig Stücke passen: die Zeichen werden kleiner, keines liegt auf einem anderen.
+func test_much_loot_fits() -> void:
 	var hub := _hub()
-	var run := GameRun.new_run()
-	hub.set_stage_state(run.stage_state())
-	Drive.skip_to(run, 9)
-	hub.set_stage_state(run.stage_state())
-	assert_false(hub.quarter_turning(), "zwei Viertel auf einmal fahren nicht")
-	Drive.skip_to(run, 12)
-	hub.set_stage_state(run.stage_state())
-	assert_true(hub.quarter_turning())
-	for n in 2:
-		hub.settle_quarter()
-		assert_false(hub.quarter_turning())
-	hub.set_stage_state(GameRun.new_run().stage_state())
-	assert_false(hub.quarter_turning(), "ein neuer Lauf fährt nicht zurück")
+	await wait_frames(2)
+	var plan := hub.home.plan()
+	for count: int in [1, 12, 30, 60]:
+		var rects: Array[Rect2] = []
+		for i in count:
+			rects.append(StageHomeView.tile_rect(plan["loot"], i, count, plan["unit"]))
+			assert_true((plan["loot"] as Rect2).grow(0.5).encloses(rects[i]), "%d von %d" % [i, count])
+			for j in i:
+				assert_false(rects[j].intersects(rects[i]))
+	assert_lt(StageHomeView.tile_rect(plan["loot"], 0, 60, plan["unit"]).size.x, StageHomeView.tile_rect(plan["loot"], 0, 3, plan["unit"]).size.x)
+
+## Was noch fliegt, hat schon seinen Platz, zeigt sich aber nicht.
+func test_flying_pieces_hold_their_place() -> void:
+	var hub := _hub()
+	await wait_frames(2)
+	var loot := StageFixture.loot(5)
+	hub.set_loot(loot, 2)
+	assert_eq(hub.home.shown_pieces(), 3)
+	var goal := hub.loot_target(4)
+	_point(hub, hub.home.loot_point(4))
+	assert_eq(hub.home.spot, "", "was fliegt, antwortet nicht")
+	hub.set_loot(loot, 0)
+	assert_eq(hub.home.shown_pieces(), 5)
+	assert_eq(hub.loot_target(4), goal)
+	hub.set_loot([])
+	assert_eq(hub.home.shown_pieces(), 0)
+	hub.home.settle_hard()
+
+## Die Zahlen folgen den Körpern, solange Bits fliegen.
+func test_the_figures_follow_the_bodies() -> void:
+	var hub := _hub(StageFixture.early())
+	assert_eq(hub.home.board(), {"lamps": 1, "register": 2})
+	hub.home.set_board({"lamps": 0, "register": 16})
+	assert_eq(hub.home.board(), {"lamps": 0, "register": 16})
+
+func test_the_place_of_the_bodies_lies_on_the_page() -> void:
+	var hub := _hub(StageFixture.boss())
+	await wait_frames(2)
+	var place := hub.board_place()
+	assert_eq(place["length"], 32)
+	assert_eq(place["per"], 16)
+	assert_true(hub.get_global_rect().encloses(place["lamps"]))
+	assert_true(hub.get_global_rect().encloses(place["register"]))
+	assert_true(hub.board_state()["open"])
+	var page := Control.new()
+	page.visible = false
+	hub.attach_panel(page)
+	page.visible = true
+	assert_false(hub.board_state()["open"], "unter einer anderen Seite fahren sie unter den Tisch")
 
 func test_the_header_carries_money_and_energy() -> void:
 	var hub := _hub()
@@ -115,29 +151,6 @@ func test_the_header_carries_money_and_energy() -> void:
 	assert_eq(hub.money_label.text, "$12")
 	hub.set_energy_display(3, 5)
 	assert_eq(hub.energy_label.text, "3 / 5")
-
-func test_the_parts_never_overlap_and_stay_inside() -> void:
-	var hub := _hub()
-	await wait_frames(2)
-	var area := Rect2(Vector2.ZERO, hub.home.size)
-	var plan := StageHomeView.layout(hub.home.size)
-	var rects: Array[Rect2] = [plan["head"], plan["hands"], plan["worth"], plan["marks"], plan["foot"]]
-	for i in rects.size():
-		assert_true(area.grow(0.5).encloses(rects[i]), "Teil %d liegt auf der Seite" % i)
-		for j in range(i + 1, rects.size()):
-			assert_false(rects[i].intersects(rects[j]), "%d überdeckt %d" % [i, j])
-	assert_true((plan["foot"] as Rect2).grow(0.5).encloses(plan["stake"]))
-	assert_lt((plan["stake"] as Rect2).end.x, hub.settings_button.get_global_rect().position.x - hub.global_position.x, "neben dem Menü")
-	var k := hub.home.size.x / QuarterWheelView.WIDE
-	hub.home.wheel.far = true
-	var spots := hub.home.wheel.corner_rects()
-	for spot: Rect2 in [spots[0], spots[-1]]:
-		assert_gte(spot.position.y * k, (plan["head"] as Rect2).end.y)
-		assert_lte(spot.end.y, StageHomeView.PIT_SIGHT, "von der Grube aus sichtbar")
-	assert_gte(QuarterWheelView.SHUT[0] - QuarterWheelView.MACHINE, StageHomeView.HEAD_Y + StageHomeView.HEAD_HIGH)
-	assert_lte(QuarterWheelView.SHUT[0] + QuarterWheelView.MACHINE, StageHomeView.STAGE_END, "das Loch läßt den Fuß frei")
-	assert_true(Rect2(Vector2.ZERO, hub.size).grow(0.5).encloses(
-		Rect2(hub.footer.global_position - hub.global_position, hub.footer.size)))
 
 ## In der Fußzeile steht nur das Menü; Debug ist sein Eintrag.
 func test_the_footer_carries_only_the_menu() -> void:
@@ -152,10 +165,10 @@ func test_a_long_hint_breaks_near_its_middle() -> void:
 		PackedStringArray(["Der erste Satz geht so.", "Ein zweiter ist dann länger."]))
 	assert_eq(StageHomeView.split_lines("Wort"), PackedStringArray(["Wort"]))
 
-## Die Linie bleibt lesbar, ob die Hände winzig oder riesig sind.
-func test_the_line_of_the_log_stays_in_view() -> void:
-	for most: float in [0.0, 100.0, 1.0e300, INF]:
-		var share := QuarterWheelView.column_share(400.0, QuarterWheelView.scale_top(most, 400.0))
-		assert_between(share, QuarterWheelView.NEED_LEAST - 0.001, QuarterWheelView.NEED_MOST + 0.001)
-		assert_between(QuarterWheelView.column_share(most, QuarterWheelView.scale_top(most, 400.0)), 0.0, 1.0)
-	assert_eq(QuarterWheelView.column_share(50.0, QuarterWheelView.scale_top(50.0, 0.0)), 1.0)
+func test_a_beaten_boss_leaves_no_digits_on_the_next_one() -> void:
+	var state := StageFixture.boss()
+	var hub := _hub(state)
+	assert_false((hub.board_state()["chain"] as Dictionary).is_empty())
+	state["hub"]["boss_length"] = 48
+	hub.set_stage_state(state)
+	assert_eq(hub.board_state()["chain"], {})

@@ -4,6 +4,7 @@ extends GutTest
 
 const Drive := preload("res://test/stage_drive.gd")
 const PATH := "user://test_prestige_off_unit.cfg"
+const L := GameRun.BITS_PER_LAMP
 ## Was ein Lauf ohne Prestige noch schreiben darf.
 const WRITTEN := ["best", "wins", "cleared", "runs", "way_stats"]
 
@@ -12,7 +13,6 @@ func before_each() -> void:
 	_clean()
 
 func after_each() -> void:
-	RunOffer.ENABLED = false
 	Prestige.ENABLED = false
 	_clean()
 
@@ -22,11 +22,12 @@ func _clean() -> void:
 		if file.begins_with("test_prestige_off_unit."):
 			dir.remove(file)
 
-func _run(level: int, stages_won: int, prestige: Prestige = null) -> GameRun:
+func _run(lamps: int, stages_won: int, prestige: Prestige = null) -> GameRun:
 	var run := GameRun.new_run(prestige)
-	run.stage = Stage.new()
-	run.stage.bars[Stage.CENTER]["runs"] = level
+	run.stage = Stage.new(stages_won + 1)
+	run.bits = lamps * L
 	run.stages_won = stages_won
+	run.bosses_beaten = stages_won / Stage.PER_QUARTER
 	return run
 
 ## Ein Stand voller Dinge von früher, samt zwei offener Wahlen.
@@ -66,7 +67,7 @@ func test_a_whole_run_leaves_the_old_file_alone() -> void:
 	Drive.win(run)
 	prestige.redeem_promises()  # so ruft scene_root zur ersten Etappe
 	Drive.begin(run)
-	run.stage.bars[Stage.CENTER]["runs"] = 44
+	run.bits = 44 * L
 	run.stages_won = 7
 	assert_false(prestige.book_run(run, true).is_empty())
 	assert_true(prestige.save(PATH))
@@ -77,13 +78,13 @@ func test_a_whole_run_leaves_the_old_file_alone() -> void:
 			continue
 		else:
 			assert_eq(after[key], before[key], key)
-	assert_eq([after["best"], after["runs"], after["way_stats"]], [{0: 44}, 2, {CharmWay.JOKER_MULT: [1, 0]}])
+	assert_eq([after["best"], after["runs"], after["way_stats"]], [{0: 44 * L}, 2, {CharmWay.JOKER_MULT: [1, 0]}])
 	Prestige.ENABLED = true
 	var again := Prestige.load_saved(PATH)
 	assert_gt(again.choices_open(), 0, "wieder an steht alles da")
 	assert_eq(again.level_of(Upgrade.ENCORE), 1)
 	assert_eq(again.start_set, StartSet.EVEN)
-	assert_eq(again.best[0], 44)
+	assert_eq(again.best[0], 44 * L)
 
 func test_a_free_start_set_survives_the_file() -> void:
 	var prestige := Prestige.new()
@@ -137,17 +138,13 @@ func test_every_start_set_is_free() -> void:
 func test_the_end_pays_nothing_but_keeps_the_record() -> void:
 	var prestige := Prestige.new()
 	assert_eq(Prestige.worth_of(_run(30, 6), false), 0.0)
-	var first := _run(12, 3)
-	first.quarter_levels = [11] as Array[int]
-	var receipt := prestige.book_run(first, false)
-	assert_eq([receipt["level"], receipt["step"], receipt["quarters"], receipt["step_best"], receipt["best"], receipt["won"], receipt["total"], receipt["choices"]],
-		[12, 0, [11] as Array[int], 12, true, false, 0.0, 0])
-	first.quarter_levels.append(7)
-	assert_eq(receipt["quarters"], [11] as Array[int], "der Beleg überlebt den Lauf")
+	var receipt := prestige.book_run(_run(12, 3), false)
+	assert_eq([receipt["bits"], receipt["step"], receipt["bosses"], receipt["step_best"], receipt["best"], receipt["won"], receipt["total"], receipt["choices"]],
+		[12 * L, 0, 1, 12 * L, true, false, 0.0, 0])
 	assert_eq([prestige.points, prestige.choices.size(), prestige.runs], [0.0, 0, 1])
 	assert_eq(prestige.open_steps(), 0, "die nächste Stufe öffnet erst ein Sieg")
 	receipt = prestige.book_run(_run(8, 7), true)
-	assert_eq([receipt["best"], receipt["step_best"], receipt["given_up"]], [false, 12, true])
+	assert_eq([receipt["best"], receipt["step_best"], receipt["given_up"]], [false, 12 * L, true])
 	var run := _run(3, 0)
 	assert_false(prestige.book_run(run, false).is_empty())
 	assert_eq(prestige.book_run(run, false), {}, "jeder Lauf einmal")
@@ -172,18 +169,6 @@ func test_no_hand_is_measured() -> void:
 	Prestige.ENABLED = true
 	run.measure_hand(DiceScoring.TWO_KIND, [2, 2] as Array[int], ["", ""] as Array[String], {}, 40.0)
 	assert_false(run.usage.entries.is_empty(), "derselbe Zug zählte mit Prestige")
-
-func test_the_ahead_offer_has_no_prestige() -> void:
-	RunOffer.ENABLED = true
-	var run := GameRun.new_run()
-	Drive.skip_to(run, Stage.STAGES_PER_GOAL)
-	Drive.begin(run)
-	run.stage.bars[Stage.CENTER]["runs"] = run.goal_level() + RunOffer.AHEAD_FROM
-	assert_false(run.finish_stage().is_empty())
-	run.take_pot()
-	assert_eq(run.offer["kind"], RunOffer.AHEAD)
-	assert_eq((run.offer["cards"] as Array).map(func(card: Dictionary) -> String: return card["id"]), [RunOffer.ESSENCE, RunOffer.PROJECTOR])
-	assert_false(RunOffer.can_fulfil(run, RunOffer.PRESTIGE))
 
 # --- Der Zähler der Ausbauten ----------------------------------------------------------
 
@@ -240,8 +225,8 @@ func test_the_lexikon_forgets_prestige() -> void:
 			for text: String in [entry["title"], entry["body"], Lexikon.summary(id)]:
 				assert_false(text.contains(word), "„%s“ in %s" % [word, id])
 	assert_false(Lexikon.linkify("Prestige, Freiwürfe, Versicherung und Zugabe").contains("[url"))
-	assert_true(Lexikon.has_entry(Lexikon.STARTKOSTEN))
+	assert_true(Lexikon.has_entry(Lexikon.LAUFSTUFE))
 	assert_true(Lexikon.has_entry(Lexikon.STARTSATZ))
 	Prestige.ENABLED = true
 	assert_true(Lexikon.has_entry(Lexikon.PRESTIGE), "der Schalter baut den Katalog neu")
-	assert_string_contains(String(Lexikon.entry(Lexikon.STARTKOSTEN)["body"]), "Prestige")
+	assert_string_contains(String(Lexikon.entry(Lexikon.LAUFSTUFE)["body"]), "Prestige")

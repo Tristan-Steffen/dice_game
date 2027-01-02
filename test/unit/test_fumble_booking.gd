@@ -1,5 +1,5 @@
 extends GutTest
-## book_fumble: die Hand ist verbraucht, Beute nach der Stufe der Etappe, nie Punkte im Balken.
+## book_fumble: die Hand ist verbraucht, die angefangene Reihe geht aus, Abgerissenes bleibt.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -9,21 +9,20 @@ func before_each() -> void:
 	run = GameRun.new_run()
 	Drive.begin(run)
 
-func _rng(seed_value := 9) -> RandomNumberGenerator:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	return rng
-
-func test_a_fumble_costs_the_hand_but_never_bar_points() -> void:
+func test_a_fumble_costs_the_hand_and_the_started_row() -> void:
+	Drive.tear(run, 2)
+	run.stage.tower.value = float(0b1011)
+	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
 	run.choose_block(2)
-	Drive.assign(run, 1, 300.0)
+	assert_eq(run.next_fumble_cost(), {"lamps": 3, "keeps": 0.0})
 	var r := run.book_fumble(false)
-	assert_eq(float(run.stage.bars[1]["points"]), 300.0)
+	assert_eq([r["before"], r["after"], r["darkened"], r["lost"]], [11.0, 0.0, 3, ""], "angekündigt ist gebucht")
+	assert_eq([run.stage.tower.value, run.stage.tower.torn, run.bits, run.pot.loot.size()], [0.0, 2, 16, 1])
 	assert_eq(run.uses_left(2), GameRun.USES_PER_BLOCK - 1)
 	assert_eq(run.hands_left(), GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK - 1)
-	assert_eq(String(r["lost"]), "")
+	assert_eq(run.next_fumble_cost()["lamps"], 0, "an einer leeren Reihe kostet er nur die Hand")
 
-func test_the_last_fumble_below_the_goal_loses_the_run() -> void:
+func test_the_last_fumble_at_a_standing_boss_loses_the_run() -> void:
 	run = GameRun.new_run()
 	Drive.skip_to(run, 3)
 	Drive.begin(run)
@@ -31,37 +30,17 @@ func test_the_last_fumble_below_the_goal_loses_the_run() -> void:
 		run.block_uses[k] = 0
 	run.block_uses[0] = 1
 	run.choose_block(0)
-	assert_eq(String(run.book_fumble(false)["lost"]), Stage.LOST_NO_GOAL)
+	assert_eq(String(run.book_fumble(false)["lost"]), Stage.LOST_BOSS)
 	assert_true(run.run_lost())
 
-func _loot(n: int) -> void:
-	for i in n:
-		run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
-
-## Stufen 1 bis 6: ein Stück mehr je Fumble; angekündigt = gebucht.
-func test_every_fumble_of_the_leg_costs_one_step_more() -> void:
-	for n in range(1, 7):
-		run.pot.loot.clear()
-		_loot(8)
-		var cost := run.next_fumble_cost()
-		assert_eq(cost, {"n": n, "items": n})
-		var r := run.book_fumble(false, {"rng": _rng(n)})
-		assert_eq((r["loot_lost"] as Array).size(), n)
-		assert_eq(run.pot.loot.size(), 8 - n)
-		assert_eq(r["cost"], cost)
-
-func test_less_loot_than_the_step_loses_all() -> void:
-	run.priced_fumbles = 3
-	_loot(2)
-	assert_eq(int(run.next_fumble_cost()["items"]), 2, "angekündigt wird, was liegt")
-	assert_eq((run.book_fumble(false)["loot_lost"] as Array).size(), 2)
-	assert_eq(int(run.next_fumble_cost()["items"]), 0)
-
-func test_backup_saves_one_piece() -> void:
-	run.rig.add(Expansion.BACKUP)
-	_loot(3)
-	assert_true((run.book_fumble(false, {"rng": _rng()})["loot_lost"] as Array).is_empty())
-	assert_eq((run.book_fumble(false, {"rng": _rng()})["loot_lost"] as Array).size(), 1)
+func test_the_last_fumble_at_the_tower_wins_the_stage() -> void:
+	for k in run.block_count():
+		run.block_uses[k] = 0
+	run.block_uses[0] = 1
+	run.choose_block(0)
+	var r := run.book_fumble(false)
+	assert_eq([r["lost"], r["win"]["number"]], ["", 1])
+	assert_eq(run.stage.phase, Stage.Phase.WON)
 
 func _path(id: String, step: int) -> void:
 	run.paths = {ItemPath.charm(id): step}
@@ -114,7 +93,7 @@ func test_the_text_counts_the_charges_against_its_path() -> void:
 
 # --- Scherbengericht ---
 
-func test_the_shard_court_pays_dice_and_when_mastered_shattered_loot() -> void:
+func test_the_shard_court_pays_dice_and_when_mastered_darkened_lamps() -> void:
 	var dice: Array[DieDefinition] = []
 	for i in 6:
 		dice.append(DieDefinition.standard())
@@ -123,12 +102,11 @@ func test_the_shard_court_pays_dice_and_when_mastered_shattered_loot() -> void:
 		_path(Charm.SHARD_COURT, step)
 		run.owned_charms.append(Charm.shard_court())
 		Drive.begin(run)
-		run.priced_fumbles = 1
-		_loot(5)
+		run.stage.tower.value = float(0b1010101)
 		var money := run.money
-		var r := run.book_fumble(false, {"dice": dice, "rng": _rng()})
-		assert_eq((r["loot_lost"] as Array).size(), 2)
-		var want: int = [12, 18, 30, 50][step]
+		var r := run.book_fumble(false, {"dice": dice})
+		assert_eq(r["darkened"], 4)
+		var want: int = [12, 18, 30, 30 + 4 * CharmEffects.SHARD_LAMP_INCOME][step]
 		assert_eq([int(r["money"]), run.money - money], [want, want], "Schritt %d" % step)
 
 func test_the_counters_run_on_every_ledger() -> void:
@@ -136,5 +114,4 @@ func test_the_counters_run_on_every_ledger() -> void:
 	run.book_fumble(true)
 	assert_eq(run.farkle_count, 2)
 	assert_eq(run.stage_fumbles, 2)
-	assert_eq(run.priced_fumbles, 2)
 	assert_eq(run.ash_fumbles, 1)

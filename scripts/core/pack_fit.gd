@@ -48,9 +48,9 @@ static func _essence_note(run: GameRun, id: String) -> String:
 		Essence.ACETYLENE:
 			var parts := 0
 			for row: int in run.combo_parts:
-				parts = maxi(parts, ComboPartEffects.part_count(run.combo_parts[row]))
+				parts += ComboPartEffects.part_count(run.combo_parts[row])
 			return "Noch kein Modul gesteckt" if parts == 0 \
-				else "Deine beste Reihe: +%d Basis" % EssenceEffects.combo_part_base(id, parts)
+				else "Trifft das Licht alle: +%d Basis" % EssenceEffects.combo_part_base(id, parts)
 		Essence.CYANIDE:
 			var gold := _best_faces(run, func(m: String) -> bool: return m == DieMaterial.GOLD)
 			return "Noch keine Gold-Seite" if gold == 0 \

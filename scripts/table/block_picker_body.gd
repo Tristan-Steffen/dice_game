@@ -31,11 +31,11 @@ const BEZEL := Color(0.22, 0.22, 0.26)
 const EDGE := Color("#3f6fd8")
 const EDGE_LOCKED := Color(0.13, 0.2, 0.36)
 const EDGE_EMPTY := Color(0.2, 0.2, 0.24)
-const CHOSEN := StageBarsView.GOLD
-const DIGIT := StageBarsView.INK
+const CHOSEN := HubPainter.GOLD
+const DIGIT := HubPainter.INK
 const DIGIT_LOCKED := Color(0.5, 0.52, 0.58)
 const DIGIT_EMPTY := Color(0.3, 0.3, 0.34)
-const LAMP_ON := StageBarsView.CYAN
+const LAMP_ON := HubPainter.CYAN
 const LAMP_LOCKED := Color(0.27, 0.46, 0.5)
 const LAMP_OFF := Color(0.05, 0.05, 0.07)
 

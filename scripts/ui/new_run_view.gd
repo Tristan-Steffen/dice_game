@@ -1,17 +1,18 @@
 class_name NewRunView
 extends PrestigeView
-## Die Karte NEUER LAUF im TitleView, solange Prestige.ENABLED aus ist: drei Stufen der Startkosten rund um die gewählte, darunter
+## Die Karte NEUER LAUF im TitleView, solange Prestige.ENABLED aus ist: drei Stufen rund um die gewählte, darunter
 ## die vier Startsätze mit den Seiten ihrer Würfel. Stand, Signale und Bausteine sind die der PrestigeView.
 
 const TITLE_WORD := "NEUER LAUF"
-const COST_WORD := "STARTKOSTEN"
-const COST_NOTE := "Punkte für den ersten vollen Balken"
+const STEP_WORD := "BOSSE"
+const STEP_NOTE := "Lampen, vom ersten bis zum letzten"
+const STEP_RULE := "Jede Stufe macht jeden Boss %d Lampen länger."
 const SET_WORD := "STARTSATZ"
 const SET_NOTE := "die Würfel von Block 1"
 
 ## Zeichenmaße wie DRAW der PrestigeView.
 const TITLE_BOX := Rect2(SIDE, 24.0, WIDE, 88.0)
-const COST_HEAD := Rect2(SIDE, 150.0, WIDE, 40.0)
+const STEP_HEAD := Rect2(SIDE, 150.0, WIDE, 40.0)
 const TILE_BOX := Rect2(SIDE, 198.0, WIDE, 236.0)
 const TILE_COUNT := 3
 const TILE_GAP := 16.0
@@ -26,7 +27,7 @@ const FACE_GAP := 8.0
 
 var tiles: Array[Button] = []
 
-var _tile_parts: Array[Dictionary] = []  # {word, cost, best, lock}
+var _tile_parts: Array[Dictionary] = []  # {word, bosses, best, lock}
 
 func layout() -> void:
 	if _built or size.x < 40.0:
@@ -35,21 +36,21 @@ func layout() -> void:
 	var plan := plan_of(size)
 	_k = plan["k"]
 	put_label(self, plan["title"], TITLE_WORD, 78.0 * _k, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_put_head(plan["cost_head"], COST_WORD, COST_NOTE)
+	_put_head(plan["step_head"], STEP_WORD, STEP_NOTE)
 	for i in TILE_COUNT:
 		_build_tile(plan["tiles"][i], i)
 	_put_head(plan["set_head"], SET_WORD, SET_NOTE)
 	var ids := StartSet.ids()
 	for i in ids.size():
 		_build_set(ids[i], plan["sets"][i])
-	hint_label = put_label(self, plan["hint"], "", 30.0 * _k, CasinoStyle.CARD_MALUS, HORIZONTAL_ALIGNMENT_CENTER)
+	hint_label = put_label(self, plan["hint"], "", 30.0 * _k, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	back_button = put_button(self, plan["back"], "MENÜ", 34.0 * _k, CasinoStyle.PURPLE.lightened(0.3))
 	back_button.pressed.connect(func() -> void: back_requested.emit())
 	start_button = put_button(self, plan["start"], "STARTEN", 52.0 * _k, CasinoStyle.GOLD, true)
 	start_button.pressed.connect(func() -> void: start_requested.emit())
 	_write()
 
-## Reine Lage in eigenen Pixeln: title, cost_head, tiles (Stufen), set_head, sets (je Startsatz), hint, back, start; k = Maßstab.
+## Reine Lage in eigenen Pixeln: title, step_head, tiles (Stufen), set_head, sets (je Startsatz), hint, back, start; k = Maßstab.
 static func plan_of(area: Vector2) -> Dictionary:
 	var k := minf(area.x / DRAW.x, area.y / DRAW.y)
 	var at := (area - DRAW * k) * 0.5
@@ -61,7 +62,7 @@ static func plan_of(area: Vector2) -> Dictionary:
 	for i in StartSet.CATALOG.size():
 		sets.append(_scaled(Rect2(SET_BOX.position + Vector2(0.0, (SET_BOX.size.y + SET_GAP) * i), SET_BOX.size), at, k))
 	var start := Rect2(FOOT_BOX.position.x + BACK_WIDE + TILE_GAP, FOOT_BOX.position.y, WIDE - BACK_WIDE - TILE_GAP, FOOT_BOX.size.y)
-	return {"k": k, "title": _scaled(TITLE_BOX, at, k), "cost_head": _scaled(COST_HEAD, at, k), "tiles": steps,
+	return {"k": k, "title": _scaled(TITLE_BOX, at, k), "step_head": _scaled(STEP_HEAD, at, k), "tiles": steps,
 		"set_head": _scaled(SET_HEAD, at, k), "sets": sets, "hint": _scaled(WARN_BOX, at, k),
 		"back": _scaled(Rect2(FOOT_BOX.position, Vector2(BACK_WIDE, FOOT_BOX.size.y)), at, k), "start": _scaled(start, at, k)}
 
@@ -77,7 +78,7 @@ func _build_tile(box: Rect2, i: int) -> void:
 	var lock := 40.0
 	_tile_parts.append({
 		"word": put_label(button, _at(16.0, 16.0, wide - 32.0, 40.0), "", 30.0 * _k, MUTED, HORIZONTAL_ALIGNMENT_CENTER),
-		"cost": put_label(button, _at(16.0, 58.0, wide - 32.0, 88.0), "", 72.0 * _k, INK, HORIZONTAL_ALIGNMENT_CENTER),
+		"bosses": put_label(button, _at(16.0, 58.0, wide - 32.0, 88.0), "", 72.0 * _k, INK, HORIZONTAL_ALIGNMENT_CENTER),
 		"best": put_label(button, _at(16.0, 150.0, wide - 32.0, 72.0), "", 29.0 * _k, INK, HORIZONTAL_ALIGNMENT_CENTER, true),
 		"lock": put_mark(button, _at(wide - lock - 14.0, 14.0, lock, lock), Mark.LOCK, MUTED)})
 	tiles.append(button)
@@ -130,11 +131,11 @@ func _write_tile(i: int) -> void:
 	var open := bool(card.get("open", false))
 	var parts := _tile_parts[i]
 	write(parts["word"], "STUFE %d" % (step + 1))
-	write(parts["cost"], BigNumber.short(float(card.get("cost", Stage.COST_START * Prestige.start_scale(step)))))
+	write(parts["bosses"], bosses_text(step))
 	var best := int(card.get("best", 0))
 	write(parts["best"], best_text(best, bool(card.get("won", false))) if open else "erst Sieg\nauf Stufe %d" % step)
 	parts["best"].modulate = CasinoStyle.GOLD if best > 0 else MUTED
-	parts["cost"].modulate = INK if open else MUTED
+	parts["bosses"].modulate = INK if open else MUTED
 	parts["lock"].visible = not open
 	tiles[i].disabled = not open
 	_style_choice(tiles[i], step == _step(), TILE_BOX.size.y)
@@ -149,9 +150,10 @@ func _spot_at(_pixel: Vector2) -> String:
 func _write_hint() -> void:
 	if _built and not _state.is_empty():
 		write(hint_label, hint_text())
+		hint_label.modulate = CasinoStyle.CARD_MALUS if bool(_state.get("unsaved", false)) else MUTED
 
 func hint_text() -> String:
-	return unsaved_text() if bool(_state.get("unsaved", false)) else ""
+	return unsaved_text() if bool(_state.get("unsaved", false)) else STEP_RULE % Stage.BOSS_PER_STEP
 
 ## Die sechs Seiten eines Würfels nebeneinander; mit ruby trägt jede 6 Rubin.
 class FaceRow extends Control:

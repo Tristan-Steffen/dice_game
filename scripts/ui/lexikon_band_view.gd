@@ -299,8 +299,6 @@ static func tint_of(id: String) -> Color:
 		var essence := Essence.by_id(id.get_slice(":", 1))
 		if essence != null:
 			return essence.glow.lightened(0.5) if essence.glow.get_luminance() < 0.35 else _ldr(essence.glow)
-	if e["category"] == Lexikon.CAT_REGELN:
-		return RuleGlyph.TINT
 	return Pack.rarity_color(e["rarity"]).lightened(0.2) if int(e["rarity"]) >= 0 else CasinoStyle.CREAM
 
 static func _ldr(color: Color) -> Color:
@@ -345,11 +343,7 @@ func _draw_card(node: Control, row: Dictionary, glow: float) -> void:
 	node.draw_rect(Rect2(rect.position + Vector2(0.0, 14.0), Vector2(5.0, rect.size.y - 28.0)), tint)
 	if owned.has(id):
 		node.draw_circle(Vector2(rect.end.x - 0.35 * u, rect.end.y - 0.35 * u), 0.13 * u, OWNED)
-	if row["chapter"] == Lexikon.CAT_REGELN:
-		var rule := BarRule.make(id.get_slice(":", 1))
-		var edge := 1.7 * u
-		RuleGlyph.draw(node, rule.group, Vector2(2.4 * u - edge * 0.5, (rect.size.y - edge) * 0.5), edge, RuleGlyph.TINT)
-	elif id == Lexikon.ENERGIE:
+	if id == Lexikon.ENERGIE:
 		# Gemalt, weil die Schrift den Blitz als buntes Bild setzt.
 		var bolt := PackedVector2Array()
 		for corner: Vector2 in BOLT:

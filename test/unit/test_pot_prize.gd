@@ -1,5 +1,5 @@
 extends GutTest
-## Die Stücke der Mitte (PotPrize): Namen, Preise, und was gerade Platz hat.
+## Die Stücke der Beute (PotPrize): Namen, Preise, und was gerade Platz hat.
 
 var run: GameRun
 
@@ -57,9 +57,6 @@ func test_a_locked_kind_drops_out() -> void:
 	for essence in Essence.tradeable():
 		run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": Pack.RARITY_LEGENDARY, "pack": Pack.essence_card(essence.id)})
 	run.energy = run.energy_cap()
-	var room := PotPrize.room_of(run)
-	for kind: String in StageRewards.KIND_WEIGHTS:
-		assert_eq(StageRewards.kind_open(kind, room), kind in [PotPrize.ITEM_STAMP, PotPrize.ITEM_MONEY], kind)
 	for kind: String in _kinds_of(Pack.RARITY_LEGENDARY, 80):
 		assert_true(kind in [PotPrize.ITEM_STAMP, PotPrize.ITEM_MONEY], "Stempel und Geld gehen immer")
 
@@ -81,7 +78,7 @@ func test_a_full_board_only_yields_twins_and_each_once() -> void:
 		for slot in run.socket_count(row):
 			sockets.append(ComboPart.amplifier_tube())
 		run.combo_parts[row] = sockets
-	run.combo_parts[0][3] = ComboPart.relay()
+	run.combo_parts[4][3] = ComboPart.relay()
 	var room := PotPrize.room_of(run)
 	var rng := _rng(3)
 	var got := 0

@@ -1,9 +1,9 @@
 extends GutTest
-## Zwei Anzeige-Regeln: eine Zeile zeigt sofort den sicheren Wert der Module
-## ihrer Reihe (die Anzeige selbst: test_combo_row_view), und ein Zähler-Charm zeigt seinen laufenden Stand dauerhaft am
+## Zwei Anzeige-Regeln: eine Platte zeigt ihren eigenen sicheren Wert samt Zählwerk (die Anzeige selbst:
+## test_combo_row_view), und ein Zähler-Charm zeigt seinen laufenden Stand dauerhaft am
 ## Dock-Pad.
 
-# --- Kombinations-Zelle: sie rechnet, die Zeile spiegelt --------------------------------
+# --- Kombinations-Zelle: sie rechnet, die Platte spiegelt --------------------------------
 
 func _cell(key: String) -> ComboCellView:
 	var cell := ComboCellView.new()
@@ -11,25 +11,24 @@ func _cell(key: String) -> ComboCellView:
 	add_child_autofree(cell)
 	return cell
 
-func test_fixed_combo_parts_raise_the_shown_values() -> void:
+func test_a_counter_raises_the_shown_values_of_its_plate() -> void:
 	var key: String = DiceScoring.HAND_PRIORITY[0]
-	var flat := ComboPartEffects.display_values({}, key)
-	var raised := ComboPartEffects.display_values({0: [ComboPart.series_terminal()]}, key)
-	assert_eq(raised, flat + Vector2i(0, 2 + 3), "die Reihenklemme hebt nur den Mult")
+	var flat := ComboPartEffects.display_score({}, key)
+	var raised := ComboPartEffects.display_score({0: [ComboPart.counter_part()]}, key)
+	assert_eq(raised[0], flat[0])
+	assert_eq(raised[1], flat[1] + ComboPart.COUNTER_START, "das Zählwerk hebt nur den Mult")
 
-func test_die_and_crit_parts_do_not_show_on_the_line() -> void:
-	# Die Zeile zeigt, was die Kombination SICHER bringt - nicht das Würfelglück.
+func test_die_and_crit_parts_do_not_show_on_the_plate() -> void:
+	# Die Platte zeigt, was die Kombination SICHER bringt - nicht das Würfelglück.
 	var key: String = DiceScoring.HAND_PRIORITY[0]
-	var parts := {0: [ComboPart.relay(), ComboPart.amplifier_tube()]}
-	assert_eq(ComboPartEffects.display_values(parts, key), ComboPartEffects.display_values({}, key))
+	for part in [ComboPart.relay(), ComboPart.amplifier_tube()]:
+		assert_eq(ComboPartEffects.display_score({0: [part]}, key), ComboPartEffects.display_score({}, key))
 
 func test_the_cell_reports_what_was_written_into_it() -> void:
 	var key: String = DiceScoring.HAND_PRIORITY[0]
 	var cell := _cell(key)
-	var values := ComboPartEffects.display_values({0: [ComboPart.series_terminal()]}, key)
-	cell.set_score(values.x, values.y)
-	assert_eq(cell.points, values.x)
-	assert_eq(cell.mult, values.y)
+	cell.set_score(10.0, 3.0)
+	assert_eq([cell.points_text(), cell.mult_text()], ["+10", "+3"])
 
 func test_the_spotlight_redemption_grows_the_combo() -> void:
 	# claim_spotlight ist die Buchung hinter der Zeremonie - je Runde einmal.

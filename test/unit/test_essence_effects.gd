@@ -3,6 +3,8 @@ extends GutTest
 ## EINZIGE multiplikative Quelle), Augen, Krits, Geld, Schutz und die Eingriffe
 ## in Zählreihenfolge und Farkle-Regel.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
+
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
 	typed.assign(values)
@@ -85,7 +87,7 @@ func test_argon_doubles_the_die_in_the_score():
 	# Paar Fünfer, Argon auf Slot 0: die Augen zählen zweimal.
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]),
 		NO_CHARMS, false, NO_MATS, {}, _ctx({0: Essence.ARGON}))
-	assert_eq(score, (10 + 5 + 5 + 5) * 2)
+	assert_eq(score, Pyramid.pays(5 + 5 + 5))
 
 # --- Additive Auslösungen aus der Zählreihenfolge --------------------------------
 
@@ -130,8 +132,9 @@ func test_the_hydrogen_lens_uses_the_overrun_digit_for_combinations():
 	# das ist ein Viererpasch, kein Zwei-Paare.
 	assert_eq(DiceScoring.best_hand(dice, NO_CHARMS, false, NO_MATS, {}, ctx)["key"],
 		DiceScoring.FOUR_KIND)
+	var four := DiceScoring.light_values({}, DiceScoring.FOUR_KIND)
 	assert_eq(DiceScoring.score_category(DiceScoring.FOUR_KIND, dice, NO_CHARMS, false, NO_MATS, {}, ctx),
-		(25 + 12 + 12 + 2 + 2) * 4, "gezählt werden die verdoppelten Augen")
+		(four.x + 12 + 12 + 2 + 2) * four.y, "gezählt werden die verdoppelten Augen")
 
 func test_the_hydrogen_die_never_fumbles_a_hand_anymore():
 	# Das Knallgas ist weg: eine rohe 1 ist einfach eine 2.
@@ -174,7 +177,7 @@ func test_radon_grows_the_others_permanently_and_the_sim_agrees():
 	# Mitwürfel 8 -> Basis 10 + 6 + 8, Mult 2.
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([6, 6]), NO_CHARMS, false,
 		_m(["", ""]), {}, _ctx({0: Essence.RADON}))
-	assert_eq(score, (10 + 6 + 8) * 2)
+	assert_eq(score, Pyramid.pays(6 + 8))
 
 func test_the_radiation_is_a_gain_and_protection_never_blocks_it():
 	var radon := _die_with(Essence.RADON)
@@ -200,17 +203,17 @@ func test_xenon_and_ball_lightning_crit_unconditionally():
 	assert_almost_eq(EssenceEffects.crit_once_for(Essence.BALL_LIGHTNING, 5), 2.0, 0.0001)
 
 func test_a_single_xenon_crit_rounds_up_only_at_the_end():
-	# Paar Fünfer, Xenon auf Slot 0: Basis 20, Mult 2 × 1,5 = 3.
+	# Paar Fünfer, Xenon auf Slot 0: Krit ×1,5.
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]),
 		NO_CHARMS, false, NO_MATS, {}, _ctx({0: Essence.XENON}))
-	assert_eq(score, (10 + 5 + 5) * 3)
+	assert_eq(score, Pyramid.pays(5 + 5, 0, 1.5))
 
 func test_two_xenon_crits_multiply_to_two_and_a_quarter():
-	# Zwei Xenon-Würfel: ×1,5 × 1,5 = ×2,25 auf den Kombi-Mult 2 -> 4,5.
-	# Basis 20 × 4,5 = 90 - und NUR hier wird gerundet.
+	# Zwei Xenon-Würfel: ×1,5 × 1,5 = ×2,25 -
+	# und NUR am Ende wird gerundet.
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]),
 		NO_CHARMS, false, NO_MATS, {}, _ctx({0: Essence.XENON, 1: Essence.XENON}))
-	assert_eq(score, 90, "×2,25 - nie zweimal auf ×2 gerundet")
+	assert_eq(score, Pyramid.pays(10, 0, 1.5 * 1.5), "×2,25 - nie zweimal auf ×2 gerundet")
 
 func test_the_hand_mult_is_reported_as_a_float():
 	var hand := DiceScoring.best_hand(_d([5, 5]), NO_CHARMS, false, NO_MATS, {}, _ctx({0: Essence.XENON}))
@@ -242,18 +245,18 @@ func test_firedamp_pays_at_its_own_activation():
 	# Krit gezündet - es zahlt nichts.
 	var early := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]),
 		NO_CHARMS, false, NO_MATS, {}, _ctx({0: Essence.FIREDAMP, 1: Essence.BALL_LIGHTNING}))
-	assert_eq(early, (10 + 5 + 5) * 4, "vor dem Krit bleibt die Grube still")
+	assert_eq(early, Pyramid.pays(5 + 5, 0, 2), "vor dem Krit bleibt die Grube still")
 	# Hinter dem Kugelblitz zählt es dessen Krit mit.
 	var late := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]),
 		NO_CHARMS, false, NO_MATS, {}, _ctx({0: Essence.BALL_LIGHTNING, 1: Essence.FIREDAMP}))
-	assert_eq(late, (10 + 5 + 5 + EssenceEffects.FIREDAMP_BASE) * 4, "ein Krit davor, ein Schlagwetter")
+	assert_eq(late, Pyramid.pays(5 + 5 + EssenceEffects.FIREDAMP_BASE, 0, 2), "ein Krit davor, ein Schlagwetter")
 
 func test_firedamp_scales_with_the_number_of_crits():
-	# Zwei Kugelblitze vor ihm = zwei Krits: +40 Basis, Mult 3 × 2 × 2.
+	# Zwei Kugelblitze vor ihm = zwei Krits: +40 Basis, Mult × 2 × 2.
 	var two := DiceScoring.score_category(DiceScoring.THREE_KIND, _d([5, 5, 5]),
 		NO_CHARMS, false, NO_MATS, {},
 		_ctx({0: Essence.BALL_LIGHTNING, 1: Essence.BALL_LIGHTNING, 2: Essence.FIREDAMP}))
-	assert_eq(two, (18 + 5 + 5 + 5 + 2 * EssenceEffects.FIREDAMP_BASE) * 12)
+	assert_eq(two, Pyramid.pays(5 + 5 + 5 + 2 * EssenceEffects.FIREDAMP_BASE, 0, 2 * 2, 0, DiceScoring.THREE_KIND))
 
 # --- Halogen: Flutlicht, additiv je Auslösung ------------------------------------
 
@@ -262,16 +265,16 @@ func test_halogen_adds_its_mult_per_activation():
 	assert_eq(EssenceEffects.mult_bonus_once(Essence.NEON), 0)
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]),
 		NO_CHARMS, false, NO_MATS, {}, _ctx({0: Essence.HALOGEN}))
-	assert_eq(score, (10 + 5 + 5) * (2 + 5))
+	assert_eq(score, Pyramid.pays(5 + 5, 5))
 
 func test_halogen_pays_once_per_activation_not_once_per_hand():
 	# Die Hasenpfote lässt jede 6 ein zweites Mal auslösen: +5 Mult zweimal.
 	var ctx := _ctx({0: Essence.HALOGEN})
 	var plain := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([6, 6]), NO_CHARMS, false, NO_MATS, {}, ctx)
-	assert_eq(plain, (10 + 6 + 6) * (2 + 5))
+	assert_eq(plain, Pyramid.pays(6 + 6, 5))
 	var doubled := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([6, 6]), _ids([Charm.RABBITS_FOOT]),
 		false, NO_MATS, {}, ctx)
-	assert_eq(doubled, (10 + 6 + 6 + 6 + 6) * (2 + 5 + 5), "die zweite Auslösung legt erneut +5 Mult auf")
+	assert_eq(doubled, Pyramid.pays(6 + 6 + 6 + 6, 5 + 5), "die zweite Auslösung legt erneut +5 Mult auf")
 
 # --- Photonengas: Langzeitbelichtung ---------------------------------------------
 
@@ -286,11 +289,11 @@ func test_photon_gas_counts_the_hand_before_it_in_the_score():
 	# Gleichstand -> Slot 0 zählt zuerst, also sammelt es nichts.
 	var first := DiceScoring.score_category(DiceScoring.THREE_KIND, _d([5, 5, 5]),
 		NO_CHARMS, false, NO_MATS, {}, _ctx({0: Essence.PHOTON_GAS}))
-	assert_eq(first, (18 + 5 + 5 + 5) * 3, "als Erster sammelt es nichts")
+	assert_eq(first, Pyramid.pays(5 + 5 + 5, 0, 1, 0, DiceScoring.THREE_KIND), "als Erster sammelt es nichts")
 	# Auf Slot 2 zählt es als DRITTES: +5 je Auslösung davor = +10.
 	var last := DiceScoring.score_category(DiceScoring.THREE_KIND, _d([5, 5, 5]),
 		NO_CHARMS, false, NO_MATS, {}, _ctx({2: Essence.PHOTON_GAS}))
-	assert_eq(last, (18 + 5 + 5 + 5 + 10) * 3)
+	assert_eq(last, Pyramid.pays(5 + 5 + 5 + 10, 0, 1, 0, DiceScoring.THREE_KIND))
 
 func test_photon_gas_counts_its_own_earlier_activations():
 	# Argon + Photonengas auf demselben Würfel (2 Auslösungen), Slot 1 von zweien:
@@ -299,7 +302,7 @@ func test_photon_gas_counts_its_own_earlier_activations():
 	var ctx := {DiceScoring.CTX_ESSENCES: sets}
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]),
 		NO_CHARMS, false, NO_MATS, {}, ctx)
-	assert_eq(score, (10 + 5 + (5 + 5) + (5 + 10)) * 2)
+	assert_eq(score, Pyramid.pays(5 + (5 + 5) + (5 + 10)))
 
 # --- Geld --------------------------------------------------------------------------
 
@@ -370,8 +373,8 @@ func test_a_locked_krypton_scores_nothing():
 		NO_MATS, {}, _ctx({2: Essence.KRYPTON}, {DiceScoring.CTX_PARITY: DiceScoring.PARITY_ODD}))
 	var free := DiceScoring.score_category(DiceScoring.TWO_KIND, _d(KRYPTON_DICE), NO_CHARMS, false,
 		NO_MATS, {}, _ctx({2: Essence.KRYPTON}))
-	assert_eq(locked, (10 + 5 + 5) * 2, "nur die beiden legalen Fünfer zählen")
-	assert_eq(free, (10 + 5 + 5 + 4) * 2, "ohne Klausel zählen seine Augen mit")
+	assert_eq(locked, Pyramid.pays(5 + 5), "nur die beiden legalen Fünfer zählen")
+	assert_eq(free, Pyramid.pays(5 + 5 + 4), "ohne Klausel zählen seine Augen mit")
 
 # --- Zählreihenfolge: keine Essenz greift ein -------------------------------------
 
@@ -487,10 +490,11 @@ func test_the_wild_completes_a_pasch():
 		_p([0, 1, 2, 3, 4]), "der Joker zählt mit")
 
 func test_the_wild_scores_its_printed_eyes():
-	# Fünferpasch mit Joker: Basis = 50 Punkte + 5+5+5+5 + die AUFGEDRUCKTE 2.
+	# Fünferpasch mit Joker: Basis = Licht des Fünferpaschs + 5+5+5+5 + die AUFGEDRUCKTE 2.
 	var dice := _d([5, 5, 5, 5, 2])
 	var score := DiceScoring.score_category(DiceScoring.FIVE_KIND, dice, NO_CHARMS, false, NO_MATS, {}, _wild(4))
-	assert_eq(score, (50 + 5 + 5 + 5 + 5 + 2) * 10, "der Joker bringt seine echten Augen mit")
+	var five := DiceScoring.light_values({}, DiceScoring.FIVE_KIND)
+	assert_eq(score, (five.x + 5 + 5 + 5 + 5 + 2) * five.y, "der Joker bringt seine echten Augen mit")
 
 func test_a_wild_that_completes_nothing_better_falls_through():
 	# Zwei Fünfer und lauter Einzelgänger: der Joker macht daraus höchstens einen
@@ -677,7 +681,7 @@ func test_the_xray_link_fires_once_per_die_trigger():
 	var link := {"face": 5, "value": 6, "material": "", "level": 0}
 	var ctx := _ctx({0: Essence.ARGON}, {DiceScoring.CTX_ESSENCE_LINKS: {0: [link]}})
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]),
-		NO_CHARMS, false, NO_MATS, {}, ctx), (10 + 5 + 6 + 5 + 6 + 5) * 2,
+		NO_CHARMS, false, NO_MATS, {}, ctx), Pyramid.pays(5 + 6 + 5 + 6 + 5),
 		"zwei Antritte, zwei Belichtungen")
 
 func test_the_xray_link_reaches_the_defs_once_per_trigger():
@@ -714,8 +718,8 @@ func test_varnish_lifts_every_material_in_score_and_take():
 		_m([DieMaterial.RUBY, ""]), {}, {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 1}}})
 	var raised := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
 		_m([DieMaterial.RUBY, ""]), {}, {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2}}})
-	assert_eq(plain, 20.0 * 6)
-	assert_eq(raised, 20.0 * 12, "eine Stufe höher")
+	assert_eq(plain, Pyramid.pays(10, 4))
+	assert_eq(raised, Pyramid.pays(10, 10), "eine Stufe höher")
 	var own := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
 		_m([DieMaterial.RUBY, ""]), {}, {DiceScoring.CTX_ESSENCES: {0: Essence.VARNISH},
 			DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 1}}})
@@ -754,7 +758,7 @@ func test_phosphorescence_stores_and_repeats_its_base():
 	# Der nächste Zug legt den Speicher obendrauf.
 	var loaded := _ctx({0: Essence.PHOSPHORESCENCE}, {DiceScoring.CTX_PHOSPHOR_STORE: {0: 5}})
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false, NO_MATS, {}, loaded),
-		(10 + 5 + 5 + 5) * 2)
+		Pyramid.pays(5 + 5 + 5))
 
 func test_the_phosphor_store_never_feeds_itself():
 	# Ein Speicher, keine Kette: der eben ausgeschüttete Betrag darf nicht wieder
@@ -863,14 +867,14 @@ func _simulated_values(breakdown: Dictionary) -> Dictionary:
 func test_the_infection_reaches_the_later_die_before_it_counts():
 	var hand := _infection_hand({0: _ids([Essence.MIASMA])})
 	# Slot 0 zählt 8 und gibt 4 ab - Slot 1 zählt darum 12 statt 8.
-	assert_eq(int(hand["score"]), (10 + 8 + 12) * 2)
+	assert_eq(int(hand["score"]), int(Pyramid.pays(8 + 12)))
 	var defs: Array = hand["defs"]
 	assert_eq(defs[0].faces[0], 4)
 	assert_eq(defs[1].faces[0], 12)
 
 func test_a_later_miasma_leaves_the_eyes_of_the_earlier_die_alone():
 	var hand := _infection_hand({1: _ids([Essence.MIASMA])})
-	assert_eq(int(hand["score"]), (10 + 8 + 8) * 2, "Slot 0 hat längst gezählt")
+	assert_eq(int(hand["score"]), int(Pyramid.pays(8 + 8)), "Slot 0 hat längst gezählt")
 	var defs: Array = hand["defs"]
 	assert_eq(defs[0].faces[0], 12, "seine Def wächst trotzdem")
 	assert_eq(defs[1].faces[0], 4)
@@ -878,7 +882,7 @@ func test_a_later_miasma_leaves_the_eyes_of_the_earlier_die_alone():
 func test_the_infection_compounds_over_two_triggers():
 	var hand := _infection_hand({0: _ids([Essence.MIASMA, Essence.ARGON])})
 	# 8 gibt 4 ab (4 / 12), der zweite Antritt zählt 4 und gibt 2 ab (2 / 14).
-	assert_eq(int(hand["score"]), (10 + 8 + 4 + 14) * 2)
+	assert_eq(int(hand["score"]), int(Pyramid.pays(8 + 4 + 14)))
 	var defs: Array = hand["defs"]
 	assert_eq(defs[0].faces[0], 2)
 	assert_eq(defs[1].faces[0], 14)
@@ -886,7 +890,7 @@ func test_the_infection_compounds_over_two_triggers():
 func test_the_censer_spreads_the_same_amount_every_trigger():
 	# Ohne Selbstverlust schrumpft die Quelle nie - sie steckt zweimal mit 4 an.
 	var hand := _infection_hand({0: _ids([Essence.MIASMA, Essence.ARGON])}, _ids([Charm.CENSER]))
-	assert_eq(int(hand["score"]), (10 + 8 + 8 + 16) * 2)
+	assert_eq(int(hand["score"]), int(Pyramid.pays(8 + 8 + 16)))
 	var defs: Array = hand["defs"]
 	assert_eq(defs[0].faces[0], 8)
 	assert_eq(defs[1].faces[0], 16)
@@ -894,7 +898,7 @@ func test_the_censer_spreads_the_same_amount_every_trigger():
 func test_nitrogen_softens_the_self_loss_at_every_trigger():
 	# 8 gibt 4 ab und verliert 1, dann 7 gibt 3 ab und verliert nichts.
 	var hand := _infection_hand({0: _ids([Essence.MIASMA, Essence.ARGON, Essence.NITROGEN])})
-	assert_eq(int(hand["score"]), (10 + 8 + 7 + 15) * 2)
+	assert_eq(int(hand["score"]), int(Pyramid.pays(8 + 7 + 15)))
 	var defs: Array = hand["defs"]
 	assert_eq(defs[0].faces[0], 7)
 	assert_eq(defs[1].faces[0], 15)
@@ -903,7 +907,7 @@ func test_the_bone_grows_first_then_the_infection_halves():
 	# 8 +3 = 11 gibt 5 ab (6 / 13); 6 +3 = 9 gibt 4 ab (5 / 17).
 	var hand := _infection_hand({0: _ids([Essence.MIASMA, Essence.ARGON])}, NO_CHARMS,
 		_m([DieMaterial.BONE, ""]))
-	assert_eq(int(hand["score"]), (10 + 8 + 6 + 17) * 2)
+	assert_eq(int(hand["score"]), int(Pyramid.pays(8 + 6 + 17)))
 	var defs: Array = hand["defs"]
 	assert_eq(defs[0].faces[0], 5)
 	assert_eq(defs[1].faces[0], 17)
@@ -931,10 +935,10 @@ func test_quintessence_borrows_along_the_counting_row_not_the_slots():
 	var souls := {0: Essence.QUINTESSENCE, 2: Essence.XENON}
 	var far := DiceScoring.score_category(DiceScoring.THREE_KIND, _d([5, 5, 5]), NO_CHARMS, false, NO_MATS, {},
 		{DiceScoring.CTX_ESSENCES: souls})
-	assert_eq(far, ceilf(33 * 3 * 1.5), "Reihe 0-1-2: kein Nachbar")
+	assert_eq(far, Pyramid.pays(15, 0, 1.5, 0, DiceScoring.THREE_KIND), "Reihe 0-1-2: kein Nachbar")
 	var ctx := {DiceScoring.CTX_ESSENCES: souls, DiceScoring.CTX_PLAYER_ORDER: [1, 0, 2]}
 	var near := DiceScoring.score_category(DiceScoring.THREE_KIND, _d([5, 5, 5]), NO_CHARMS, false, NO_MATS, {}, ctx)
-	assert_eq(near, ceilf(33 * 3 * 1.5 * 1.5), "Reihe 1-0-2: Xenon liegt daneben")
+	assert_eq(near, Pyramid.pays(15, 0, 1.5 * 1.5, 0, DiceScoring.THREE_KIND), "Reihe 1-0-2: Xenon liegt daneben")
 	var breakdown := ScoreBreakdown.build(DiceScoring.THREE_KIND, _d([5, 5, 5]), NO_CHARMS, false, NO_MATS, {}, ctx)
 	assert_eq(ceilf(float(breakdown["base"]) * float(breakdown["mult"])), near, "die Schrittliste borgt dasselbe")
 
@@ -942,18 +946,18 @@ func test_quintessence_ignores_a_neighbour_that_is_not_counted():
 	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.QUINTESSENCE, 1: Essence.XENON},
 		DiceScoring.CTX_PLAYER_ORDER: [2, 0, 1]}
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 3, 5]), NO_CHARMS, false, NO_MATS, {}, ctx),
-		20.0 * 2, "die 3 liegt daneben, wird aber nicht gewertet")
+		Pyramid.pays(10), "die 3 liegt daneben, wird aber nicht gewertet")
 
 func test_quintessence_borrows_xray_and_varnish_when_counted():
 	var link := {"face": 5, "value": 6, "material": "", "level": 0}
 	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.QUINTESSENCE}, DiceScoring.CTX_ESSENCE_LINKS: {0: [link]}}
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false, NO_MATS, {}, ctx), 40.0,
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false, NO_MATS, {}, ctx), Pyramid.pays(10),
 		"ohne Nachbar bleibt die Gegenseite dunkel")
 	ctx[DiceScoring.CTX_ESSENCES] = {0: Essence.QUINTESSENCE, 1: Essence.XRAY}
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false, NO_MATS, {}, ctx), 52.0)
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false, NO_MATS, {}, ctx), Pyramid.pays(16))
 	ctx[DiceScoring.CTX_ESSENCES] = {0: Essence.QUINTESSENCE, 1: Essence.VARNISH}
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m([DieMaterial.RUBY, ""]), {}, ctx), 20.0 * 12, "Rubin I zählt als II")
+		_m([DieMaterial.RUBY, ""]), {}, ctx), Pyramid.pays(10, 10), "Rubin I zählt als II")
 
 func test_the_wild_reaches_every_digit():
 	for v: int in [7, 8, 9, 10, 48]:

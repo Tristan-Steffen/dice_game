@@ -658,18 +658,11 @@ func test_the_bet_notice_stands_while_nothing_is_hovered() -> void:
 	assert_eq(shop.bet_notice, "", "mit der Etappe ist sie fort")
 
 ## Auch die längste Stand-Zeile bleibt an der Theke lesbar.
-func test_the_status_names_quarter_and_run() -> void:
-	run.quarter_levels = [14] as Array[int]
-	run.stages_won = 3
-	run.stage_number = 4
-	shop.open()
-	assert_string_contains(shop.status_line(), "Viertel 2: Level 10 bis Etappe 6 · Lauf ")
-	run.quarter_levels = [18, 12, 13] as Array[int]
-	run.stage_number = 10
-	run.money = 12345
+func test_the_longest_status_stays_readable() -> void:
+	var longest := "Du hast $12.345\n" + StageText.shop_line(StageFixture.state(10, 130 * 16, {"phase": "won"}, 20))
 	var info: SecretShopInfoView = add_child_autofree(SecretShopInfoView.new())
-	info.show_idle("THEKE", "", Color.WHITE, shop.status_line())
-	assert_gte(info._idle_status.get_theme_font_size("font_size"), SecretShopInfoView.READABLE_PX, shop.status_line())
+	info.show_idle("THEKE", "", Color.WHITE, longest)
+	assert_gte(info._idle_status.get_theme_font_size("font_size"), SecretShopInfoView.READABLE_PX, longest)
 
 func test_a_new_tier_is_announced_once() -> void:
 	run.stages_won = 2

@@ -5,19 +5,17 @@ extends RefCounted
 signal changed
 
 ## Abgeschaltet, nicht gelöscht: stärker wird man im Lauf (docs/plan_charm_ausbau_laden.md, 3). Tests stellen es selbst an.
-## Aus zählt nur, was der Spieler sieht (Bestwerte, Startkosten, Startsatz); das übrige bleibt unberührt in der Datei stehen.
+## Aus zählt nur, was der Spieler sieht (Bestwerte, Stufe, Startsatz); das übrige bleibt unberührt in der Datei stehen.
 static var ENABLED := false
 
 const PATH := "user://prestige.cfg"
 const SECTION := "prestige"
-const VERSION := 2
+const VERSION := 3
 
-## Auszahlung = aufgerundet(Level² / LEVEL_DIVISOR · (1 + STEP_BONUS · Stufe der Startkosten) · DEAL_BONUS^erfüllte Angebote). Ungemessen.
-const LEVEL_DIVISOR := 10.0
+## Auszahlung = aufgerundet(Lampen² / LAMP_DIVISOR · (1 + STEP_BONUS · Stufe) · DEAL_BONUS^erfüllte Angebote). Ungemessen.
+const LAMP_DIVISOR := 10.0
 const STEP_BONUS := 0.4
 const DEAL_BONUS := 1.5
-## Startkosten je Stufe.
-const STEP_SCALE := 3.0
 ## Der allererste Lauf zahlt mindestens die billigste Aufwertung, außer er wird aufgegeben.
 const FIRST_PAYOUT := 4.0
 
@@ -32,13 +30,13 @@ const OLD_LIMITS := {"charm_mult": 700, "charm_base": 700, "parts": 700, "materi
 var points := 0.0
 ## Upgrade-id -> Stufe.
 var levels: Dictionary = {}
-## Zuletzt gewählte Stufe der Startkosten.
+## Zuletzt gewählte STUFE: je Stufe ist jeder Boss länger (Stage.BOSS_PER_STEP).
 var step := 0
-## Stufe der Startkosten -> höchstes Level.
+## Stufe -> meiste Bits eines Laufs.
 var best: Dictionary = {}
-## Stufe der Startkosten -> höchstes Level eines GEWONNENEN Laufs; er steht vor jedem verlorenen.
+## Stufe -> meiste Bits eines GEWONNENEN Laufs; er steht vor jedem verlorenen.
 var wins: Dictionary = {}
-## Stufen der Startkosten, die die nächste freigeben (Stufe -> true): seit den Vierteln erst ein Sieg, ältere Dateien
+## Stufen, die die nächste freigeben (Stufe -> true): seit den Vierteln erst ein Sieg, ältere Dateien
 ## haben sie schon mit dem ersten Ziel.
 var cleared: Dictionary = {}
 var runs := 0
@@ -46,7 +44,7 @@ var runs := 0
 var paid: Dictionary = {}
 ## Wege einzelner Dinge: ItemPath-Schlüssel -> Schritt.
 var paths: Dictionary = {}
-## Offene und genommene Wahlen des letzten Laufs (RunChoices.roll), sein Level und seine Punkte für die Kopfzeile.
+## Offene und genommene Wahlen des letzten Laufs (RunChoices.roll), seine Lampen und seine Punkte für die Kopfzeile.
 var choices: Array[Dictionary] = []
 var choice_seed := 0
 var remixed := false
@@ -184,7 +182,7 @@ func refund_all() -> float:
 	changed.emit()
 	return sum
 
-# --- Startkosten --------------------------------------------------------------------
+# --- Stufe --------------------------------------------------------------------
 
 ## Höchste wählbare Stufe: die nächste nach der höchsten freigebenden.
 func open_steps() -> int:
@@ -200,9 +198,6 @@ func choose_step(value: int) -> bool:
 	changed.emit()
 	return true
 
-static func start_scale(cost_step: int) -> float:
-	return pow(STEP_SCALE, clampi(cost_step, 0, MAX_STEP))
-
 static func step_bonus(cost_step: int) -> float:
 	return 1.0 + STEP_BONUS * clampi(cost_step, 0, MAX_STEP)
 
@@ -211,22 +206,19 @@ static func deal_bonus(deals: int) -> float:
 
 # --- Auszahlung ---------------------------------------------------------------------
 
-static func payout(level: int, cost_step: int, deals: int) -> float:
-	var raw := level_worth(level) * step_bonus(cost_step) * deal_bonus(deals)
+static func payout(lamps: int, cost_step: int, deals: int) -> float:
+	var raw := lamp_worth(lamps) * step_bonus(cost_step) * deal_bonus(deals)
 	# 10 × 1,4 ist genau 14: ohne den Abzug höbe die Rundung es auf 15.
 	return minf(ceilf(raw * (1.0 - 1.0e-12)), MAX_POINTS)
 
-static func level_worth(level: int) -> float:
-	return pow(maxi(0, level), 2.0) / LEVEL_DIVISOR
+static func lamp_worth(lamps: int) -> float:
+	return pow(maxi(0, lamps), 2.0) / LAMP_DIVISOR
 
-static func level_of_run(run: GameRun) -> int:
-	return run.run_level() if run != null else 0
-
-## Der Bestwert einer Stufe: {level, won}.
+## Der Bestwert einer Stufe: {bits, won}.
 func record_of(cost_step: int) -> Dictionary:
-	return {"level": int(wins.get(cost_step, best.get(cost_step, 0))), "won": wins.has(cost_step)}
+	return {"bits": int(wins.get(cost_step, best.get(cost_step, 0))), "won": wins.has(cost_step)}
 
-## Alle Bestwerte: Stufe -> {level, won}.
+## Alle Bestwerte: Stufe -> {bits, won}.
 func records() -> Dictionary:
 	var out := {}
 	for key: int in best:
@@ -234,41 +226,41 @@ func records() -> Dictionary:
 	return out
 
 static func reached_first_goal(run: GameRun) -> bool:
-	return run != null and run.stages_won >= Stage.STAGES_PER_GOAL
+	return run != null and run.bosses_beaten > 0
 
-## Was der Lauf jetzt zahlte: aufgegeben vor dem ersten geschafften Viertel nichts. Den Mindestbetrag des allerersten Laufs kennt nur book_run.
+## Was der Lauf jetzt zahlte: aufgegeben vor dem ersten besiegten Boss nichts. Den Mindestbetrag des allerersten Laufs kennt nur book_run.
 static func worth_of(run: GameRun, given_up: bool) -> float:
 	if not ENABLED or run == null or (given_up and not reached_first_goal(run)):
 		return 0.0
-	return payout(level_of_run(run), run.cost_step, run.prestige_deals)
+	return payout(run.lamps(), run.cost_step, run.prestige_deals)
 
 ## Bucht das Ende des Laufs genau einmal, samt seinen Wahlen; {} = schon gebucht oder kein Lauf. Der Beleg überlebt den Lauf:
-## step_best und step_won sind der Bestwert der Stufe nach ihm, quarters die Level je geschafftem Viertel, ways seine Ausbauten (jeder einmal).
+## bits ist sein Ergebnis, step_best und step_won der Bestwert der Stufe nach ihm, bosses die besiegten, ways seine Ausbauten (jeder einmal).
 func book_run(run: GameRun, given_up: bool) -> Dictionary:
 	if run == null or run.prestige_paid:
 		return {}
 	run.prestige_paid = true
-	var level := level_of_run(run)
+	var score := run.bits
 	var won := run.run_won()
 	var before := record_of(run.cost_step)
-	var record: bool = level > int(before["level"]) if won == bool(before["won"]) else won
-	best[run.cost_step] = maxi(level, int(best.get(run.cost_step, 0)))
+	var record: bool = score > int(before["bits"]) if won == bool(before["won"]) else won
+	best[run.cost_step] = maxi(score, int(best.get(run.cost_step, 0)))
 	if won:
-		wins[run.cost_step] = maxi(level, int(wins.get(run.cost_step, 0)))
+		wins[run.cost_step] = maxi(score, int(wins.get(run.cost_step, 0)))
 		cleared[run.cost_step] = true
 	if best[run.cost_step] == 0:
 		best.erase(run.cost_step)
 	var ways := _count_ways(run)
-	var out := {"level": level, "step": run.cost_step, "best": record, "step_best": int(record_of(run.cost_step)["level"]), "step_won": wins.has(run.cost_step),
-		"given_up": given_up, "won": won, "quarters": run.quarter_levels.duplicate(), "run_goal": run.run_goal(), "ways": ways, "total": 0.0, "choices": 0}
+	var out := {"bits": score, "step": run.cost_step, "best": record, "step_best": int(record_of(run.cost_step)["bits"]), "step_won": wins.has(run.cost_step),
+		"given_up": given_up, "won": won, "bosses": run.bosses_beaten, "ways": ways, "total": 0.0, "choices": 0}
 	if ENABLED:
-		out.merge(_pay_run(run, given_up, level), true)
+		out.merge(_pay_run(run, given_up, run.lamps()), true)
 	runs += 1
 	changed.emit()
 	return out
 
 ## Punkte und Wahlen eines gebuchten Laufs.
-func _pay_run(run: GameRun, given_up: bool, level: int) -> Dictionary:
+func _pay_run(run: GameRun, given_up: bool, lamps: int) -> Dictionary:
 	var total := worth_of(run, given_up)
 	var first := runs == 0 and not given_up and total < FIRST_PAYOUT
 	if first:
@@ -276,12 +268,12 @@ func _pay_run(run: GameRun, given_up: bool, level: int) -> Dictionary:
 	var nothing := given_up and not reached_first_goal(run)
 	var marks: Array[int] = []
 	if not nothing:
-		marks = RunChoices.earned(level, runs == 0)
+		marks = RunChoices.earned(lamps, runs == 0)
 	var rolled := _roll_choices(run, marks)
-	choice_level = level
+	choice_level = lamps
 	choice_points = total
 	points = minf(points + total, MAX_POINTS)
-	return {"deals": run.prestige_deals, "base": level_worth(level), "step_bonus": step_bonus(run.cost_step),
+	return {"deals": run.prestige_deals, "base": lamp_worth(lamps), "step_bonus": step_bonus(run.cost_step),
 		"deal_bonus": deal_bonus(run.prestige_deals), "total": total, "first": first, "choices": rolled}
 
 ## Zählt je Richtung den Lauf einmal; liefert die gekauften ohne Doppelte.
@@ -389,13 +381,15 @@ func _read(config: ConfigFile) -> void:
 	else:
 		_read_upgrades(config)
 		_read_choices(config)
+	# Ältere Dateien zählen Level, nicht Bits: ihre Bestwerte gelten nicht mehr, die freigegebenen Stufen schon.
+	var in_bits := int(_number(config.get_value(SECTION, "version", 0), MAX_COUNT)) >= 3
 	var saved: Variant = config.get_value(SECTION, "best", {})
-	if saved is Dictionary:
+	if saved is Dictionary and in_bits:
 		for key: Variant in saved:
 			var level := int(_number(saved[key], MAX_COUNT))
 			if _is_step(key) and level > 0:
 				best[int(key)] = level
-	var won := _dictionary(config, "wins")
+	var won := _dictionary(config, "wins") if in_bits else {}
 	for key: Variant in won:
 		var level := int(_number(won[key], MAX_COUNT))
 		if _is_step(key) and level > 0:

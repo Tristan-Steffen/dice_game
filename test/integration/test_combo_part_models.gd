@@ -184,7 +184,7 @@ func test_the_counter_shows_its_value_as_digits() -> void:
 	var pin := _body(ComboPart.COUNTER)
 	pin.part.counter = 6
 	pin.set_state({})
-	assert_eq(pin.digits_text(), str(ComboPartEffects.combo_values(pin.part, 1).y).pad_zeros(3))
+	assert_eq(pin.digits_text(), str(ComboPartEffects.combo_values(pin.part).y).pad_zeros(3))
 	pin.part.counter = 5000
 	pin.set_state({})
 	assert_eq(pin.digits_text(), "999", "drei Rollen")
@@ -197,12 +197,12 @@ func test_the_resonator_lights_one_lamp_per_growth() -> void:
 	assert_eq(pin.lit_state_parts(), 3)
 	assert_ne(pin.value_text(), before, "sein Wert wächst mit")
 
-func test_the_series_terminal_lights_one_lamp_per_module_of_its_row() -> void:
+func test_the_series_terminal_lights_one_lamp_per_lit_module() -> void:
 	var pin := _body(ComboPart.SERIES_TERMINAL)
 	pin.set_state({"row_parts": 2})
 	assert_eq(pin.lit_state_parts(), 2)
 	pin.set_state({"row_parts": 5})
-	assert_eq(pin.lit_state_parts(), 5, "die oberste Reihe hat fünf Plätze")
+	assert_eq(pin.lit_state_parts(), 5, "fünf Lampen hat sie")
 
 func test_the_starter_glows_only_before_the_first_hand() -> void:
 	var pin := _body(ComboPart.STARTER)

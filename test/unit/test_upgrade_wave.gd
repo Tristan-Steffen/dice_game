@@ -1,9 +1,13 @@
 extends GutTest
 ## Die Ausbauten der ersten Charm-Welle (docs/plan_ausbau_wege_welle1.md): jeder Wert, jeder Meisterschritt, auf beiden Wertungs-Wegen.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
 const PAIR := DiceScoring.TWO_KIND
 const STRAIGHT := DiceScoring.LARGE_STRAIGHT
 const FIVE := DiceScoring.FIVE_KIND
+
+## Die eigenen Punkte des Paars.
+var pair_points := float(DiceScoring.points_for(PAIR))
 
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
@@ -85,10 +89,10 @@ func test_equal_grind_wants_fewer_sides_and_retriggers() -> void:
 	for step in 3:
 		for n in [3, 4, 5, 6]:
 			var hits: bool = n >= [6, 5, 4][step]
-			assert_eq(_at(Charm.EQUAL_GRIND, step, [4, 4], PAIR, sides.call(n)), [18.0, 6.0 if hits else 2.0], "%d Seiten, Schritt %d" % [n, step])
-	assert_eq(_at(Charm.EQUAL_GRIND, -1, [4, 4], PAIR, sides.call(1)), [18.0, 2.0], "eine allein ist nicht gleich")
-	assert_eq(_at(Charm.EQUAL_GRIND, -1, [4, 4], PAIR, sides.call(2)), [18.0 + 2 * 4, 2.0], "zwei gleiche: zwei Auslösungen mehr")
-	assert_eq(_at(Charm.EQUAL_GRIND, -1, [4, 4], PAIR, sides.call(6)), [18.0 + 6 * 4, 2.0 + 7 * 4], "sechs mehr, jede mit Mult")
+			assert_eq(_at(Charm.EQUAL_GRIND, step, [4, 4], PAIR, sides.call(n)), [pair_points + 8, 6.0 if hits else 2.0], "%d Seiten, Schritt %d" % [n, step])
+	assert_eq(_at(Charm.EQUAL_GRIND, -1, [4, 4], PAIR, sides.call(1)), [pair_points + 8, 2.0], "eine allein ist nicht gleich")
+	assert_eq(_at(Charm.EQUAL_GRIND, -1, [4, 4], PAIR, sides.call(2)), [pair_points + 8 + 2 * 4, 2.0], "zwei gleiche: zwei Auslösungen mehr")
+	assert_eq(_at(Charm.EQUAL_GRIND, -1, [4, 4], PAIR, sides.call(6)), [pair_points + 8 + 6 * 4, 2.0 + 7 * 4], "sechs mehr, jede mit Mult")
 
 func test_equal_sides_are_read_from_the_upper_face() -> void:
 	var die := DieDefinition.standard()
@@ -121,8 +125,8 @@ func test_six_pack_retriggers_all_dice() -> void:
 	var dice := [1, 2, 3, 4, 5, 6]
 	_adds(Charm.SIX_PACK, dice, STRAIGHT, {}, [21, 42, 63, 126], [])
 
-func test_free_drink_grows_with_the_level() -> void:
-	_adds(Charm.FREE_DRINK, [5, 5], PAIR, {CharmEffects.CTX_LEVEL: 4}, [30, 60, 100, 160, 260], [])
+func test_free_drink_grows_with_the_lamps_of_the_hub() -> void:
+	_adds(Charm.FREE_DRINK, [5, 5], PAIR, {CharmEffects.CTX_LAMPS: 4}, [30, 60, 100, 160, 260], [])
 
 func test_full_counter_pays_the_dice_outside_and_the_stage() -> void:
 	var bare := _at("", 0, [5, 5, 1, 2])
@@ -156,18 +160,18 @@ func test_snake_eyes_squares_the_ones() -> void:
 	_crits(Charm.SNAKE_EYES, [1, 1, 1, 1, 1], FIVE, {}, [5, 6, 7, 8, 25])
 
 func test_double_bottom_fires_the_combination_again() -> void:
-	var layout := {ComboRows.row_of(PAIR): [ComboPart.solder_joint(), ComboPart.high_voltage_tube()]}
+	var layout := Pyramid.layout({DiceScoring.TWO_PAIR: ComboPart.solder_joint(), PAIR: ComboPart.high_voltage_tube()})
 	var bare := _at("", 0, [5, 5], PAIR, {}, {})
 	for step in 4:
-		assert_eq(_at(Charm.DOUBLE_BOTTOM, step, [5, 5]), [bare[0] + 10 * ([3, 5, 7, 10][step] - 1), bare[1]])
-	assert_eq(_at(Charm.DOUBLE_BOTTOM, -1, [5, 5]), [10.0 * 10 * 3 + 10, 2.0 * 3])
+		assert_eq(_at(Charm.DOUBLE_BOTTOM, step, [5, 5]), [bare[0] + pair_points * ([3, 5, 7, 10][step] - 1), bare[1]])
+	assert_eq(_at(Charm.DOUBLE_BOTTOM, -1, [5, 5]), [pair_points * 10 * 3 + 10, 2.0 * 3])
 	var ids := _s([Charm.DOUBLE_BOTTOM])
-	var ctx := {DiceScoring.CTX_PATHS: {_key(Charm.DOUBLE_BOTTOM): 4}}
+	var ctx := {DiceScoring.CTX_PATHS: {_key(Charm.DOUBLE_BOTTOM): 4}, DiceScoring.CTX_LIGHT: DiceScoring.THREE_PAIRS}
 	var built := ScoreBreakdown.build(PAIR, _d([5, 5]), ids, false, _s([]), layout, ctx)
 	var pair := DiceScoring.base_and_mult(PAIR, _d([5, 5]), ids, _s([]), layout, ctx)
 	assert_eq([built["base"], built["mult"]], [pair[0], pair[1]])
 	assert_eq(built["combo_repeat_steps"].size(), 2, "zweimal nach dem ersten Mal")
-	assert_eq(built["part_crit_steps"].size(), 3 * ComboPartEffects.crit_steps(ComboPartEffects.chip(layout, PAIR), ComboRows.tier_of(ComboRows.row_of(PAIR))).size())
+	assert_eq(built["part_crit_steps"].size(), 3)
 	assert_eq(CharmEffects.combo_repeats(_s([Charm.DOUBLE_BOTTOM, Charm.DOUBLE_BOTTOM]), ctx[DiceScoring.CTX_PATHS]), 4)
 
 func test_broken_mirror_grows_the_combination_at_the_master_step() -> void:
@@ -197,9 +201,9 @@ func test_double_bottom_books_the_modules_three_times() -> void:
 		run.owned_charms.append(Charm.double_bottom())
 		run.energy = 0
 		var parts: Array = [ComboPart.counter_part(), ComboPart.coin_validator(), ComboPart.power_pickup()]
-		run.combo_parts[ComboRows.row_of(PAIR)] = parts
+		run.combo_parts = Pyramid.layout({DiceScoring.THREE_PAIRS: parts[0], DiceScoring.TWO_PAIR: parts[1], PAIR: parts[2]})
 		var before: int = parts[0].counter
-		got.append([run.book_combo_scored(PAIR), run.book_part_energy(PAIR), parts[0].counter - before])
+		got.append([run.book_combo_scored(DiceScoring.THREE_PAIRS), run.book_part_energy(DiceScoring.THREE_PAIRS), parts[0].counter - before])
 	assert_gt(got[0].min(), 0)
 	assert_eq(got[1], got[0].map(func(n: int) -> int: return 3 * n))
 

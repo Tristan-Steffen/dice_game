@@ -1,6 +1,6 @@
 class_name RarityOddsView
 extends Control
-## Die CHANCENTAFEL rechts der Grube: wie selten ein Stück der Mitte gerade wird, als Bestückungsdruck auf dem Deck. Je
+## Die CHANCENTAFEL rechts der Grube: wie selten ein Stück Beute gerade wird, als Bestückungsdruck auf dem Deck. Je
 ## Seltenheit ein Bogen mit ihrem Anteil und einem Leiterzug dieser Länge, unten die Chance auf ungewöhnlich oder besser.
 ## Nimmt keine Klicks; seat ist der EINE Schreiber.
 
@@ -43,8 +43,6 @@ const GREEN_HOLD := 0.8
 var _target: Array[float] = []
 var _shown: Array[float] = []
 var _from: Array[float] = []
-## Der Stand nach der liegenden Hand am rechten Balken; leer = keine Vorschau.
-var _preview: Array[float] = []
 var _better: Array[bool] = []
 var _count_t0 := -100.0
 var _flash: Array[float] = []
@@ -56,24 +54,15 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
 	set_process(false)
-	_target = values_of(Stage.odds_at(0), Stage.rise_at(0))
+	_target = values_of(Stage.odds_at(0))
 	_shown = _target.duplicate()
 	_better.resize(TIERS.size() + 1)
 	_flash.resize(TIERS.size())
 	_flash.fill(-100.0)
 
-## Der EINE Schreiber: odds {Seltenheit: Anteil} und rise wie in GameRun.stage_state(); preview {odds, rise} ist der
-## Stand nach der liegenden Hand ({} = keiner). Neue Anteile zählen hoch.
-func seat(odds: Dictionary, rise: float, preview := {}, hard := false) -> void:
-	var values := values_of(odds, rise)
-	var next: Array[float] = []
-	if not preview.is_empty():
-		next = values_of(preview["odds"], float(preview["rise"]))
-		if _same(next, values):
-			next.clear()
-	if next != _preview:
-		_preview = next
-		queue_redraw()
+## Der EINE Schreiber: odds {Seltenheit: Anteil} wie in GameRun.stage_state(). Neue Anteile zählen hoch.
+func seat(odds: Dictionary, hard := false) -> void:
+	var values := values_of(odds)
 	if not _same(values, _target):
 		_from = _shown.duplicate()
 		for i in values.size():
@@ -101,11 +90,12 @@ func flash(tier: int) -> void:
 	_flash[row] = _clock
 	set_process(true)
 
-static func values_of(odds: Dictionary, rise: float) -> Array[float]:
+## Die Anteile in der Folge der Zeilen, zuletzt der Aufstieg: alles außer Gewöhnlichem.
+static func values_of(odds: Dictionary) -> Array[float]:
 	var out: Array[float] = []
 	for tier in TIERS:
 		out.append(float(odds.get(tier, 0.0)))
-	out.append(rise)
+	out.append(1.0 - float(odds.get(Pack.RARITY_COMMON, 1.0)))
 	return out
 
 static func _same(a: Array[float], b: Array[float]) -> bool:
@@ -124,7 +114,7 @@ static func share_text(share: float) -> String:
 	return BigNumber.decimal(value, 1 if value < 9.95 else 0) + " %"
 
 func values() -> Array[float]:
-	return _preview if not _preview.is_empty() else _shown
+	return _shown
 
 func shown_text(row: int) -> String:
 	return share_text(values()[row])
@@ -132,12 +122,9 @@ func shown_text(row: int) -> String:
 func rise_text() -> String:
 	return "%d %% %s" % [roundi(values()[TIERS.size()] * 100.0), RISE_WORD]
 
-func previews() -> bool:
-	return not _preview.is_empty()
-
 ## Steht diese Zeile (TIERS.size() = der Aufstieg) gerade als Verbesserung da?
 func is_better(row: int) -> bool:
-	return _improves(row, _target[row], _preview[row]) if previews() else _better[row]
+	return _better[row]
 
 static func text_width(text: String, px: int, track: float) -> float:
 	var w := 0.0

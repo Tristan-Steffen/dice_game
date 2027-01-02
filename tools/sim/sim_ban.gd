@@ -1,12 +1,12 @@
 extends RefCounted
 ## Ablation: sperrt Dinge aus dem Lauf. Eine Sperre heißt "art:id" wie im Protokoll
-## (charm:top_hat, soul:argon, module:relay, condition:narrow, expansion:backup, patch:diff, card:number:t1,
+## (charm:top_hat, soul:argon, module:relay, expansion:backup, patch:diff, card:number:t1,
 ## card_pack:material:q0, soul_pack:soul:q0, module_pack:grade0, secret:powerbank).
 ## Gefiltert wird NACH dem Würfeln des Spiels; ersetzt wird nur, wo eine Sperre trifft -
 ## ein Lauf ohne Treffer zieht darum exakt dieselben Zufallszahlen wie ohne Sperre.
 
-const KINDS := ["charm", "soul", "module", "condition", "card", "card_pack", "soul_pack",
-	"module_pack", "secret", "expansion", "patch", "offer"]
+const KINDS := ["charm", "soul", "module", "card", "card_pack", "soul_pack",
+	"module_pack", "secret", "expansion", "patch"]
 ## So oft wird nachgewürfelt, bevor ein Platz leer bleibt bzw. die Option fällt.
 const RETRIES := 30
 
@@ -59,20 +59,7 @@ static func aliases(kind: String, id: String) -> Array:
 func _hit(what: String) -> void:
 	hits[what] = int(hits.get(what, 0)) + 1
 
-# --- Regeln der Balken, Expansions, Patches ------------------------------------------------
-
-## Gesperrte Regel auf der Mitte (geparkt, BarRule.ENABLED): neu würfeln wie das Spiel, sonst fällt sie weg.
-func filter_rules(sim) -> void:
-	var run: GameRun = sim.run
-	var rules: Array = run.stage.bars[Stage.CENTER]["rules"]
-	for i in range(rules.size() - 1, -1, -1):
-		var tries := 0
-		while rules[i] != null and is_banned("condition", (rules[i] as BarRule).id):
-			tries += 1
-			_hit("rule_reroll" if tries <= RETRIES else "rule_dropped")
-			rules[i] = StageRewards.roll_rule(run, Stage.goal_index(run.stage.number)) if tries <= RETRIES else null
-		if rules[i] == null:
-			rules.remove_at(i)
+# --- Expansions, Patches ------------------------------------------------
 
 ## Gesperrte Expansion fällt aus der Wahl (bleibt eine übrig).
 func filter_expansions(sim) -> void:
@@ -93,17 +80,6 @@ func filter_patches(sim, spread) -> void:
 			_hit("patch_dropped")
 			spread.patches.remove_at(i)
 			spread.patch_prices.remove_at(i)
-
-## Karte mit gesperrter Essenz: sie fällt weg, ohne Karten auch das Angebot.
-func filter_offer(sim) -> void:
-	var run: GameRun = sim.run
-	var cards: Array = run.offer["cards"]
-	for i in range(cards.size() - 1, -1, -1):
-		if is_banned("offer", String(cards[i]["id"])) or is_banned("soul", String(cards[i]["essence"])):
-			_hit("offer_dropped")
-			cards.remove_at(i)
-	if cards.is_empty():
-		run.decline_offer()
 
 # --- Laden -------------------------------------------------------------------------
 

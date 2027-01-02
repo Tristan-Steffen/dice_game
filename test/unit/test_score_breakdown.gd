@@ -6,6 +6,8 @@ extends GutTest
 ## welchen Schritten zugeordnet werden, und dass die Zwischenstände lückenlos
 ## aufeinander aufbauen.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
+
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
 	typed.assign(values)
@@ -115,7 +117,7 @@ func _check_continuity(breakdown: Dictionary) -> void:
 
 func test_plain_pair_matches_scoring():
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]))
-	assert_eq(breakdown["combo"]["base_add"], 10, "feste Paar-Punkte")
+	assert_eq(int(breakdown["combo"]["base_add"]), DiceScoring.points_for(DiceScoring.TWO_KIND), "feste Paar-Punkte")
 	assert_eq(breakdown["combo"]["mult_add"], 2)
 	assert_eq(breakdown["die_steps"].size(), 2, "nur die Paar-Würfel zählen Augen")
 	assert_eq(breakdown["charm_steps"].size(), 0)
@@ -154,14 +156,16 @@ func test_every_category_example_matches():
 func test_combo_parts_get_their_own_steps():
 	var counter := ComboPart.counter_part()
 	counter.counter = 2
-	var parts := {ComboRows.row_of(DiceScoring.TWO_KIND): [ComboPart.series_terminal(), counter]}
-	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), _ids([]), false, NO_MATS, parts)
-	assert_eq(breakdown["combo"]["base_add"], 10, "die Kombination reist PUR")
-	assert_eq(breakdown["combo"]["mult_add"], 2)
+	var key := DiceScoring.THREE_PAIRS
+	var parts := Pyramid.layout({DiceScoring.TWO_PAIR: ComboPart.series_terminal(), DiceScoring.TWO_KIND: counter})
+	var breakdown := _build_and_check(key, _d([5, 5, 4, 4, 3, 3]), _ids([]), false, NO_MATS, parts)
+	var own := DiceScoring.light_values({}, key)
+	assert_eq(breakdown["combo"]["base_add"], own.x, "die Kombination reist PUR")
+	assert_eq(breakdown["combo"]["mult_add"], own.y)
 	var steps: Array = breakdown["part_steps"]
 	assert_eq(steps.size(), 2, "je Teil ein Schritt")
-	assert_eq(int(steps[0]["base_after"]), 10, "die Reihenklemme gibt keine Punkte")
-	assert_eq(int(steps[0]["mult_add"]), 4, "+2 je Modul der Reihe")
+	assert_eq(int(steps[0]["base_after"]), own.x, "die Reihenklemme gibt keine Punkte")
+	assert_eq(int(steps[0]["mult_add"]), 4, "+2 je getroffenem Modul")
 	assert_eq(int(steps[1]["mult_add"]), 3)
 
 # --- Material-Schritte ----------------------------------------------------------
@@ -409,10 +413,10 @@ func test_crit_charm_respects_dock_order():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var ring_first := _build_and_check(DiceScoring.TWO_KIND, dice, _ids([Charm.TWIN_RING, Charm.MOMENTUM]), false, NO_MATS, {}, ctx)
 	var ring_last := _build_and_check(DiceScoring.TWO_KIND, dice, _ids([Charm.MOMENTUM, Charm.TWIN_RING]), false, NO_MATS, {}, ctx)
-	# Ein Paar im Wurf: Krit ×2. Vorn: (2×2 + 6) = 10 Mult, Basis 20 -> 200.
-	# Hinten: (2 + 6) × 2 = 16 Mult, Basis 20 -> 320.
-	assert_eq(ring_first["total"], 200)
-	assert_eq(ring_last["total"], 320)
+	# Ein Paar im Wurf: Krit ×2. Vorn: erst ×2, dann +6 Mult;
+	# hinten: erst +6, dann ×2.
+	assert_eq(ring_first["total"], Pyramid.pays(10, 0, 2, 6))
+	assert_eq(ring_last["total"], Pyramid.pays(10, 6, 2))
 	assert_eq(ring_first["charm_steps"][0]["charm_indices"], [0], "Schritte folgen der Dock-Reihenfolge")
 	assert_eq(ring_first["charm_steps"][1]["charm_indices"], [1])
 

@@ -89,15 +89,13 @@ func _initialize() -> void:
 
 ## Alle Ids je Art samt Namen - der Bericht braucht sie für "liegt nie aus".
 func _write_catalog(path: String) -> int:
-	var out := {"charm": {}, "soul": {}, "module": {}, "condition": {}, "expansion": {}, "patch": {}}
+	var out := {"charm": {}, "soul": {}, "module": {}, "expansion": {}, "patch": {}}
 	for item in Charm.all():
 		out["charm"][item.id] = item.display_name
 	for item in Essence.all():
 		out["soul"][item.id] = item.display_name
 	for item in ComboPart.all():
 		out["module"][item.id] = item.display_name
-	for item in BarRule.all():
-		out["condition"][item.id] = item.display_name
 	for id in Expansion.IDS:
 		out["expansion"][id] = Expansion.name_of(id)
 		for patch_id in Patch.ids_for(id) + Patch.firmware_for(id):

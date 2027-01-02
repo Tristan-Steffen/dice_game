@@ -1,5 +1,5 @@
 extends GutTest
-## Die Chancentafel: Anteile je Seltenheit, der Aufstieg, die Vorschau am rechten Balken und der Blitz einer Zeile.
+## Die Chancentafel: Anteile je Seltenheit, der Aufstieg und der Blitz einer Zeile.
 
 func _view() -> RarityOddsView:
 	var view := RarityOddsView.new()
@@ -7,13 +7,12 @@ func _view() -> RarityOddsView:
 	view.size = RarityOddsView.BASE
 	return view
 
-func _seat(view: RarityOddsView, fulls: int, preview := -1, hard := false) -> void:
-	view.seat(Stage.odds_at(fulls), Stage.rise_at(fulls),
-		{} if preview < 0 else {"odds": Stage.odds_at(preview), "rise": Stage.rise_at(preview)}, hard)
+func _seat(view: RarityOddsView, rise: int, hard := false) -> void:
+	view.seat(Stage.odds_at(rise), hard)
 
 func test_the_start_reads_down_to_the_legendary_percent() -> void:
 	var view := _view()
-	_seat(view, 0, -1, true)
+	_seat(view, 0, true)
 	assert_eq(range(5).map(view.shown_text), ["0,1 %", "0,6 %", "3,2 %", "16 %", "80 %"])
 	assert_eq(view.rise_text(), "20 % AB UNGEWÖHNLICH")
 	assert_eq(view.mouse_filter, Control.MOUSE_FILTER_IGNORE)
@@ -27,7 +26,7 @@ func test_the_shares_fill_the_hundred() -> void:
 
 func test_new_odds_count_up_in_green() -> void:
 	var view := _view()
-	_seat(view, 0, -1, true)
+	_seat(view, 0, true)
 	_seat(view, 2)
 	assert_true(view.is_better(0), "legendär steigt")
 	assert_false(view.is_better(4), "weniger Gewöhnliches ist keine grüne Zahl")
@@ -41,18 +40,6 @@ func test_new_odds_count_up_in_green() -> void:
 	assert_almost_eq(view.values()[2], float(Stage.odds_at(2)[Pack.RARITY_RARE]), 0.0001)
 	assert_false(view.is_better(0))
 	assert_false(view.is_processing(), "danach ruht sie")
-
-func test_the_preview_shows_the_odds_after_the_hand() -> void:
-	var view := _view()
-	_seat(view, 0, 1, true)
-	assert_true(view.previews())
-	assert_eq(view.rise_text(), "%d %% AB UNGEWÖHNLICH" % roundi(Stage.rise_at(1) * 100.0))
-	assert_true(view.is_better(1))
-	_seat(view, 0)
-	assert_false(view.previews())
-	assert_eq(view.shown_text(0), "0,1 %")
-	_seat(view, 0, 0)
-	assert_false(view.previews(), "eine Hand, die den Balken nicht füllt, ändert nichts")
 
 func test_a_fallen_piece_flashes_its_row() -> void:
 	var view := _view()

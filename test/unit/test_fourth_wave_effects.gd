@@ -4,6 +4,8 @@ extends GutTest
 ## Füllhorn, Pfandregal, Jackpotglocke, Politur, Stichel, Gießkanne, Härteofen und
 ## die Angebots-Sperren der Charms ohne ihr Spielzeug.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
+
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
 	typed.assign(values)
@@ -209,16 +211,16 @@ func test_the_deposit_shelf_names_itself_in_the_ceremony_entries():
 	assert_eq(String(entries[0]["charm_id"]), Charm.DEPOSIT_SHELF)
 	assert_eq(int(entries[0]["amount"]), 9)
 
-# --- Jackpotglocke und Überflieger: was eine Zuteilung zahlt -------------------------
+# --- Jackpotglocke und Überflieger: was der Turm an Charms zahlt -------------------------
 
-func test_the_bar_incomes_name_their_charm():
+func test_the_tower_incomes_name_their_charm():
 	var ids := _ids([Charm.JACKPOT_BELL, Charm.HORSESHOE, Charm.HIGH_FLYER, Charm.JACKPOT_BELL])
-	var paid := CharmEffects.bar_income_entries(ids, 2, 1)
+	var paid := CharmEffects.tower_income_entries(ids, 2, 1)
 	assert_eq(paid.map(func(e: Dictionary) -> int: return e["charm_index"]), [0, 2, 3])
 	assert_eq(int(paid[0]["amount"]), CharmEffects.JACKPOT_BELL_MONEY)
-	assert_eq(int(paid[1]["amount"]), 2 * CharmEffects.HIGH_FLYER_PER_LEVEL)
-	assert_eq(CharmEffects.bar_income_entries(ids, 1, 0).size(), 1, "ohne legendäres Stück schweigt die Glocke")
-	assert_true(CharmEffects.bar_income_entries(ids, 0, 0).is_empty())
+	assert_eq(int(paid[1]["amount"]), 2 * CharmEffects.HIGH_FLYER_PER_ROW)
+	assert_eq(CharmEffects.tower_income_entries(ids, 1, 0).size(), 1, "ohne legendäres Stück schweigt die Glocke")
+	assert_true(CharmEffects.tower_income_entries(ids, 0, 0).is_empty())
 
 # --- Quarz: Auslösungen der Seite ------------------------------------------------
 
@@ -226,7 +228,7 @@ func test_the_quartz_activations_land_in_the_score():
 	var plain := DiceScoring.score_category(PAIR, _d([5, 5]), NO_CHARMS, false,
 		_m([DieMaterial.QUARTZ, ""]), {}, {})
 	# Slot 0 zündet zweimal: eine Augenzahl mehr auf der Basis.
-	assert_eq(plain, (10 + 5 * 3) * 2)
+	assert_eq(plain, Pyramid.pays(5 * 3))
 
 # --- Härteofen: Seiten der Stufe 3 zahlen doppelt ------------------------------------
 
@@ -265,8 +267,8 @@ func test_the_kiln_crit_strikes_twice_instead_of_squaring_once():
 	var mats := _m([DieMaterial.GLASS, ""])
 	var plain := DiceScoring.score_category(PAIR, _d([5, 5]), NO_CHARMS, false, mats, {}, ctx)
 	var kiln := DiceScoring.score_category(PAIR, _d([5, 5]), _ids([Charm.KILN]), false, mats, {}, ctx)
-	assert_eq(plain, 20.0 * 2 * 5, "Glas III kritet mit der höchsten Ziffer")
-	assert_eq(kiln, 20.0 * 2 * 5 * 5)
+	assert_eq(plain, Pyramid.pays(10, 0, 5), "Glas III kritet mit der höchsten Ziffer")
+	assert_eq(kiln, Pyramid.pays(10, 0, 5 * 5))
 
 func test_the_breakdown_mirrors_the_doubled_material_steps():
 	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": DieMaterial.MAX_LEVEL, "eye_sum": 0}}}

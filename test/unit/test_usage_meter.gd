@@ -1,6 +1,7 @@
 extends GutTest
 ## UsageMeter: der Anteil jedes Dings an den Punkten einer Hand; Messen ändert weder Lauf noch Zufall.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
 const PAIR := DiceScoring.TWO_KIND
 
 func before_all() -> void:
@@ -55,13 +56,15 @@ func test_copies_count_once_and_together() -> void:
 func test_what_makes_the_combination_carries_it_whole() -> void:
 	assert_eq(_share(_measure([Charm.PENCIL_STUB], [2, 3]), "charm:pencil_stub"), 1.0)
 
-func test_modules_of_the_row_and_its_guests() -> void:
-	var layout := {2: [ComboPart.solder_joint()], 3: [ComboPart.series_resistor(), null, ComboPart.coin_validator()]}
-	var meter := _measure([], [2, 2], ComboPartEffects.with_guests(layout, {"part:solder_joint": 3}))
+func test_every_lit_module_is_measured() -> void:
+	var layout := Pyramid.layout({DiceScoring.FULL_HOUSE: ComboPart.solder_joint(), DiceScoring.THREE_KIND: ComboPart.series_resistor(),
+		DiceScoring.TWO_PAIR: ComboPart.coin_validator(), PAIR: ComboPart.relay()})
+	var meter := _measure([], [2, 2, 2, 3, 3], layout, {}, DiceScoring.FULL_HOUSE)
 	assert_gt(_share(meter, "part:solder_joint"), 0.0)
 	assert_gt(_share(meter, "part:series_resistor"), 0.0)
 	assert_eq(_share(meter, "part:coin_validator"), 0.0)
-	assert_eq(_measure([], [2, 2], layout).entries.keys(), ["part:series_resistor", "part:coin_validator"], "die Reihe darüber zählt nicht")
+	assert_false(meter.entries.has("part:relay"), "auf das Paar fällt kein Licht")
+	assert_eq(_measure([], [2, 2], layout).entries.keys(), ["part:relay"])
 
 func test_an_essence_counts_only_on_a_scored_die() -> void:
 	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.HALOGEN, 2: Essence.ARGON}}
@@ -79,13 +82,13 @@ func test_a_whole_run_measures_and_stays_untouched() -> void:
 	var run := GameRun.new()
 	run.owned_pool.assign([DieDefinition.standard()])
 	run.owned_charms.assign([Charm.house_joker(), Charm.rabbits_foot()])
-	run.combo_parts = {0: [ComboPart.relay()], 3: [ComboPart.counter_part()]}
+	run.combo_parts = Pyramid.layout({DiceScoring.SIX_KIND: ComboPart.relay(), PAIR: ComboPart.counter_part()})
 	run.owned_pool[0].essence_id = Essence.HELIUM
 	var ctx := run.charm_score_ctx()
 	ctx[DiceScoring.CTX_ESSENCES] = {0: Essence.HELIUM}
 	var ctx_before := ctx.duplicate(true)
 	var state := func() -> Array:
-		return [run.money, run.energy, run.combo_parts[3][0].counter, run.owned_pool[0].faces, run.charm_ids(), run.path_paid]
+		return [run.money, run.energy, ComboPartEffects.part_at(run.combo_parts, PAIR).counter, run.owned_pool[0].faces, run.charm_ids(), run.path_paid]
 	var before: Array = (state.call() as Array).duplicate(true)
 	seed(7)
 	var next := randi()
@@ -96,12 +99,16 @@ func test_a_whole_run_measures_and_stays_untouched() -> void:
 	assert_eq(ctx, ctx_before)
 	for key: String in ["charm:house_joker", "charm:rabbits_foot", "part:relay", "part:counter", "essence:helium"]:
 		assert_true(run.usage.seen.has(key), key)
-	assert_false(run.usage.entries.has("part:relay"), "die andere Reihe hat nicht gewertet")
+	assert_false(run.usage.entries.has("part:relay"), "die Spitze lag im Dunkeln")
 
 func test_worst_hand_time() -> void:
 	var charms := _s([Charm.HOUSE_JOKER, Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER, Charm.FRONT_RUNNER, Charm.METRONOME, Charm.STROBE,
 		Charm.BROADBAND, Charm.HIGH_STACKER, Charm.SMALL_FRY, Charm.LUCKY_CIGARETTES])
-	var layout := {0: [ComboPart.relay(), ComboPart.output_stage(), ComboPart.solder_joint(), ComboPart.series_resistor(), ComboPart.counter_part()]}
+	var by_key := {}
+	var made: Array[ComboPart] = [ComboPart.relay(), ComboPart.output_stage(), ComboPart.solder_joint(), ComboPart.series_resistor(), ComboPart.counter_part()]
+	for index in ComboRows.SLOTS:
+		by_key[ComboRows.ORDER[index]] = made[index % made.size()].instantiate()
+	var layout := Pyramid.layout(by_key)
 	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.ARGON, 1: Essence.HALOGEN, 2: Essence.HELIUM, 3: Essence.SOLAR_WIND, 4: Essence.XENON, 5: Essence.OZONE},
 		DiceScoring.CTX_PATHS: {"charm:rabbits_foot": 2, "charm:echo_chamber": 2}}
 	var dice := _d([6, 6, 6, 6, 6, 6])
@@ -113,5 +120,5 @@ func test_worst_hand_time() -> void:
 	var meter := UsageMeter.new()
 	start = Time.get_ticks_usec()
 	meter.measure(DiceScoring.SIX_KIND, dice, charms, mats, layout, ctx, total)
-	gut.p("UsageMeter, 10 Charms, 5 Module, 6 Essenzen: %.1f ms" % ((Time.get_ticks_usec() - start) / 1000.0))
+	gut.p("UsageMeter, 10 Charms, 12 Module, 6 Essenzen: %.1f ms" % ((Time.get_ticks_usec() - start) / 1000.0))
 	assert_eq(meter.entries.size(), 14)

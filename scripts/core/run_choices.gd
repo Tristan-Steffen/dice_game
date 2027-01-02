@@ -1,7 +1,7 @@
 class_name RunChoices
 ## Würfelt die WAHLEN nach einem Lauf, bucht nichts (docs/plan_aufwertungskarten_prestige.md, 1.2 und 1.3).
 
-## Jede dieser Marken bringt dem Lauf eine Wahl, sobald die Mitte ihr Level erreicht. Ungemessen.
+## Jede dieser Marken bringt dem Lauf eine Wahl, sobald der Hub so viele Lampen hat. Ungemessen.
 const MARKS: Array[int] = [10, 30, 60]
 ## Die Wahl, die der allererste Lauf auch ohne eine Marke bekommt.
 const FIRST_RUN := 0
@@ -16,10 +16,10 @@ const HELPER := "helper"
 const NEWCOMER := "newcomer"
 
 ## Die Marken, die ein Lauf erreicht hat: je Eintrag eine Wahl.
-static func earned(level: int, first_run := false) -> Array[int]:
+static func earned(lamps: int, first_run := false) -> Array[int]:
 	var out: Array[int] = []
 	for mark in MARKS:
-		if level >= mark:
+		if lamps >= mark:
 			out.append(mark)
 	if out.is_empty() and first_run:
 		out.append(FIRST_RUN)

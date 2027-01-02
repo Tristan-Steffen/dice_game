@@ -205,7 +205,7 @@ func test_granting_an_engraving_pack_ignores_nothing():
 func test_new_run_starts_with_empty_sockets():
 	var fresh := GameRun.new_run()
 	assert_eq(ComboPartEffects.part_count(fresh.parts_of(ComboRows.row_of(DiceScoring.FULL_HOUSE))), 0)
-	assert_eq(fresh.free_socket_count(), 20, "vier Reihen zu fünf Plätzen")
+	assert_eq(fresh.free_socket_count(), ComboRows.SLOTS, "je Kombination einer")
 
 # --- Pakete (Kauf, Lager, Öffnen) ------------------------------------------------
 

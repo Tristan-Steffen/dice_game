@@ -36,11 +36,10 @@ func _install(patch_id: String, n := 1, rarity := Patch.Rarity.COMMON) -> void:
 	for i in n:
 		run.rig.install(Patch.make(patch_id, rarity))
 
-## Etappe mit fernem Ziel, ohne Stücke und Regeln.
-func _begin(goal := 100000) -> void:
+## Etappe ohne Beute in den Reihen.
+func _begin() -> void:
 	engine.begin_stage()
 	Drive.strip(run)
-	Drive.set_goal(run, goal)
 
 ## Der erste freie Block.
 func _first_throw() -> Dictionary:
@@ -50,9 +49,9 @@ func _first_throw() -> Dictionary:
 				break
 	return engine.throw()
 
-func _hand(bar := 0) -> void:
+func _hand() -> void:
 	_first_throw()
-	engine.take(engine.best_selection(), bar)
+	engine.take(engine.best_selection())
 
 func _win_stage() -> Dictionary:
 	return Drive.win(run)
@@ -108,7 +107,7 @@ func test_stages_offer_expansions_then_patches_then_firmware() -> void:
 	assert_true(run.firmware_offers.is_empty())
 	run.take_pot()
 	_win_stage()
-	assert_true(run.expansion_offers.is_empty() and run.firmware_offers.is_empty(), "Etappe 5 ist das Finale")
+	assert_true(run.expansion_offers.is_empty() and run.firmware_offers.is_empty(), "danach kommt keine Wahl mehr")
 
 func test_shader_runtime_and_recursion_need_their_material() -> void:
 	for i in 20:
@@ -212,31 +211,19 @@ func test_wraparound_flips_at_the_exact_limit_once_per_leg() -> void:
 
 # --- Topf ---
 
-func test_maintenance_pays_each_cleared_round() -> void:
+func test_maintenance_pays_each_cleared_stage() -> void:
 	_install(Patch.MAINTENANCE, 1)
-	var r := run.round_cleared_income()
-	assert_eq(int(r["keep"]), 2)
-	assert_eq(run.money, GameRun.STAGE_INCOME + 2)
-
-func test_cold_storage_keeps_the_loot() -> void:
-	_install(Patch.COLD_STORAGE)
-	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
-	var f := run.book_fumble(false)
-	assert_true((f["loot_lost"] as Array).is_empty())
-	assert_eq(run.pot.loot.size(), 1, "die Beute bleibt")
-	Drive.begin(run)
-	_win_stage()
-	assert_true(run.pot_payout_pending, "nach der Etappe wird er genommen")
-	assert_false(run.take_pot().is_empty())
+	assert_eq(run.round_cleared_income(), {"money": 2, "keep": 2})
+	assert_eq(run.money, 2)
 
 # --- Fumble: Rollback, Undo, Fork ---
 
-func test_rollback_restores_the_table_and_keeps_the_pot() -> void:
+func test_rollback_restores_the_table_and_keeps_the_started_row() -> void:
 	_fixed_pool(5)
 	run.rig.add(Expansion.ROLLBACK)
 	_begin()
 	_hand()
-	var points := float(run.stage.bars[0]["points"])
+	run.stage.tower.value = 100.0
 	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
 	var loot := run.pot.loot.duplicate()
 	_first_throw()
@@ -249,13 +236,13 @@ func test_rollback_restores_the_table_and_keeps_the_pot() -> void:
 	assert_eq(engine.faces, faces)
 	assert_eq(engine.selected.slice(0, 2), [true, true], "die gehaltenen Würfel bleiben gehalten")
 	assert_true(engine.has_rolled, "die Hand läuft weiter")
-	assert_eq(float(run.stage.bars[0]["points"]), points, "die Punkte stehen")
-	assert_eq(run.pot.loot, loot, "ein verziehener Fumble nimmt keine Beute")
+	assert_eq(run.stage.tower.value, 100.0, "ein verziehener Fumble löscht keine Lampe")
+	assert_eq(run.pot.loot, loot, "die Beute bleibt")
 	assert_eq(run.farkle_count, 0, "kein Fumble")
 	result = engine.throw(_s([0, 1]))
 	assert_true(result["fumble"], "der zweite zählt ganz")
 	assert_eq(run.farkle_count, 1)
-	assert_eq(float(run.stage.bars[0]["points"]), points, "Fumbles kosten nie Punkte")
+	assert_eq([run.stage.tower.value, run.pot.loot], [0.0, loot], "jetzt geht die angefangene Reihe aus")
 
 func test_manual_undo_costs_nothing_and_a_fumble_after_it_counts() -> void:
 	_fixed_pool(5)
@@ -370,7 +357,7 @@ func test_loop_counter_fires_the_whole_hand_on_a_hot_swap() -> void:
 func test_a_whole_run_ends_with_its_twelfth_stage() -> void:
 	seed(31)
 	for n in Stage.LAST_STAGE:
-		_fixed_pool(600 * int(pow(100, n / Stage.STAGES_PER_GOAL)))  # jedes Viertel verlangt mehr
+		_fixed_pool(600 * int(pow(10000, n / Stage.PER_QUARTER)))  # jeder Boss ist länger
 		assert_true(engine.begin_stage(), "Etappe %d" % (n + 1))
 		Drive.strip(run)
 		if run.call_pending():
@@ -380,9 +367,7 @@ func test_a_whole_run_ends_with_its_twelfth_stage() -> void:
 		var guard := 0
 		while not engine.stage_over() and guard < 40:
 			guard += 1
-			if run.stage.goal_stage and engine.finish_stage():
-				break
-			_hand(Stage.CENTER if run.stage.goal_stage else Stage.AMOUNT)
+			_hand()
 		var finished := engine.finish()
 		assert_true(finished.get("won", false), "Etappe %d geschafft" % (n + 1))
 		if not finished.get("won", false):

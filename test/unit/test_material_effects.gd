@@ -5,6 +5,8 @@ extends GutTest
 ## Seit dem Kanten-Umbau gibt es nur noch SEITEN-Materialien; was den Würfel
 ## mehrfach auslöst, ist Essenz-Land.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
+
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
 	typed.assign(values)
@@ -257,30 +259,29 @@ func test_multiple_bone_faces_each_grow():
 # --- Einrechnung in DiceScoring ---------------------------------------------------
 
 func test_ruby_raises_pair_score():
-	# Paar Fünfer: Basis (10 Punkte + 10 Augen), Mult 2 -> 40.
-	# Mit Rubin auf einer Paar-Seite: Mult 6 -> 120.
+	# Paar Fünfer; Rubin auf einer Paar-Seite: +4 Mult.
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var plain: int = DiceScoring.best_hand(dice)["score"]
 	var with_ruby: int = DiceScoring.best_hand(dice, NO_CHARMS, false, _m([DieMaterial.RUBY, "", "", "", "", ""]))["score"]
-	assert_eq(plain, 40)
-	assert_eq(with_ruby, 120, "(10+5+5) × (2+4)")
+	assert_eq(plain, int(Pyramid.pays(10)))
+	assert_eq(with_ruby, int(Pyramid.pays(10, 4)))
 
 func test_ruby_outside_combo_changes_nothing():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var score: int = DiceScoring.best_hand(dice, NO_CHARMS, false, _m(["", "", DieMaterial.RUBY, "", "", ""]))["score"]
-	assert_eq(score, 40, "Rubin auf der 1 (unbeteiligt) wirkt nicht")
+	assert_eq(score, int(Pyramid.pays(10)), "Rubin auf der 1 (unbeteiligt) wirkt nicht")
 
 func test_amber_raises_base_of_pair():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var score: int = DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, _m([DieMaterial.AMBER, "", "", "", "", ""]))
-	assert_eq(score, 90, "(10+5+5+20+5) × 2")
+	assert_eq(score, int(Pyramid.pays(35)), "5+5+20+5 auf der Basis")
 
 func test_glass_crit_flows_through_best_hand():
-	# Paar Sechser: Basis (10+12), Mult 2 -> 44. Glas auf einer Paar-Seite: Krit ×2.
+	# Paar Sechser. Glas auf einer Paar-Seite: Krit ×2.
 	var dice := _d([6, 6, 1, 2, 3, 5])
 	var glass_first := _m([DieMaterial.GLASS, "", "", "", "", ""])
-	assert_eq(DiceScoring.best_hand(dice)["score"], 44)
-	assert_eq(DiceScoring.best_hand(dice, NO_CHARMS, false, glass_first)["score"], 88, "(10+6+6) × (2 ×2)")
+	assert_eq(DiceScoring.best_hand(dice)["score"], Pyramid.pays(12))
+	assert_eq(DiceScoring.best_hand(dice, NO_CHARMS, false, glass_first)["score"], Pyramid.pays(12, 0, 2))
 
 func test_best_hand_mult_field_includes_material_bonus():
 	var dice := _d([5, 5, 1, 2, 3, 6])
@@ -343,11 +344,11 @@ func test_amber_levels_flow_through_the_score():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.AMBER, "", "", "", "", ""])
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 1)),
-		90.0, "(10+5+5+25) × 2")
+		Pyramid.pays(35), "5+5+25 auf der Basis")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2)),
-		140.0, "(10+5+5+50) × 2")
+		Pyramid.pays(60), "5+5+50 auf der Basis")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 3)),
-		90.0, "(10+5+5+25) × 2")
+		Pyramid.pays(35), "5+5+25 auf der Basis")
 
 func test_ruby_at_every_level_never_crits():
 	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, NO_CHARMS, 1), 4)
@@ -369,11 +370,11 @@ func test_ruby_levels_flow_through_the_score():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.RUBY, "", "", "", "", ""])
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 1)),
-		120.0, "20 × (2 + 4)")
+		Pyramid.pays(10, 4), "+4 Mult")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2)),
-		240.0, "20 × (2 + 10)")
+		Pyramid.pays(10, 10), "+10 Mult")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 3)),
-		140.0, "20 × (2 + 5)")
+		Pyramid.pays(10, 5), "+5 Mult")
 
 func test_glass_crits_on_every_level():
 	assert_eq(MaterialEffects.mult_once_for(DieMaterial.GLASS, 5, NO_CHARMS, 1), 0, "Glas addiert nie")
@@ -388,11 +389,11 @@ func test_glass_levels_flow_through_the_score():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 1)),
-		80.0, "20 × (2 ×2)")
+		Pyramid.pays(10, 0, 2), "×2")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2)),
-		120.0, "20 × (2 ×3)")
+		Pyramid.pays(10, 0, 3), "×3")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 3)),
-		200.0, "20 × (2 ×5)")
+		Pyramid.pays(10, 0, 5), "×5")
 
 ## Eine Seite trägt genau EIN Material - also höchstens ein Material-Krit.
 func test_only_glass_can_crit():
@@ -403,11 +404,11 @@ func test_only_glass_can_crit():
 
 func test_material_crit_fires_at_its_own_die_not_at_the_end():
 	# Glas auf Slot 0 (Krit ×2), Rubin auf Slot 1 (+4 Mult danach).
-	# Feuerte der Krit erst am Ende, wäre es (2+4)×2 = 12 statt 8.
+	# Feuerte der Krit erst am Ende, schlüge er auch auf den Rubin.
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.GLASS, DieMaterial.RUBY, "", "", "", ""])
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats)
-	assert_eq(score, 160.0, "20 × (2 ×2 + 4)")
+	assert_eq(score, Pyramid.pays(10, 0, 2, 4), "erst ×2, dann +4")
 
 func test_the_material_crit_lands_in_the_die_phase_beherit_only_after_it():
 	# Glas-Krit ×2 am Kombi-Mult, dann Rubin +4 - und ERST in der
@@ -535,9 +536,9 @@ func test_the_kiln_strikes_the_glass_crit_twice_on_level_three():
 	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
 	var kiln := _ids([Charm.KILN])
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, kiln, false, mats, {}, _ctx_lvl(0, 2)),
-		120.0, "Stufe 2: ein Schlag ×3")
+		Pyramid.pays(10, 0, 3), "Stufe 2: ein Schlag ×3")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, kiln, false, mats, {}, _ctx_lvl(0, 3)),
-		1000.0, "Stufe 3: zwei Schläge ×5")
+		Pyramid.pays(10, 0, 5 * 5), "Stufe 3: zwei Schläge ×5")
 
 # Firnis: eine Stufe höher in der Wertung, höchstens 3.
 
@@ -561,20 +562,20 @@ func test_quartz_activations_per_level():
 	assert_eq(MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 0), 0)
 
 func test_quartz_fires_the_face_again_in_the_score():
-	# Paar Fünfer, Quarz II auf Slot 0: die Seite zählt dreimal - (10 + 5 × 3 + 5) × 2.
+	# Paar Fünfer, Quarz II auf Slot 0: die Seite zählt dreimal - 5 × 3 + 5 Augen.
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.QUARTZ, "", "", "", "", ""])
 	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2}}}
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx), 60.0)
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats), 50.0, "Stufe 1: zweimal")
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx), Pyramid.pays(20))
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats), Pyramid.pays(15), "Stufe 1: zweimal")
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx)
-	assert_eq(float(breakdown["total"]), 60.0, "die Schrittliste zählt dieselben Zündungen")
+	assert_eq(float(breakdown["total"]), Pyramid.pays(20), "die Schrittliste zählt dieselben Zündungen")
 	assert_eq(_firings(breakdown["die_steps"][0]).size(), 3)
 
 func test_varnish_lifts_the_quartz_too():
 	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 1}}, DiceScoring.CTX_ESSENCES: {0: Essence.VARNISH}}
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), NO_CHARMS, false,
-		_m([DieMaterial.QUARTZ, "", "", "", "", ""]), {}, ctx), 60.0)
+		_m([DieMaterial.QUARTZ, "", "", "", "", ""]), {}, ctx), Pyramid.pays(20))
 
 func test_quartz_stacks_with_a_retrigger_charm():
 	assert_eq(MaterialEffects.face_trigger_count(6, _ids([Charm.RABBITS_FOOT]),
@@ -699,7 +700,7 @@ func test_a_single_activation_is_unchanged_by_the_running_value():
 	# Ohne zweite Auslösung darf der Wertwandel nichts verschieben.
 	var mats := _m([DieMaterial.BONE, "", "", "", "", ""])
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 4]), NO_CHARMS, false, mats)
-	assert_eq(score, (10 + 5 + 5) * 2)
+	assert_eq(score, Pyramid.pays(5 + 5))
 
 ## Alle Zündungen eines Würfel-Schritts, über die Trigger-Gruppen hinweg.
 func _firings(step: Dictionary) -> Array:
@@ -713,14 +714,14 @@ func test_the_second_activation_counts_the_grown_bone():
 	var mats := _m([DieMaterial.BONE, "", "", "", "", ""])
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 4]),
 		NO_CHARMS, false, mats, {}, _argon(0))
-	assert_eq(score, float((10 + 5 + 8 + 5) * 2))
+	assert_eq(score, Pyramid.pays(5 + 8 + 5))
 
 func test_the_second_activation_counts_the_shrunken_glass():
 	# Basis zählt 6 dann 4 (−20 %, aufgerundet 2); jede Zündung kritet ×2.
 	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([6, 6, 1, 2, 3, 4]),
 		NO_CHARMS, false, mats, {}, _argon(0))
-	assert_eq(score, float((10 + 6 + 4 + 6) * (2 * 2 * 2)))
+	assert_eq(score, Pyramid.pays(6 + 4 + 6, 0, 2 * 2))
 
 func test_preview_and_take_agree_on_a_growing_bone():
 	# Vorschau (best_hand) und Nahme (score_category) laufen durch dieselbe
@@ -738,7 +739,7 @@ func test_the_running_value_rides_the_physical_face_not_the_transform():
 	var ids := _ids([Charm.SILVER_DOLLAR])
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5, 3, 4, 1, 2]),
 		ids, false, mats, {}, _argon(0))
-	assert_eq(score, float((10 + 6 + 8 + 6) * 2))
+	assert_eq(score, Pyramid.pays(6 + 8 + 6))
 
 func test_breakdown_carries_the_value_of_every_activation():
 	var mats := _m([DieMaterial.BONE, "", "", "", "", ""])

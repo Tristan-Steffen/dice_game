@@ -33,7 +33,7 @@ func test_a_press_dips_and_returns() -> void:
 	assert_almost_eq((key.get_node("Kappe") as Node3D).position.y, 0.0, 0.001)
 
 func test_the_keys_fit_the_corners_of_the_frame() -> void:
-	assert_lt(PitKeyBody.HALF.x * 2.0 + PitKeyBody.SEAM_GROW * 2.0, DicePit.PIT_HALF_X - DicePit.OPEN_HALF_X + 1.6)
+	assert_lt(PitKeyBody.HALF.x * 2.0 + PitKeyBody.SEAM_GROW * 2.0, DicePit.RAIL + 1.6)
 	assert_lt(PitKeyBody.HALF.y, 2.1, "nur so breit wie ihr Wort")
 
 ## NEHMEN wird zwischen den Händen BEENDEN: dieselbe Taste, die Schrift paßt sich an.

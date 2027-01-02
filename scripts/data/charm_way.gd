@@ -43,7 +43,7 @@ const CATALOG := {
 	DRINK_BIG: {"charm": Charm.FREE_DRINK, "rarity": Charm.RARITY_RARE, "light": LIGHT_BASE, "value": 200,
 		"text": "+{v} Basispunkte.", "short": "+{v} Basis"},
 	DRINK_LEVEL: {"charm": Charm.FREE_DRINK, "rarity": Charm.RARITY_EPIC, "light": LIGHT_BASE, "value": 30, "more": 25,
-		"text": "+{v} Basispunkte, dazu +{c} je Level des Laufs.", "short": "+{v} Basis, +{c} je Level des Laufs"},
+		"text": "+{v} Basispunkte, dazu +{c} je Lampe im Hub.", "short": "+{v} Basis, +{c} je Lampe im Hub"},
 	BROADBAND_BASE: {"charm": Charm.BROADBAND, "rarity": Charm.RARITY_RARE, "light": LIGHT_BASE, "value": 25,
 		"text": "+{v} Basispunkte je Würfel der Kombination.", "short": "+{v} Basis je Würfel"},
 	BROADBAND_MULT: {"charm": Charm.BROADBAND, "rarity": Charm.RARITY_EPIC, "light": LIGHT_MULT, "value": 5, "more": 4,

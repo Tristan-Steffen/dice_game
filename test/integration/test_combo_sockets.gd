@@ -1,5 +1,5 @@
 extends GutTest
-## Die STECKPLÄTZE am Tisch: Modul-Paket im Laden, die Belegung an den Plätzen der Reihe, der Weg aus pending_parts in einen Platz, Tausch und
+## Die STECKPLÄTZE am Tisch: Modul-Paket im Laden, der Platz jeder Platte der Pyramide, der Weg aus pending_parts in einen Platz, Tausch und
 ## Umstecken nur im Bearbeitungs-Fenster, die Ware des Schwarzmarkts und das Feld.
 
 var run: GameRun
@@ -8,12 +8,12 @@ func before_each() -> void:
 	run = GameRun.new_run()
 	run.money = 200
 
-## Eine Reihe in ihrer echten Tischgröße und Lage.
-func _view(row := 0) -> ComboRowView:
+## Eine Ebene in ihrer echten Lage; 3 trägt drei Plätze.
+func _view(row := 3) -> ComboRowView:
 	var view := ComboRowView.new()
 	add_child_autofree(view)
 	view.rotation.y = -PI / 2.0
-	view.setup(row, 25.85, 3.36)
+	view.setup(row)
 	return view
 
 func _sync(view: ComboRowView) -> void:
@@ -43,9 +43,9 @@ func test_the_shop_can_lay_out_a_module_pack() -> void:
 func test_the_module_has_one_size_everywhere() -> void:
 	assert_eq(ComboPartBody.SIDE, maxf(ComboPartBody.HULL.x, ComboPartBody.HULL.y), "die lange Kante")
 	var view := _view()
-	_plug(ComboPart.relay(), 0, 0)
+	_plug(ComboPart.relay(), 3, 0)
 	_sync(view)
-	assert_almost_eq(view.slot_body(0).global_basis.get_scale().x, 1.0, 0.001, "in der Reihe in seiner einen Größe")
+	assert_almost_eq(view.slot_body(0).global_basis.get_scale().x, 1.0, 0.001, "auf der Platte in seiner einen Größe")
 
 # --- Die Plätze ------------------------------------------------------------------
 
@@ -60,33 +60,31 @@ func test_every_row_shows_its_slots() -> void:
 
 func test_the_row_shows_the_instance_of_the_run() -> void:
 	var view := _view()
-	_plug(ComboPart.relay(), 0, 4)
+	_plug(ComboPart.relay(), 3, 2)
 	_sync(view)
-	assert_eq(view.socket_part(4), run.parts_of(0)[4], "auch der fünfte Platz")
-	assert_eq(view.slot_body(4).part, run.parts_of(0)[4])
+	assert_eq(view.socket_part(2), run.parts_of(3)[2])
+	assert_eq(view.slot_body(2).part, run.parts_of(3)[2])
 	assert_null(view.socket_part(0))
 
-func test_the_slots_start_at_the_same_edge_in_every_row() -> void:
+func test_every_plate_carries_one_socket_at_its_right() -> void:
 	for row in ComboRows.ROWS:
 		var view := _view(row)
-		assert_almost_eq(view.slot_center(0).x, _view(0).slot_center(0).x, 0.0001)
 		for slot in view.socket_count():
 			var at := view.to_local(view.slot_world(slot))
 			assert_almost_eq(at.y, 0.0, 0.001, "der Platz liegt auf dem Tisch")
-			assert_gt(at.x - ComboPartBody.HULL.x * 0.5, view.seam_x(), "rechts der Anzeige")
-			assert_lt(at.x + ComboPartBody.HULL.x * 0.5, 25.85 * 0.5, "im Gehäuse")
-	assert_gt(ComboRowView.PITCH, ComboPartBody.HULL.x, "die Module berühren sich nicht")
-	assert_lt(ComboPartBody.HULL.y, 3.36, "und passen in die Tiefe der Reihe")
+			assert_gt(at.x - ComboPartBody.HULL.x * 0.5, ComboRowView.text_rect(row, slot).end.x, "rechts der Schrift")
+			assert_lt(at.x + ComboPartBody.HULL.x * 0.5, ComboRowView.plate_rect(row, slot).end.x, "auf der Platte")
+	assert_lt(ComboPartBody.HULL.y, ComboRowView.DEEP, "und paßt in ihre Tiefe")
 
 func test_a_module_stands_upright_in_the_picture() -> void:
 	var view := _view()
-	_plug(ComboPart.relay(), 0, 0)
+	_plug(ComboPart.relay(), 3, 0)
 	_sync(view)
 	assert_almost_eq(view.slot_body(0).global_basis.x.x, 1.0, 0.001, "lokal +X zeigt Bild-oben")
 
 func test_a_plugged_module_drops_onto_its_place() -> void:
 	var view := _view()
-	_plug(ComboPart.relay(), 0, 2)
+	_plug(ComboPart.relay(), 3, 2)
 	_sync(view)
 	var body := view.slot_body(2)
 	assert_eq(body.position, Vector3.ZERO, "es steht auf seinem Platz")
@@ -97,25 +95,25 @@ func test_a_plugged_module_drops_onto_its_place() -> void:
 
 func test_a_merge_brings_a_new_body() -> void:
 	var view := _view()
-	_plug(ComboPart.relay(), 0, 0)
+	_plug(ComboPart.relay(), 3, 0)
 	_sync(view)
 	var before := view.slot_body(0)
 	run.stash_part(ComboPart.relay())
-	assert_true(run.install_pending_part(0, 0))
+	assert_true(run.install_pending_part(3, 0))
 	_sync(view)
 	assert_ne(view.slot_body(0), before, "ein neues Exemplar, ein neuer Körper")
 	assert_eq(view.slot_body(0).part.level, 2)
-	assert_eq(view.slot_body(0).part, run.parts_of(0)[0])
+	assert_eq(view.slot_body(0).part, run.parts_of(3)[0])
 
 func test_the_same_layout_keeps_its_bodies() -> void:
 	var view := _view()
-	_plug(ComboPart.relay(), 0, 0)
+	_plug(ComboPart.relay(), 3, 0)
 	_sync(view)
 	var before := view.slot_body(0)
 	_sync(view)
 	assert_eq(view.slot_body(0), before)
 
-func test_the_pick_bodies_name_line_and_slot() -> void:
+func test_the_pick_bodies_name_plate_and_slot() -> void:
 	var slots := 0
 	for row in ComboRows.ROWS:
 		var view := _view(row)
@@ -128,39 +126,35 @@ func test_the_pick_bodies_name_line_and_slot() -> void:
 				lines.append(pick["key"])
 			else:
 				slots += 1
-				assert_eq(pick["key"], "", "ein Platz nennt keine Kombination")
-		assert_eq(lines, ComboRows.keys_of(row), "je Zeile ihre Kombination")
-	assert_eq(slots, 20)
+				assert_eq(pick["key"], ComboRows.key_at(row, pick["slot"]), "ein Platz gehört seiner Kombination")
+		assert_eq(lines, ComboRows.keys_of(row), "je Platte ihre Kombination")
+	assert_eq(slots, ComboRows.SLOTS)
 	assert_eq(ComboRowView.pick_of(null), {})
 
-func test_a_ray_finds_every_line_and_every_slot() -> void:
-	var rows := Node3D.new()
-	add_child_autofree(rows)
+func test_a_ray_finds_every_plate_and_every_slot() -> void:
 	var views: Array[ComboRowView] = []
 	for row in ComboRows.ROWS:
 		var view := _view(row)
-		view.position.x = -float(row) * 3.78
+		view.position.x = -ComboRowView.row_mid(row)
 		views.append(view)
 	await wait_physics_frames(3)
-	var space := rows.get_world_3d().direct_space_state
+	var space := views[0].get_world_3d().direct_space_state
 	for view in views:
-		for slot in range(-ComboRowView.LINES, view.socket_count()):
-			var at := view.slot_world(slot) if slot >= 0 \
-				else view.to_global(Vector3(-6.0, 0.0, ComboRowView.line_z(slot + ComboRowView.LINES, 3.36)))
-			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 20.0,
-				at + Vector3.DOWN, ComboRowView.PICK_LAYER))
-			var want := {"row": view.row, "slot": maxi(slot, -1),
-				"key": "" if slot >= 0 else ComboRows.keys_of(view.row)[slot + ComboRowView.LINES]}
-			assert_eq(ComboRowView.pick_of(hit.get("collider")), want)
+		for plate in view.socket_count():
+			for slot in [-1, plate]:
+				var at: Vector3 = view.slot_world(plate) if slot >= 0 else view.to_global(view.plate_center(plate))
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 20.0,
+					at + Vector3.DOWN, ComboRowView.PICK_LAYER))
+				assert_eq(ComboRowView.pick_of(hit.get("collider")), {"row": view.row, "slot": slot, "key": ComboRows.key_at(view.row, plate)})
 
 func test_beckon_marks_free_and_swappable_sockets() -> void:
 	var view := _view()
-	_plug(ComboPart.series_resistor(), 0, 0)
+	_plug(ComboPart.series_resistor(), 3, 0)
 	_sync(view)
 	view.set_socket_beckon(true, false)
 	assert_false(view.socket_beckons(0), "belegt ruft nur im Bearbeitungs-Fenster")
-	assert_true(view.socket_beckons(4))
-	assert_false(view.socket_beckons(5), "einen sechsten Platz gibt es nicht")
+	assert_true(view.socket_beckons(2))
+	assert_false(view.socket_beckons(3), "einen vierten Platz gibt es nicht")
 	view.set_socket_beckon(true, true)
 	assert_true(view.socket_beckons(0))
 
@@ -178,23 +172,23 @@ func test_beckon_and_hover_light_the_rim_of_a_place() -> void:
 
 # --- Der EINBAU ------------------------------------------------------------------
 
-func test_a_tap_on_the_line_takes_the_first_free_socket() -> void:
-	_plug(ComboPart.series_resistor(), 0, 0)
+func test_a_tap_on_the_plate_takes_the_first_free_socket() -> void:
+	_plug(ComboPart.series_resistor(), 3, 0)
 	run.stash_part(ComboPart.starter())
-	var target := run.install_target(0, -1, false)
-	assert_eq(target, 1, "die Reihe gibt ihren ersten freien Platz")
-	assert_true(run.install_pending_part(0, target))
+	var target := run.install_target(3, -1, false)
+	assert_eq(target, 1, "die Ebene gibt ihren ersten freien Platz")
+	assert_true(run.install_pending_part(3, target))
 	assert_true(run.pending_parts.is_empty())
-	assert_eq(run.parts_of(0)[1].id, ComboPart.STARTER)
+	assert_eq(run.parts_of(3)[1].id, ComboPart.STARTER)
 
 func test_an_occupied_socket_swaps_only_in_the_edit_window() -> void:
-	_plug(ComboPart.series_resistor(), 0, 0)
+	_plug(ComboPart.series_resistor(), 3, 0)
 	run.stash_part(ComboPart.relay())
-	assert_eq(run.install_target(0, 0, false), -1, "mitten in der Runde kein Tausch")
-	assert_eq(run.install_target(0, 1, false), 1, "ein freier Platz geht immer")
-	assert_eq(run.install_target(0, 0, true), 0, "im Laden tauscht der Tipp")
-	run.install_pending_part(0, 0)
-	assert_eq(run.parts_of(0)[0].id, ComboPart.RELAY)
+	assert_eq(run.install_target(3, 0, false), -1, "mitten in der Runde kein Tausch")
+	assert_eq(run.install_target(3, 1, false), 1, "ein freier Platz geht immer")
+	assert_eq(run.install_target(3, 0, true), 0, "im Laden tauscht der Tipp")
+	run.install_pending_part(3, 0)
+	assert_eq(run.parts_of(3)[0].id, ComboPart.RELAY)
 	assert_eq(run.pending_parts[0].id, ComboPart.SERIES_RESISTOR, "das alte wird der nächste Einbau")
 
 func test_a_full_table_waits_outside_the_edit_window() -> void:
@@ -205,17 +199,17 @@ func test_a_full_table_waits_outside_the_edit_window() -> void:
 
 # --- UMSTECKEN -------------------------------------------------------------------
 
-func test_moving_a_part_reaches_both_rows() -> void:
-	var a := _view(0)
-	var b := _view(1)
-	_plug(ComboPart.relay(), 0, 0)
+func test_moving_a_part_reaches_both_levels() -> void:
+	var a := _view(3)
+	var b := _view(4)
+	_plug(ComboPart.relay(), 3, 0)
 	_sync(a)
 	_sync(b)
 	a.set_socket_lifted(0)
 	assert_eq(a.socket_lifted(), 0, "in der Hand zeigt der Platz leer")
 	assert_false(a.slot_body(0).visible)
-	assert_false(run.move_part(0, 0, 1, 2, false), "außerhalb des Fensters nichts")
-	assert_true(run.move_part(0, 0, 1, 2, true))
+	assert_false(run.move_part(3, 0, 4, 2, false), "außerhalb des Fensters nichts")
+	assert_true(run.move_part(3, 0, 4, 2, true))
 	a.set_socket_lifted(-1)
 	_sync(a)
 	_sync(b)
@@ -276,7 +270,7 @@ func test_a_full_table_sells_a_part_only_in_the_edit_window() -> void:
 # --- Die Wertung ---------------------------------------------------------------
 
 func test_a_scoring_part_flashes_its_place_and_fades() -> void:
-	_plug(ComboPart.amplifier_tube(), 0, 1)
+	_plug(ComboPart.amplifier_tube(), 3, 1)
 	var view := _view()
 	_sync(view)
 	var body := view.slot_body(1)
@@ -302,7 +296,7 @@ func test_flashing_an_empty_or_foreign_socket_is_harmless() -> void:
 	assert_eq(view.socket_flash(99), 0.0)
 
 func test_a_resting_module_glows_bright_and_flashes_full() -> void:
-	_plug(ComboPart.relay(), 0, 0)
+	_plug(ComboPart.relay(), 3, 0)
 	var view := _view()
 	_sync(view)
 	var body := view.slot_body(0)
@@ -312,15 +306,15 @@ func test_a_resting_module_glows_bright_and_flashes_full() -> void:
 	await wait_frames(1)
 	assert_gt(body.light_energy(), ComboPartBody.LIGHT_ENERGY, "feuernd voll")
 
-func test_the_module_reads_the_state_of_its_row() -> void:
-	_plug(ComboPart.counter_part(), 0, 0)
-	_plug(ComboPart.series_terminal(), 0, 1)
-	run.parts_of(0)[0].counter = 4
+func test_the_module_reads_the_state_of_its_place() -> void:
+	_plug(ComboPart.counter_part(), 3, 0)
+	_plug(ComboPart.series_terminal(), 3, 1)
+	run.parts_of(3)[0].counter = 4
 	var view := _view()
 	_sync(view)
 	assert_eq(view.slot_body(0).digits_text(), "005")
-	assert_eq(view.slot_body(1).lit_state_parts(), 2, "die Reihenklemme zählt die Module der Reihe")
-	view.set_part_context({"first_hand": false})
+	view.set_part_context({"first_hand": false}, [{"row_parts": 1}, {"row_parts": 2}, {"row_parts": 0}])
+	assert_eq(view.slot_body(1).lit_state_parts(), 2, "die Reihenklemme zählt die getroffenen Module")
 	assert_false(bool(view.slot_body(0).state().get("first_hand", true)), "der Kontext erreicht das Modul")
 
 # --- Das Feld des Clusters ------------------------------------------------------------------
@@ -340,26 +334,33 @@ func _screen() -> TableScreen:
 	screen.attach_to(mesh)
 	return screen
 
-func test_the_card_stands_flush_left_with_the_slot_machines() -> void:
-	var screen := _screen()
-	var pit := Rect2(1801.5, 1304.8, 1071.0, 570.0)
-	screen.place_combo_cluster(Vector2(1000, 1500), pit)
-	assert_almost_eq(screen.cluster_rect.position.x, screen.cluster_anchor_rect.position.x, 0.01,
-		"Kartenrand links bündig mit den Automaten")
-	assert_gt(screen.cluster_rect.position.x, 0.0, "nichts über den linken Rand")
-	assert_lte(screen.cluster_rect.end.y, pit.end.y + TableScreen.CLUSTER_PADDING + 0.01, "nichts unter die Grube")
-	for rect in screen.combo_row_rects():
-		assert_lte(rect.end.x, pit.position.x - TableScreen.PIT_SIDE_GAP + 0.01, "nie näher an der Grube als die Fuge")
-		assert_true(rect.position.y >= pit.position.y and rect.end.y <= pit.end.y, "so hoch wie die Grube")
+const PIT := Rect2(1801.5, 1304.8, 1071.0, 570.0)
 
-func test_the_rows_share_the_field_without_touching() -> void:
+func _seated() -> TableScreen:
 	var screen := _screen()
-	screen.place_combo_cluster(Vector2(1000, 1500), Rect2(1801.5, 1304.8, 1071.0, 570.0))
-	var rects := screen.combo_row_rects()
-	assert_eq(rects.size(), ComboRows.ROWS)
-	for i in range(1, rects.size()):
-		assert_gt(rects[i].position.y, rects[i - 1].end.y)
-		assert_eq(rects[i].size, rects[0].size, "alle gleich lang und tief")
-	for key: String in DiceScoring.HAND_PRIORITY:
-		var cell: ComboCellView = screen.combo_cells[key]
-		assert_true(rects[ComboRows.row_of(key)].grow(1.0).encloses(Rect2(cell.position, cell.size)), "%s liegt in seiner Reihe" % key)
+	screen.place_combo_cluster(Vector2(1000, 1500), PIT)
+	return screen
+
+func test_the_pyramid_ends_beside_the_pit() -> void:
+	var screen := _seated()
+	assert_almost_eq(screen.cluster_rect.position.x, screen.cluster_anchor_rect.position.x, 0.01, "links bündig mit dem Schwarzmarkt")
+	assert_gt(screen.cluster_rect.position.x, 0.0, "nichts über den linken Rand")
+	assert_lte(screen.cluster_rect.end.y, PIT.end.y + TableScreen.CLUSTER_PADDING + 0.01, "nichts unter die Grube")
+	for rect in screen.combo_row_rects():
+		assert_lte(rect.end.x, PIT.position.x - TableScreen.PIT_SIDE_GAP + 0.01, "nie näher an der Grube als die Fuge")
+
+func test_twelve_plates_stand_in_the_field_without_touching() -> void:
+	var screen := _seated()
+	var plates: Array[Rect2] = []
+	for row in ComboRows.ROWS:
+		for slot in ComboRows.slots_of(row):
+			var plate := screen.combo_plate_rect(row, slot)
+			var key := ComboRows.key_at(row, slot)
+			assert_true(screen.cluster_rect.encloses(plate), "%s liegt im Feld" % key)
+			var cell: ComboCellView = screen.combo_cells[key]
+			assert_true(plate.grow(1.0).encloses(Rect2(cell.position, cell.size)), "%s: die Zelle liegt auf ihrer Platte" % key)
+			for other in plates:
+				assert_false(plate.intersects(other), "%s berührt keine andere" % key)
+			plates.append(plate)
+	assert_eq(plates.size(), ComboRows.SLOTS)
+	assert_gt(screen.combo_rail_y(), plates[-1].end.y, "die Schiene liegt frei darunter")

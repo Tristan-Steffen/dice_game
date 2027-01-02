@@ -34,11 +34,11 @@ func measure(key: String, values: Array[int], charm_ids: Array[String], material
 	for id in _open(charm_ids, ItemPath.CHARM, paths):
 		var ids: Array[String] = charm_ids.filter(func(other: String) -> bool: return other != id)
 		score.call(ItemPath.charm(id), ids, combo_parts, ctx)
-	var row := ComboRows.row_of(key)
-	var sockets := ComboPartEffects.row_sockets(combo_parts, row)
-	for id in _open(sockets.map(func(part: ComboPart) -> String: return part.id if part != null else ""), ItemPath.PART, paths):
-		var parts := combo_parts.duplicate()
-		parts[row] = sockets.map(func(part: ComboPart) -> ComboPart: return null if part == null or part.id == id else part)
+	var lit := ComboPartEffects.lit_sockets(combo_parts, DiceScoring.light_start(ctx, key), paths)
+	for id in _open(lit.map(func(part: ComboPart) -> String: return part.id if part != null else ""), ItemPath.PART, paths):
+		var parts := {}
+		for row: int in combo_parts:
+			parts[row] = combo_parts[row].map(func(part: ComboPart) -> ComboPart: return null if part == null or part.id == id else part)
 		score.call(ItemPath.part(id), charm_ids, parts, ctx)
 	var essences := DiceScoring.essences_in(ctx)
 	var scored: Array[int] = DiceScoring.hand_shape(key, values, charm_ids, ctx)["scored"]

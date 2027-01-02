@@ -1,6 +1,6 @@
 extends GutTest
-## Die ANZEIGE einer Kombinations-Reihe: Zahlen aus der Zelle, Gold, Drossel, Rampenlicht, liegende
-## Kombination und Ansage - je Zeile, ohne die anderen zu berühren.
+## Die ANZEIGE einer Ebene der Pyramide: Zahlen aus der Zelle, Licht, Rampenlicht, liegende Kombination und Ansage - je
+## Platte, ohne die anderen zu berühren. Ebene 3 trägt drei Platten.
 
 var view: ComboRowView
 var keys: Array[String]
@@ -8,8 +8,8 @@ var keys: Array[String]
 func before_each() -> void:
 	view = ComboRowView.new()
 	add_child_autofree(view)
-	view.setup(0, 25.85, 3.36)
-	keys = ComboRows.keys_of(0)
+	view.setup(3)
+	keys = ComboRows.keys_of(3)
 
 func _text(part_name: String, line: int) -> Label3D:
 	return view.find_child("%s%d" % [part_name, line], true, false) as Label3D
@@ -25,53 +25,70 @@ func _span(label: Label3D) -> Vector2:
 	var width := ThemeDB.fallback_font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x * label.pixel_size
 	return Vector2(label.position.x - width * 0.5, label.position.x + width * 0.5)
 
-func test_a_line_shows_the_values_of_its_cell() -> void:
+func test_a_plate_shows_the_own_values_of_its_cell() -> void:
 	_sync(keys[1], 60, 15)
-	assert_eq(_text("Name", 1).text, DiceScoring.label_for(keys[1]))
-	assert_eq(_text("Points", 1).text, "60")
-	assert_eq(_text("Mult", 1).text, "×15")
-	assert_eq(_text("State", 1).text, "")
-	assert_eq(_text("Name", 0).text, "", "die Nachbarzeile bleibt")
+	assert_eq(_text("Name", 1).text, ComboRowView.plate_name(keys[1]))
+	assert_eq(_text("Points", 1).text, "+60")
+	assert_eq(_text("Mult", 1).text, "+15")
+	assert_eq(_text("Name", 0).text, "", "die Nachbarplatte bleibt")
 
-func test_the_numbers_stand_in_fixed_columns() -> void:
-	_sync(keys[0], 60, 15)
-	_sync(keys[1], 8, 4)
-	_sync(keys[2], 123456789, 98765)
-	for column in ["Points", "Mult"]:
-		for line in [1, 2]:
-			assert_almost_eq(_span(_text(column, line)).y, _span(_text(column, 0)).y, 0.001, "%s rechtsbündig" % column)
-	for line in 3:
-		assert_lt(_span(_text("Name", line)).y, _span(_text("Points", line)).x, "der Name endet vor den Punkten")
-		assert_lt(_span(_text("Points", line)).y, _span(_text("Mult", line)).x, "die Punkte vor dem Mult")
-		assert_lt(_span(_text("Mult", line)).y, view.seam_x(), "alles in der Anzeige")
+func test_name_and_numbers_stay_on_their_plate() -> void:
+	for row in ComboRows.ROWS:
+		var level := ComboRowView.new()
+		add_child_autofree(level)
+		level.setup(row)
+		for slot in ComboRows.slots_of(row):
+			var cell := ComboCellView.new()
+			add_child_autofree(cell)
+			cell.set_score(123456789, 98765)
+			level.sync_cell(ComboRows.key_at(row, slot), cell)
+			var plate := ComboRowView.text_rect(row, slot)
+			var spans: Array[Vector2] = []
+			for part_name in ["Name", "Points", "Mult"]:
+				spans.append(_span(level.find_child("%s%d" % [part_name, slot], true, false)))
+				assert_true(spans[-1].x >= plate.position.x and spans[-1].y <= plate.end.x, "%s: %s" % [ComboRows.key_at(row, slot), part_name])
+			assert_lt(spans[1].y, spans[2].x, "die Punkte vor dem Mult")
 
-func test_gold_marks_only_its_line() -> void:
-	view.set_glow(keys[1], 1.0)
-	assert_eq(view.glow(keys[1]), 1.0)
-	assert_eq(view.glow(keys[0]), 0.0)
-	assert_true((view.find_child("Grund1", true, false) as Node3D).visible)
-	assert_false((view.find_child("Grund0", true, false) as Node3D).visible)
+func _body_color(slot: int) -> Color:
+	return ((view.find_child("Platte%d" % slot, true, false) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color
+
+func test_light_marks_only_its_plate() -> void:
+	view.set_light(keys[1], ComboRowView.LIT)
+	assert_eq(view.light(keys[1]), ComboRowView.LIT)
+	assert_eq(view.light(keys[0]), 0.0)
+	assert_true(_body_color(1).is_equal_approx(ComboRowView.BODY_LIT))
+	assert_true(_body_color(0).is_equal_approx(ComboRowView.BODY_REST))
 	assert_eq(_text("Name", 1).modulate, ComboRowView.NAME_LIT)
 	assert_eq(_text("Name", 0).modulate, ComboRowView.NAME_COLOR)
-	assert_true(view.band_color().is_equal_approx(ComboRowView.HIGHLIGHT_COLOR), "die Leiste geht mit")
-	view.set_glow(keys[1], 0.0)
-	assert_eq(view.band_color(), ComboRowView.BAND_COLOR)
+	view.set_light(keys[1], 1.0)
+	assert_true(_body_color(1).is_equal_approx(ComboRowView.BODY_SOURCE), "die Quelle leuchtet stärker")
 
-func test_the_arrival_flash_returns_to_the_rest_of_its_line() -> void:
-	view.set_glow(keys[0], 1.0)
+func test_only_lit_modules_shine() -> void:
+	view.set_sockets([ComboPart.relay(), ComboPart.relay(), null])
+	view.set_light(keys[0], ComboRowView.LIT)
+	view.set_light(keys[1], 0.0, 1.0)
+	assert_false(view.slot_body(0).resting(), "getroffen")
+	assert_false(view.slot_body(0).dimmed())
+	assert_true(view.slot_body(1).resting())
+	assert_true(view.slot_body(1).dimmed(), "außerhalb des Lichts")
+	view.set_light(keys[1], 0.0)
+	assert_false(view.slot_body(1).dimmed(), "in Ruhe zeigt es seine Farbe")
+
+func test_the_arrival_flash_leaves_the_light_alone() -> void:
+	view.set_light(keys[0], 1.0)
 	view.play_arrival_flash(keys[0])
-	view.play_arrival_flash(keys[2])
 	await wait_seconds(0.1)
-	assert_gt(view.glow(keys[0]), 1.0)
+	assert_gt(view.plate_flash(keys[0]), 0.5)
+	assert_eq(view.light(keys[0]), 1.0)
 	await wait_seconds(1.3)
-	assert_almost_eq(view.glow(keys[0]), 1.0, 0.001, "die liegende bleibt golden")
-	assert_almost_eq(view.glow(keys[2]), 0.0, 0.001)
+	assert_almost_eq(view.plate_flash(keys[0]), 0.0, 0.001)
+	assert_true(_body_color(0).is_equal_approx(ComboRowView.BODY_SOURCE), "die liegende bleibt golden")
 
-func test_the_spotlight_falls_on_one_line() -> void:
+func test_the_spotlight_falls_on_one_plate() -> void:
 	view.set_spotlight(keys[2], true)
 	assert_true(view.spotlit(keys[2]))
 	assert_false(view.spotlit(keys[0]))
-	assert_true(view.is_processing(), "die Zeile atmet")
+	assert_true(view.is_processing(), "die Platte atmet")
 	view.set_spotlight(keys[2], false)
 	assert_false(view.is_processing())
 
@@ -82,65 +99,33 @@ func test_two_spotlights_breathe_until_each_goes_out() -> void:
 	assert_eq([view.spotlit(keys[0]), view.spotlit(keys[1]), view.spotlit(keys[2])], [false, false, true])
 	assert_true(view.is_processing(), "die andere atmet weiter")
 
-func test_a_throttled_line_reads_aus_and_leaves_the_modules_alone() -> void:
-	view.set_sockets([ComboPart.relay(), null, null, null, null])
-	_sync(keys[0], 60, 15)
-	view.set_throttled(keys[0], true)
-	assert_eq(_text("State", 0).text, "AUS")
-	assert_eq(_text("Points", 0).text, "", "kein Wert daneben")
-	assert_true(view.throttled(keys[0]))
-	assert_false(view.throttled(keys[1]))
-	assert_false(view.slot_body(0).dimmed(), "für die anderen Zeilen wirkt das Modul weiter")
-	view.set_throttled(keys[1], true)
-	view.set_throttled(keys[2], true)
-	assert_true(view.slot_body(0).dimmed(), "ist die ganze Reihe still, sind es auch ihre Module")
-	assert_eq(view.band_color(), ComboRowView.THROTTLE_COLOR)
-	view.set_throttled(keys[0], false)
-	assert_eq(_text("State", 0).text, "")
-	assert_eq(_text("Points", 0).text, "60")
-	assert_false(view.slot_body(0).dimmed())
-
 func test_a_lying_combination_changes_nothing_in_the_display() -> void:
 	_sync(keys[0], 60, 15)
-	var before := [_text("Name", 0).modulate, _text("Points", 0).text, view.band_color()]
+	var before := [_text("Name", 0).modulate, _text("Points", 0).text, _body_color(0)]
 	assert_eq(view.option(keys[0]), ComboRowView.Option.OFF)
 	view.set_option(keys[0], ComboRowView.Option.BEST, 480)
 	assert_eq(view.option(keys[0]), ComboRowView.Option.BEST)
 	assert_eq(view.option_score(keys[0]), 480.0)
 	assert_eq(view.option(keys[1]), ComboRowView.Option.OFF)
-	assert_eq([_text("Name", 0).modulate, _text("Points", 0).text, view.band_color()], before)
+	assert_eq([_text("Name", 0).modulate, _text("Points", 0).text, _body_color(0)], before)
 	view.set_option(keys[0], ComboRowView.Option.OFF)
 	assert_eq(view.option(keys[0]), ComboRowView.Option.OFF)
 
-func test_the_call_mark_covers_neither_name_nor_numbers() -> void:
+func test_the_call_mark_stands_above_its_plate() -> void:
 	view.set_call(keys[1], "ANSAGE ×3", Color.CYAN)
 	assert_eq(view.call_text(keys[1]), "ANSAGE ×3")
 	assert_eq(view.call_text(keys[0]), "")
 	var mark := view.find_child("Ansage1", true, false) as Node3D
-	var plate := mark.find_child("Schild", true, false) as MeshInstance3D
-	var at := view.to_local(plate.global_position)
-	var left := -25.85 * 0.5
-	assert_lte(at.x + ComboRowView.CALL_PLATE.x * 0.5, left + 0.16, "links vor der Reihe, am Rahmen")
-	assert_almost_eq(at.z, ComboRowView.line_z(1, 3.36), 0.001, "auf Höhe seiner Zeile")
-	assert_eq((mark.find_child("Wort", true, false) as Label3D).text, "ANSAGE")
-	assert_eq((mark.find_child("Faktor", true, false) as Label3D).text, "×3")
-	assert_eq(ComboRowView.call_lines("ANSAGE ×3 · MONOCHROM ×5"), PackedStringArray(["ANSAGE ×3", "MONOCHROM ×5"]))
+	assert_almost_eq(mark.position.x, view.plate_center(1).x, 0.001)
+	assert_lte(mark.position.z + ComboRowView.CALL_DEEP * 0.5, -ComboRowView.DEEP * 0.5 + 0.001, "es deckt nichts auf der Platte")
+	assert_lt(ComboRowView.CALL_DEEP, ComboRowView.FALL, "und keine darüber")
 	view.set_call(keys[1], "", Color.CYAN)
 	assert_false(mark.visible)
-
-func test_two_calls_in_one_row_do_not_touch() -> void:
-	view.set_call(keys[0], "ANSAGE ×3", Color.CYAN)
-	var plate := view.find_child("Ansage0", true, false).find_child("Anhang", true, false) as Node3D
-	assert_eq(plate.scale.z, 1.0)
-	view.set_call(keys[1], "ANSAGE ×4", Color.CYAN)
-	assert_lt(plate.scale.z * ComboRowView.CALL_PLATE.y, ComboRowView.line_pitch(3.36), "beide schrumpfen auf ihre Zeile")
-	view.set_call(keys[1], "", Color.CYAN)
-	assert_eq(plate.scale.z, 1.0)
 
 # --- Zwilling und Verschmelzen ----------------------------------------------------------------
 
 func test_a_twin_glows_green_apart_from_free_and_hovered_places() -> void:
-	view.set_sockets([ComboPart.relay(), ComboPart.starter(), null, null, null])
+	view.set_sockets([ComboPart.relay(), ComboPart.starter(), null])
 	view.set_socket_beckon(true, true)
 	view.set_socket_twins([0])
 	assert_true(view.socket_twin(0))
@@ -153,9 +138,9 @@ func test_a_twin_glows_green_apart_from_free_and_hovered_places() -> void:
 
 func test_merging_shows_the_old_twin_until_the_new_one_rises() -> void:
 	var old := ComboPart.relay()
-	view.set_sockets([old, null, null, null, null])
+	view.set_sockets([old, null, null])
 	var merged := old.merged(ComboPart.relay())
-	view.set_sockets([merged, null, null, null, null])
+	view.set_sockets([merged, null, null])
 	view.hold_twin(0, old)
 	assert_eq(view.socket_part(0), merged, "die Belegung steht schon")
 	assert_false(view.slot_body(0).visible)
@@ -171,7 +156,7 @@ func test_merging_shows_the_old_twin_until_the_new_one_rises() -> void:
 func test_the_hard_way_owes_nothing() -> void:
 	var old := ComboPart.relay()
 	var merged := old.merged(ComboPart.relay())
-	view.set_sockets([merged, ComboPart.starter(), null, null, null])
+	view.set_sockets([merged, ComboPart.starter(), null])
 	view.hold_twin(0, old)
 	view.contract_twin(0)
 	view.set_slot_away(1, true)
@@ -186,7 +171,7 @@ func test_the_hard_way_owes_nothing() -> void:
 	assert_false(view.holds_twin(0))
 
 func test_the_gain_of_a_module_stands_above_it_and_fades() -> void:
-	view.set_sockets([ComboPart.series_resistor(), null, null, null, null])
+	view.set_sockets([ComboPart.series_resistor(), null, null])
 	view.show_gain(0, "+4", Color.CYAN)
 	view.show_gain(0, "+10", Color.CYAN)
 	assert_eq(view.gain_text(0), "+10", "die neue löst die alte ab")
@@ -197,7 +182,7 @@ func test_the_gain_of_a_module_stands_above_it_and_fades() -> void:
 
 func test_a_held_counter_shows_the_old_value_until_its_beat() -> void:
 	var part := ComboPart.counter_part()
-	view.set_sockets([part, null, null, null, null])
+	view.set_sockets([part, null, null])
 	var body := view.slot_body(0)
 	body.hold_state()
 	part.counter = 4
@@ -210,9 +195,9 @@ func test_a_held_counter_shows_the_old_value_until_its_beat() -> void:
 
 func test_a_foreign_key_is_harmless() -> void:
 	var foreign := ComboRows.keys_of(1)[0]
-	view.set_glow(foreign, 1.0)
-	view.set_throttled(foreign, true)
+	view.set_light(foreign, 1.0)
+	view.flash_plate(foreign)
 	view.set_call(foreign, "X", Color.RED)
 	view.set_option(foreign, ComboRowView.Option.BEST, 1)
-	assert_eq(view.glow(foreign), 0.0)
-	assert_eq(view.band_color(), ComboRowView.BAND_COLOR)
+	assert_eq(view.light(foreign), 0.0)
+	assert_true(_body_color(0).is_equal_approx(ComboRowView.BODY_REST))

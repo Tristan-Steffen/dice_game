@@ -1,13 +1,14 @@
 extends GutTest
 ## PackFit: was die Optionen eines Pakets für DIESEN Lauf bedeuten.
 
-func test_acetylene_counts_the_best_row() -> void:
+func test_acetylene_counts_all_modules() -> void:
 	var run := GameRun.new_run()
 	var card := Pack.essence_card(Essence.ACETYLENE)
 	assert_eq(PackFit.note(run, card), "Noch kein Modul gesteckt")
-	var part := ComboPart.all()[0]
-	run.combo_parts = {0: [part, null, part], 1: [part]}
-	assert_eq(PackFit.note(run, card), "Deine beste Reihe: +20 Basis")
+	for home: Vector2i in [Vector2i(0, 0), Vector2i(4, 1), Vector2i(4, 3)]:
+		run.combo_parts[home.x] = run.parts_of(home.x)
+		run.combo_parts[home.x][home.y] = ComboPart.relay()
+	assert_eq(PackFit.note(run, card), "Trifft das Licht alle: +30 Basis")
 
 func test_materials_count_their_faces() -> void:
 	var run := GameRun.new_run()

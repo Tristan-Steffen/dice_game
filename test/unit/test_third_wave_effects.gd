@@ -4,6 +4,8 @@ extends GutTest
 ## dazu Sternschnuppen-Deckel, Glasfaser, Lötkolben/Erdungskabel und die
 ## Hintergrundstrahlung mit ihrer Simulation-gegen-Def-Probe.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
+
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
 	typed.assign(values)
@@ -73,10 +75,10 @@ func test_the_moderator_makes_the_crit_free_and_scales_it():
 
 func test_the_cherenkov_crit_lands_in_the_score():
 	var ctx := _soul_ctx(Essence.CHERENKOV)
-	assert_eq(_pair_score(NO_CHARMS, ctx), 40, "ohne Energie zählt das Paar normal")
+	assert_eq(_pair_score(NO_CHARMS, ctx), int(Pyramid.pays(10)), "ohne Energie zählt das Paar normal")
 	ctx[DiceScoring.CTX_ENERGY] = 10
-	assert_eq(_pair_score(NO_CHARMS, ctx), 20 * 2 * 8, "×8 an der Zündung des Würfels")
-	assert_eq(_pair_score(_ids([Charm.MODERATOR]), ctx), 20 * 2 * 10, "mit Steuerstab ×(Energie)")
+	assert_eq(_pair_score(NO_CHARMS, ctx), int(Pyramid.pays(10, 0, 8)), "×8 an der Zündung des Würfels")
+	assert_eq(_pair_score(_ids([Charm.MODERATOR]), ctx), int(Pyramid.pays(10, 0, 10)), "mit Steuerstab ×(Energie)")
 
 ## Zwei Schläge in einer Hand: das Manometer wiederholt die Essenz, jeder
 ## wiederholte Schlag zahlt seine eigene Energie.
@@ -91,37 +93,37 @@ func _cherenkov_double_slam(energy: int, charm_ids: Array[String]) -> Dictionary
 func test_two_slams_spend_two_energys():
 	var out := _cherenkov_double_slam(3, _ids([]))
 	assert_eq(int(out["energy_spent"]), 2, "zwei Schläge, zwei Energie")
-	assert_eq(int(out["total"]), 20 * 2 * 8 * 8, "beide Schläge voll")
+	assert_eq(int(out["total"]), int(Pyramid.pays(10, 0, 8 * 8)), "beide Schläge voll")
 
 func test_the_last_energy_ends_the_slams():
 	var out := _cherenkov_double_slam(1, _ids([]))
 	assert_eq(int(out["energy_spent"]), 1, "mehr war nicht da")
-	assert_eq(int(out["total"]), 20 * 2 * 8, "der zweite Schlag fällt aus")
+	assert_eq(int(out["total"]), int(Pyramid.pays(10, 0, 8)), "der zweite Schlag fällt aus")
 
 func test_an_empty_bank_pays_and_costs_nothing():
 	var out := _cherenkov_double_slam(0, _ids([]))
 	assert_eq(int(out["energy_spent"]), 0)
-	assert_eq(int(out["total"]), 40, "kein Krit, keine Kosten")
+	assert_eq(int(out["total"]), int(Pyramid.pays(10)), "kein Krit, keine Kosten")
 
 func test_the_moderator_slams_for_free():
 	var out := _cherenkov_double_slam(10, _ids([Charm.MODERATOR]))
 	assert_eq(int(out["energy_spent"]), 0, "der Steuerstab zahlt nie")
-	assert_eq(int(out["total"]), 20 * 2 * 10 * 10, "beide Schläge ×10")
+	assert_eq(int(out["total"]), int(Pyramid.pays(10, 0, 10 * 10)), "beide Schläge ×10")
 
 # --- Standby-Licht, Kilometerzähler, Flaschenregal: statische Mult-Charms ----------
 
 func test_the_standby_light_pays_per_stored_energy():
-	assert_eq(_pair_score(_ids([Charm.STANDBY_LIGHT]), {}), 40, "leerer Speicher, leerer Charm")
+	assert_eq(_pair_score(_ids([Charm.STANDBY_LIGHT]), {}), int(Pyramid.pays(10)), "leerer Speicher, leerer Charm")
 	assert_eq(_pair_score(_ids([Charm.STANDBY_LIGHT]), {DiceScoring.CTX_ENERGY: 4}),
-		20 * (2 + 4 * CharmEffects.STANDBY_LIGHT_MULT))
+		int(Pyramid.pays(10, 4 * CharmEffects.STANDBY_LIGHT_MULT)))
 
 func test_the_odometer_counts_the_played_rounds():
 	assert_eq(_pair_score(_ids([Charm.ODOMETER]), {DiceScoring.CTX_STAGE: 7}),
-		20 * (2 + 7 * CharmEffects.ODOMETER_MULT))
+		int(Pyramid.pays(10, 7 * CharmEffects.ODOMETER_MULT)))
 
 func test_the_bottle_rack_counts_the_essences_in_the_hand():
 	var ids := _ids([Charm.BOTTLE_RACK])
-	assert_eq(_pair_score(ids, {}), 40, "keine Essenz, leerer Charm")
+	assert_eq(_pair_score(ids, {}), int(Pyramid.pays(10)), "keine Essenz, leerer Charm")
 	for slots: Array in [[0], [0, 1]]:
 		var ctx := {DiceScoring.CTX_ESSENCES: {5: Essence.FOXFIRE}}
 		for slot: int in slots:
@@ -149,9 +151,9 @@ func test_the_polar_day_doubles_every_taken_hand():
 
 func test_the_midnight_sun_lands_in_the_score():
 	var ctx := _soul_ctx(Essence.MIDNIGHT_SUN)
-	assert_eq(_pair_score(NO_CHARMS, ctx), 40)
+	assert_eq(_pair_score(NO_CHARMS, ctx), int(Pyramid.pays(10)))
 	ctx[DiceScoring.CTX_BLOCK_HANDS] = 1
-	assert_eq(_pair_score(NO_CHARMS, ctx), (10 + 5 + 5 + 5) * 2, "ein zweiter Antritt, ein zweites Mal Augen")
+	assert_eq(_pair_score(NO_CHARMS, ctx), int(Pyramid.pays(5 + 5 + 5)), "ein zweiter Antritt, ein zweites Mal Augen")
 
 # --- Vulkanblitz & Aschewolke: die Fumbles der Runde -------------------------------
 
@@ -169,9 +171,9 @@ func test_the_ash_cloud_adds_the_run_long_counter():
 func test_the_volcanic_crit_lands_in_the_score():
 	var ctx := _soul_ctx(Essence.VOLCANIC_LIGHTNING)
 	ctx[DiceScoring.CTX_BLOCK_FUMBLES] = 2
-	assert_eq(_pair_score(NO_CHARMS, ctx), 20 * 2 * 5)
+	assert_eq(_pair_score(NO_CHARMS, ctx), int(Pyramid.pays(10, 0, 5)))
 	ctx[DiceScoring.CTX_ASH_FUMBLES] = 1
-	assert_eq(_pair_score(_ids([Charm.ASH_CLOUD]), ctx), 20 * 2 * 6)
+	assert_eq(_pair_score(_ids([Charm.ASH_CLOUD]), ctx), int(Pyramid.pays(10, 0, 6)))
 
 func test_game_run_counts_the_fumbles_on_both_ledgers():
 	var run := GameRun.new_run()
@@ -203,10 +205,10 @@ func test_the_gamma_burst_crits_once_and_the_magnetar_always():
 
 func test_the_star_lands_only_in_the_first_hand_of_the_round():
 	var ctx := _soul_ctx(Essence.SHOOTING_STAR)
-	assert_eq(_pair_score(NO_CHARMS, ctx), 20 * 2 * 4)
+	assert_eq(_pair_score(NO_CHARMS, ctx), int(Pyramid.pays(10, 0, 4)))
 	ctx[DiceScoring.CTX_FIRST_HAND] = false
-	assert_eq(_pair_score(NO_CHARMS, ctx), 40, "ab der zweiten Hand bleibt sie dunkel")
-	assert_eq(_pair_score(_ids([Charm.METEORITE]), ctx), 20 * 2 * 4, "der Meteorit löst sie davon")
+	assert_eq(_pair_score(NO_CHARMS, ctx), int(Pyramid.pays(10)), "ab der zweiten Hand bleibt sie dunkel")
+	assert_eq(_pair_score(_ids([Charm.METEORITE]), ctx), int(Pyramid.pays(10, 0, 4)), "der Meteorit löst sie davon")
 
 # --- Sternschnuppe & Meteorit ------------------------------------------------------
 
@@ -230,15 +232,15 @@ func test_the_meteorite_crits_at_every_scoring():
 
 func test_the_star_fires_often_but_crits_once():
 	# Echo-Kammer × Nachglühen: vier Zündungen à 5 Augen plus der Mitwürfel -
-	# Basis 35, Mult 2, und GENAU ein Strich ×4.
+	# und GENAU ein Strich ×4.
 	var ctx := _soul_ctx(Essence.SHOOTING_STAR)
 	var ids := _ids([Charm.ECHO_CHAMBER])
-	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), 280)
+	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), Pyramid.pays(25, 0, 4))
 	ctx[DiceScoring.CTX_FIRST_HAND] = false
-	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), 70,
+	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), Pyramid.pays(25),
 		"die zweite Wertung der Runde kritet nicht mehr")
 	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), _ids([Charm.ECHO_CHAMBER, Charm.METEORITE]),
-		false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), 280, "mit Meteorit kritet auch sie - einmal")
+		false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), Pyramid.pays(25, 0, 4), "mit Meteorit kritet auch sie - einmal")
 
 # --- Fuchsfeuer & Pilzgeflecht: die Ablage -----------------------------------------
 
@@ -257,9 +259,9 @@ func test_the_mycelium_adds_the_discard_eyes_on_top():
 func test_the_foxfire_lands_in_the_score():
 	var ctx := _soul_ctx(Essence.FOXFIRE)
 	ctx[DiceScoring.CTX_DISCARD_VALUES] = _d([3, 4])
-	assert_eq(_pair_score(NO_CHARMS, ctx), (10 + 5 + EssenceEffects.FOXFIRE_PER_PAIR + 5) * 2)
+	assert_eq(_pair_score(NO_CHARMS, ctx), int(Pyramid.pays(5 + EssenceEffects.FOXFIRE_PER_PAIR + 5)))
 	assert_eq(_pair_score(_ids([Charm.MYCELIUM]), ctx),
-		(10 + 5 + EssenceEffects.FOXFIRE_PER_PAIR + 7 + 5) * 2)
+		int(Pyramid.pays(5 + EssenceEffects.FOXFIRE_PER_PAIR + 7 + 5)))
 
 func test_the_pit_ablage_poses_the_recorded_face():
 	# Jede Seite muss sich nach oben drehen lassen - sonst zeigte die liegende

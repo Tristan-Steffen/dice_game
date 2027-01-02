@@ -55,7 +55,6 @@ const ROW_SHAPES := {
 	Lexikon.CAT_STEMPEL: Vector2(6.2, 3.6),
 	Lexikon.CAT_MODULE: Vector2(4.4, 4.2),
 	Lexikon.CAT_PAKETE: Vector2(7.4, 5.0),
-	Lexikon.CAT_REGELN: Vector2(4.4, 3.6),
 }
 const PLAIN_SHAPE := Vector2(1.1, 2.6)
 ## Begriffe mit einem großen Zeichen links.

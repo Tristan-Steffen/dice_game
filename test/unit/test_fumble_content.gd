@@ -23,64 +23,47 @@ func _fumble(times: int = 1) -> void:
 func test_book_fumble_counts_run_and_stage() -> void:
 	_fumble(3)
 	assert_eq(run.farkle_count, 3)
-	assert_eq(run.priced_fumbles, 3)
 	assert_eq(run.stage_fumbles, 3)
 
-func test_priced_fumbles_reset_with_the_stage_won() -> void:
+func test_the_stage_counter_starts_again_the_run_counter_never() -> void:
 	Drive.begin(run)
 	_fumble(2)
-	Drive.fill(run, Stage.CENTER)
-	assert_eq(run.priced_fumbles, 2, "noch in derselben Etappe")
-	Drive.win(run)
-	assert_eq(run.priced_fumbles, 0, "die Lampen gehen mit dem Sieg aus")
-	assert_eq(int(run.next_fumble_cost()["n"]), 1)
+	Drive.win(run, 1)
+	assert_eq(run.stage_fumbles, 2, "das Etappenende liest ihn noch")
+	Drive.begin(run)
+	assert_eq([run.stage_fumbles, run.pot_state()["fumbles"]], [0, 0])
 	assert_eq(run.farkle_count, 2, "der Laufzähler sinkt nie")
 
 # --- Charms ------------------------------------------------------------------------
 
-func test_gallows_reprieve_fills_every_bar_by_a_part_of_what_is_missing() -> void:
+func test_gallows_reprieve_keeps_a_part_of_the_started_row() -> void:
 	for step in 4:
 		run = GameRun.new_run()
 		run.paths = {ItemPath.charm(Charm.GALLOWS_REPRIEVE): step}
 		run.owned_charms.append(Charm.gallows_reprieve())
-		Drive.begin(run, 1000)
-		Drive.assign(run, Stage.AMOUNT, 200.0)
-		var hands: Array = run.stage.bars.map(func(bar: Dictionary) -> int: return bar["hands"])
-		var part: float = [0.10, 0.12, 0.15, 0.5][step]
+		Drive.begin(run)
+		run.stage.tower.value = 100.0
+		assert_almost_eq(float(run.next_fumble_cost()["keeps"]), [0.5, 0.6, 0.7, 1.0][step], 1.0e-9)
 		var r := run.book_fumble(false)
-		assert_eq(run.stage.bars.map(func(bar: Dictionary) -> float: return bar["points"]),
-			[200.0 + 800.0 * part, 1000.0 * part, 1000.0 * part])
-		assert_eq(run.stage.bars.map(func(bar: Dictionary) -> float: return bar["goal"]), [1000.0, 1000.0, 1000.0], "die Kosten stehen")
-		assert_eq(run.stage.bars.map(func(bar: Dictionary) -> int: return bar["hands"]), hands, "keine Hand")
-		assert_eq((r["eased"] as Array).size(), 3, "auch ohne vollen Abschnitt ein Beleg")
+		assert_eq([r["before"], r["after"], run.stage.tower.value], [100.0, [50.0, 60.0, 70.0, 100.0][step], [50.0, 60.0, 70.0, 100.0][step]],
+			"Schritt %d" % step)
 
-func test_two_reprieves_fill_one_after_the_other() -> void:
+func test_two_reprieves_save_one_after_the_other() -> void:
 	run.owned_charms.append_array([Charm.gallows_reprieve(), Charm.gallows_reprieve()] as Array[Charm])
-	Drive.begin(run, 1000)
+	Drive.begin(run)
+	run.stage.tower.value = 100.0
 	_fumble()
-	assert_eq(float(run.stage.bars[Stage.CENTER]["points"]), 190.0, "100, dann 90")
+	assert_eq(run.stage.tower.value, 75.0, "die Hälfte, dann die Hälfte vom Rest")
 
-func test_the_reprieve_pays_a_crossed_section_after_the_fumble_took_its_loot() -> void:
-	run.owned_charms.append(Charm.gallows_reprieve())
-	Drive.begin(run, 1000)
-	Drive.assign(run, Stage.CENTER, 480.0)
-	run.stage.set_kinds([{"kind": PotPrize.ITEM_MONEY, "big": false, "count": 1, "bonus": 0}, {}] as Array[Dictionary])
-	run.pot.add_loot(PotPrize.money_piece(0))
-	var r := run.book_fumble(false)
-	assert_eq([(r["loot_lost"] as Array).size(), run.pot.loot.size()], [1, 1], "das neue Stück ist sicher")
-	assert_eq([int(run.stage.bars[Stage.CENTER]["filled"]), r["eased"][0]["completed"], r["eased"][0]["steps"].size()], [1, false, 1])
-	assert_true(r["eased"][0]["steps"][0].has("view"))
-
-func test_the_reprieve_never_completes_a_bar() -> void:
+func test_the_mastered_reprieve_keeps_the_row_but_never_tears_it() -> void:
 	run.paths = {ItemPath.charm(Charm.GALLOWS_REPRIEVE): 3}
 	run.owned_charms.append(Charm.gallows_reprieve())
-	Drive.begin(run, 1000)
-	for i in Stage.BAR_COUNT:
-		Drive.assign(run, i, 900.0)
+	Drive.begin(run)
+	run.stage.tower.value = 127.0
 	for n in 20:
 		run.block_uses.fill(GameRun.USES_PER_BLOCK)
 		_fumble()
-	assert_eq(run.stage.bars.map(func(bar: Dictionary) -> Array: return [bar["runs"], bar["points"]]), [[0, 999.0], [0, 999.0], [0, 999.0]])
+	assert_eq([run.stage.tower.torn, run.stage.tower.value, run.bits], [0, 127.0, 0])
 
 func test_black_cat_discounts_two_percent_per_fumble_capped() -> void:
 	run.owned_charms.append(Charm.black_cat())
@@ -136,14 +119,16 @@ func test_scar_grows_every_face_on_a_real_fumble() -> void:
 
 func test_afterburner_fires_once_after_a_fumble() -> void:
 	var part := ComboPart.afterburner()
-	run.combo_parts[ComboRows.row_of(DiceScoring.TWO_KIND)] = [part, null]
-	assert_true(ComboPartEffects.crit_steps(run.parts_of(ComboRows.row_of(DiceScoring.TWO_KIND)), 0).is_empty(), "kalt ohne Fumble")
+	var home := ComboRows.home_of(DiceScoring.TWO_KIND)
+	run.combo_parts[home.x] = run.parts_of(home.x)
+	run.combo_parts[home.x][home.y] = part
+	assert_true(ComboPartEffects.crit_steps(run.lit_parts(DiceScoring.TWO_KIND)).is_empty(), "kalt ohne Fumble")
 	_fumble()
-	var steps := ComboPartEffects.crit_steps(run.parts_of(ComboRows.row_of(DiceScoring.TWO_KIND)), 0)
+	var steps := ComboPartEffects.crit_steps(run.lit_parts(DiceScoring.TWO_KIND))
 	assert_eq(steps.size(), 1)
 	assert_almost_eq(float(steps[0]["crit_x"]), 2.0, 0.0001)
 	run.book_combo_scored(DiceScoring.TWO_KIND)
-	assert_true(ComboPartEffects.crit_steps(run.parts_of(ComboRows.row_of(DiceScoring.TWO_KIND)), 0).is_empty(), "einmal je Fumble")
+	assert_true(ComboPartEffects.crit_steps(run.lit_parts(DiceScoring.TWO_KIND)).is_empty(), "einmal je Fumble")
 
 func test_the_afterburner_is_a_secret_crit_part() -> void:
 	var part := ComboPart.afterburner()

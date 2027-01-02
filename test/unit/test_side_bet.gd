@@ -18,7 +18,7 @@ func after_each() -> void:
 func before_each() -> void:
 	SideBet.ENABLED = true
 	run = GameRun.new_run()
-	Drive.begin(run, 1200)
+	Drive.begin(run)
 
 func _rng(seed_value := 3) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -347,7 +347,6 @@ func test_every_template_has_a_short_goal():
 		assert_lt(bet.goal_text().length(), bet.description.length() + 1,
 			"%s: nie länger als der volle Satz" % t["id"])
 
-
 # --- Setzen und Abrechnen im Lauf -----------------------------------------------
 
 const WIN := {"cleared": true, "farkled": false}
@@ -384,16 +383,15 @@ func test_a_loot_stake_is_exactly_that_piece():
 	assert_false(run.can_place_side_bet(twin), "das Stück ist schon verwettet")
 
 func test_a_fumble_leaves_the_stakes_alone():
-	run.priced_fumbles = 9
 	var item := _loot()
 	var loot_bet := _bet("tinkerer")  # leicht: das Stück kehrt zurück
 	loot_bet.stake_loot(item)
 	loot_bet.prize = PotPrize.money_piece(loot_bet.prize_tier)
 	run.place_side_bet(loot_bet)
 	run.place_side_bet(_clean())
-	_loot()
-	run.book_fumble(false)
 	assert_true(run.pot.loot.is_empty())
+	run.book_fumble(false)
+	assert_eq(run.active_side_bets.size(), 2)
 	var won := run.resolve_side_bets({"cleared": true, "farkled": true, "distinct_combos": 3})
 	assert_eq(won, [loot_bet] as Array[SideBet])
 	assert_eq(run.pot.loot.size(), 2)

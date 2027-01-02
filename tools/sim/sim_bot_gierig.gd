@@ -1,13 +1,11 @@
 extends "res://tools/sim/sim_bot.gd"
 ## GIERIG: nimmt, was die erwartete Punktzahl am meisten hebt. Hand per Stichprobe (K Würfe:
-## jetzt nehmen gegen beste Auswahl halten und neu werfen; ein Fumble kostet die Hand und Stücke
-## der Beute), Käufe per Vorher/Nachher-Vergleich von estimate() - ohne Kopie des Laufs.
-## Etappe: an die Seiten geht, was das Ziel der Mitte nicht gefährdet.
+## jetzt nehmen gegen beste Auswahl halten und neu werfen; ein Fumble kostet die Hand und die
+## angefangene Reihe), Käufe per Vorher/Nachher-Vergleich von estimate() - ohne Kopie des Laufs.
 ##
 ## Politik (--policy key=wert,...):
-##   extra=<so viele Durchgänge der Mitte über das Ziel, dann wird beendet>
-##   reserve=<Hände bis zum Ziel, als Vielfaches der Schätzung>
-##   risk=<Gewicht der Fumble-Kosten>, pot_scale=<Beute-Dollar, die einen Balken an Punkten wiegen>
+##   reach=<Vielfaches der typischen Hand, das eine Reihe höchstens verlangen darf>
+##   risk=<Gewicht der Fumble-Kosten>
 ##   patches=1|0, exp=<Vorzugsreihe der Expansions, mit / getrennt>, k=<Stichproben je Neuwurf>
 
 ## Stichproben-Hände je Schätzung; feste Saat = gemeinsame Zufallszahlen für Vorher/Nachher.
@@ -23,7 +21,7 @@ const FIRMWARE_ORDER: Array[String] = [Patch.UNDO, Patch.FORK, Patch.CONTINUOUS,
 	Patch.COLD_STORAGE, Patch.ENSEMBLE]
 ## Wie oft jede Kombination genommen wurde (Ziel für Module, Ansage).
 var combo_takes := {}
-## Werte der Hände dieser Etappe (für die Reserve).
+## Werte der Hände dieser Etappe (für die Breite des nächsten Turms).
 var _stage_totals: Array[float] = []
 var _totals_stage := -1
 ## Laden-Seite, auf der kein Charm lohnte, samt Dock-Größe - dort nicht neu schätzen.
@@ -43,9 +41,9 @@ func note_take(key: String, total: float) -> void:
 	combo_takes[key] = int(combo_takes.get(key, 0)) + 1
 	_stage_totals.append(total)
 
-# --- Block, Balken, Regel, Ende ------------------------------------------------------------
+# --- Block und Breite ------------------------------------------------------------
 
-## Bis zum Ziel der stärkste Block, danach der mit den meisten Einsätzen.
+## Am Boss der stärkste Block, am Turm der mit den meisten Einsätzen.
 func pick_block(sim) -> int:
 	var run: GameRun = sim.run
 	if _totals_stage != run.stage_number:
@@ -63,76 +61,16 @@ func pick_block(sim) -> int:
 			best = k
 	return best
 
-## Reichen die Hände bis zum Ziel nach dieser nicht sicher, zählt nur die Mitte; sonst der Balken mit dem
-## größten Fortschritt in Abschnitten.
-func pick_bar(sim, slots: Array[int]) -> int:
-	var engine: RoundEngine = sim.engine
-	var stage := engine.run.stage
-	var best := Stage.CENTER
-	var top := -INF
-	for i in Stage.BAR_COUNT:
-		if i != Stage.CENTER and _hands_to_goal(engine.run) - 1 < _hands_needed(engine.run):
-			continue
-		var receipt := stage.preview(i, float(quick(engine, slots, i).get("total", 0.0)))
-		var score := float(receipt["loot_count"]) * 0.5
-		for part: Dictionary in receipt["steps"]:
-			var share := (float(part["to"]) - float(part["from"])) / float(part["goal"])
-			score += share * (int(part["parts"]) if i == Stage.CENTER else p_float("side", 2.0))
-		if score > top:
-			top = score
-			best = i
-	return best
-
-func _hands_to_goal(run: GameRun) -> int:
-	var hands := run.hands_left()
-	if not run.stage.goal_stage:
-		hands += (Stage.STAGES_PER_GOAL - run.stage.number % Stage.STAGES_PER_GOAL) * run.hands_per_stage()
-	return hands
-
-## Hände bis zum Ziel nach dem Schnitt der Etappe (0 = erreicht).
-func _hands_needed(run: GameRun) -> int:
+## Die breiteste Reihe, die die typische Hand der letzten Etappe noch abreißt.
+func pick_width(sim) -> int:
 	var typical := 0.0
 	for total in _stage_totals:
-		typical += total
-	typical = maxf(1.0, typical / maxi(1, _stage_totals.size()))
-	return ceili(minf(run.stage.points_needed() / typical * p_float("reserve", 1.3), 1.0e6))
-
-func wants_finish(sim) -> bool:
-	var stage := (sim.run as GameRun).stage
-	return stage.goal_stage and stage.level() >= stage.target + int(p_float("extra", 2))
-
-## Im Vorsprung die Essenz, sonst der Projektor; im Rückstand der Nachlaß gegen das Entbehrlichste: ein leerer
-## Projektor, der schwächste Block, der billigste Charm. IM PLAN tauscht er nicht.
-func pick_offer(sim) -> Dictionary:
-	var run: GameRun = sim.run
-	var cards := {}
-	for i in (run.offer["cards"] as Array).size():
-		cards[run.offer["cards"][i]["id"]] = i
-	match String(run.offer["kind"]):
-		RunOffer.AHEAD:
-			var essence := int(cards.get(RunOffer.ESSENCE, -1))
-			if essence >= 0 and (String(run.offer["cards"][essence]["essence"]) != "" or not cards.has(RunOffer.PROJECTOR)):
-				return {"index": essence}
-			if cards.has(RunOffer.PROJECTOR):
-				return {"index": cards[RunOffer.PROJECTOR]}
-		RunOffer.BEHIND:
-			var sells := RunOffer.needs_charm(run, RunOffer.RELIEF_PROJECTOR)
-			if cards.has(RunOffer.RELIEF_PROJECTOR) and not sells:
-				return {"index": cards[RunOffer.RELIEF_PROJECTOR]}
-			if cards.has(RunOffer.RELIEF_BLOCK):
-				return {"index": cards[RunOffer.RELIEF_BLOCK], "block": _weakest_block(run)}
-			if cards.has(RunOffer.RELIEF_PROJECTOR):
-				return {"index": cards[RunOffer.RELIEF_PROJECTOR], "charm": _cheapest_charm(run)}
-	return {}
-
-static func _weakest_block(run: GameRun) -> int:
-	var best := -1
-	var low := INF
-	for k in run.playing_blocks():
-		var worth := _block_worth(run, k)
-		if worth < low:
-			low = worth
-			best = k
+		typical += total / _stage_totals.size()
+	var offer := (sim.run as GameRun).width_offer()
+	var best := 0
+	for i in offer.size():
+		if pow(2.0, int(offer[i]["width"]) - 1) <= typical * p_float("reach", 3.0):
+			best = i
 	return best
 
 static func _block_worth(run: GameRun, k: int) -> float:
@@ -140,13 +78,6 @@ static func _block_worth(run: GameRun, k: int) -> float:
 	for def in run.block_dice(k):
 		worth += die_score(def)
 	return worth
-
-static func _cheapest_charm(run: GameRun) -> int:
-	var best := 0
-	for i in run.owned_charms.size():
-		if run.charm_sell_value(i) < run.charm_sell_value(best):
-			best = i
-	return best
 
 ## Die Ansage mit dem größten erwarteten Faktor aus den bisher genommenen Kombinationen.
 func pick_calls(_sim, need: int) -> Array:
@@ -221,11 +152,8 @@ func after_throw(sim) -> Dictionary:
 		return {"action": "take", "slots": best}
 	var sample := sample_reroll(engine, best, int(p_float("k", 12)))
 	var gain := float(sample.x) - now
-	# Ein Fumble kostet außer der Hand Beute; vor dem Ziel ist sie nichts wert.
-	var pot_cost := fumble_dollars(run) * float(run.stage.bars[Stage.CENTER]["goal"]) / maxf(1.0, p_float("pot_scale", 20.0))
-	if not run.stage.secured():
-		pot_cost = 0.0
-	var cost := float(sample.y) * p_float("risk", 1.0) * pot_cost
+	# Ein Fumble kostet außer der Hand die angefangene Reihe.
+	var cost := float(sample.y) * p_float("risk", 1.0) * fumble_points(run)
 	if gain > cost:
 		return {"action": "reroll", "slots": best, "now": now}
 	return {"action": "take", "slots": best}
@@ -266,16 +194,14 @@ func sample_reroll(engine: RoundEngine, keep: Array[int], k: int) -> Vector2:
 	engine.lying.assign(saved_lying)
 	return Vector2(total / k, float(fails) / k)
 
-## Wie RoundEngine.preview, aber nur Schlüssel und Summe (ohne Zerlegung); bar wie dort.
-func quick(engine: RoundEngine, slots: Array[int], bar := -1) -> Dictionary:
+## Wie RoundEngine.preview, aber nur Schlüssel und Summe (ohne Zerlegung).
+func quick(engine: RoundEngine, slots: Array[int]) -> Dictionary:
 	var saved := engine.selected.duplicate()
 	for i in RoundEngine.SLOT_COUNT:
 		engine.selected[i] = engine.lying[i] and slots.has(i)
 	var out := {}
 	var hand_slots := engine._hand_slots()
 	var run := engine.run
-	if bar >= 0 and not run.stage.broken(bar, run.hand_facts(engine._scoring_slots().size())).is_empty():
-		hand_slots = [] as Array[int]
 	if not hand_slots.is_empty():
 		var ids := run.charm_ids()
 		var materials := engine.rolled_materials()
@@ -285,8 +211,8 @@ func quick(engine: RoundEngine, slots: Array[int], bar := -1) -> Dictionary:
 			sel_values.append(engine.values[s])
 			sel_materials.append(materials[s])
 		var ctx := engine.score_ctx_for(hand_slots)
-		ctx.merge(run.bar_score_ctx(bar), true)
-		var hand := DiceScoring.best_hand(sel_values, ids, run.first_hand(bar), sel_materials, run.scoring_parts(), ctx)
+		ctx.merge(run.take_score_ctx(), true)
+		var hand := DiceScoring.best_hand(sel_values, ids, run.first_hand(), sel_materials, run.scoring_parts(), ctx)
 		out = {"key": String(hand["key"]), "total": float(hand["score"])}
 	engine.selected.assign(saved)
 	return out
@@ -384,7 +310,7 @@ func pick_cards(_sim, choice: PackChoice) -> Array:
 	order.sort_custom(func(a, b): return _option_value(choice.options[a]) > _option_value(choice.options[b]))
 	return order.slice(0, choice.picks)
 
-## Auf einen Zwilling, sonst in die Reihe der meistgenommenen Kombination mit freiem Platz; sonst
+## Auf einen Zwilling, sonst an den höchsten freien Platz, den das Licht der meistgenommenen Kombination trifft; sonst
 ## verwerfen bzw. liegen lassen.
 func install_module(sim, part_index: int) -> Dictionary:
 	var run: GameRun = sim.run
@@ -394,10 +320,10 @@ func install_module(sim, part_index: int) -> Dictionary:
 	var keys: Array = DiceScoring.HAND_PRIORITY.duplicate()
 	keys.sort_custom(func(a, b): return int(combo_takes.get(a, 0)) > int(combo_takes.get(b, 0)))
 	for key in keys:
-		var row := ComboRows.row_of(String(key))
-		var slot := run.first_free_socket(row)
-		if slot >= 0:
-			return {"row": row, "slot": slot}
+		for plate in ComboRows.lit_from(String(key)):
+			var home := ComboRows.home_of(plate)
+			if run.parts_of(home.x)[home.y] == null:
+				return {"row": home.x, "slot": home.y}
 	return {}
 
 static func _option_value(card: Pack) -> float:

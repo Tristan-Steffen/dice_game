@@ -1,7 +1,7 @@
 extends RefCounted
 ## EIN simulierter Lauf: nur core/ und data/, der Bot entscheidet jede Frage. Reihenfolge wie
-## scene_root: Laden → Schwarzmarkt → Werkstatt → begin_stage → je Hand Block, Wurf, Balken, Nehmen,
-## Beenden oder die letzte Hand → finish → take_pot → Angebot → Laden der nächsten Etappe.
+## scene_root: Laden → Schwarzmarkt → Werkstatt → Breite → begin_stage → je Hand Block, Wurf, Nehmen,
+## Beenden oder die letzte Hand → finish → take_pot → Laden der nächsten Etappe.
 
 const SimBan := preload("res://tools/sim/sim_ban.gd")
 
@@ -35,7 +35,7 @@ var expansions_log: Array = []
 var max_debt := 0
 var credit_seen := 0
 
-## Spielt den Lauf bis zum verfehlten Ziel, höchstens max_stages Etappen, und liefert die Protokoll-Zeile.
+## Spielt den Lauf bis zum verlorenen oder letzten Boss, höchstens max_stages Etappen, und liefert die Protokoll-Zeile.
 func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -> Dictionary:
 	seed_value = p_seed
 	bot = p_bot
@@ -54,11 +54,13 @@ func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -
 		if not _between_stages():
 			break
 		step = "stage %d start" % run.stage_number
+		if run.width_offer().size() > 1 and not run.choose_width(bot.pick_width(self)):
+			_fail("Breite verweigert")
+			break
 		if not engine.begin_stage():
 			_fail("Etappe beginnt nicht")
 			break
 		cur["round"] = run.stage_number
-		_note_rules()
 		if not _rig_pending() or not _announce() or not _check():
 			break
 		var mark := _mark()
@@ -82,8 +84,6 @@ func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -
 			ended = "won"
 			break
 		if not _take_pot() or not _check():
-			break
-		if not _answer_offer() or not _check():
 			break
 		if not _rig_choice() or not _check():
 			break
@@ -136,7 +136,7 @@ func _check() -> bool:
 	elif run.pot_payout_pending and step.ends_with("shop"):
 		_fail("Topf nach dem Sieg nicht genommen")
 	elif run.stage != null and _bad_stage():
-		_fail("Etappe kaputt: %s" % [run.stage.bars])
+		_fail("Etappe kaputt: %s" % [run.stage_state()])
 	else:
 		for e in run.rig.owned:
 			var firmware := 0
@@ -149,11 +149,11 @@ func _check() -> bool:
 				_fail("%s: %d Plätze, %d Firmware" % [e.id, e.slots.size(), firmware])
 	return error_reason == ""
 
-## Balken bleiben zwischen 0 und ihrem Ziel, Einsätze zwischen 0 und USES_PER_BLOCK.
+## Die angefangene Reihe ist kürzer als ihre Breite, Einsätze bleiben zwischen 0 und USES_PER_BLOCK.
 func _bad_stage() -> bool:
-	for bar: Dictionary in run.stage.bars:
-		if float(bar["points"]) < 0.0 or float(bar["points"]) > float(bar["goal"]):
-			return true
+	var tower := run.stage.tower
+	if tower != null and (tower.value < 0.0 or tower.missing() <= 0):
+		return true
 	for uses in run.block_uses:
 		if uses < 0 or uses > GameRun.USES_PER_BLOCK:
 			return true
@@ -196,21 +196,19 @@ func _apply_grants() -> void:
 
 # --- Etappen-Protokoll ------------------------------------------------------------------
 
-## Die Schlüssel lesen report.py und ablate.py: "round" ist die Nummer der Etappe, "blind" die Kosten der
-## sichtbaren Mitte am Ende, "level" das Level des Laufs, "target" das Viertelziel, "centre_runs" die in dieser Etappe gewonnenen.
+## Die Schlüssel lesen report.py und ablate.py: "round" ist die Nummer der Etappe, "blind" die Punkte, die
+## eine ganze Reihe oder der Boss verlangt, "level" die Lampen des Laufs, "centre_runs" die Reihen dieser Etappe.
 func _open_stage_log() -> void:
 	cur = {"round": run.stage_number, "fumbles": 0, "rerolls": 0,
-		"forgiven": {}, "dep": {}, "shattered": {}, "pot": {}, "money": {}, "energy": {},
+		"forgiven": {}, "dep": {}, "pot": {}, "money": {}, "energy": {},
 		"patches": [], "spent": {}}
 
 func _close_stage_log(result: Dictionary) -> void:
-	cur["blind"] = float(run.stage.bars[Stage.CENTER]["goal"])
+	cur["blind"] = pow(2.0, (run.stage.chain.length if run.stage.boss else run.stage.tower.width) - 1)
 	cur["points"] = snappedf(run.stage_points, 0.1)
-	cur["level"] = run.run_level()
-	cur["target"] = run.stage.target
-	cur["goal_stage"] = run.stage.goal_stage
-	cur["centre_runs"] = run.stage.levels_won()
-	cur["sections"] = run.stage.sections_filled()
+	cur["level"] = run.lamps()
+	cur["boss"] = run.stage.boss
+	cur["centre_runs"] = 0 if run.stage.boss else run.stage.tower.torn
 	cur["won"] = bool(result.get("won", false))
 	cur["hands"] = engine.hands_taken
 	cur["hands_left"] = run.hands_left()
@@ -298,12 +296,6 @@ func _rig_choice() -> bool:
 
 # --- Hände -----------------------------------------------------------------------
 
-## Die Regeln der Mitte (geparkt, BarRule.ENABLED): eine gesperrte tauschen, dann notieren.
-func _note_rules() -> void:
-	ban.filter_rules(self)
-	for rule: BarRule in run.stage.bars[Stage.CENTER]["rules"]:
-		_take("condition", rule.id)
-
 ## Je Hand: beenden oder werfen.
 func _play_hands() -> bool:
 	var steps := 0
@@ -337,13 +329,12 @@ func _play_hands() -> bool:
 			"take":
 				var defs := engine.slot_defs.duplicate()
 				var faces := engine.faces.duplicate()
-				var bar: int = bot.pick_bar(self, slots)
-				var result := engine.take(slots, bar)
+				var result := engine.take(slots)
 				if result.is_empty():
 					_fail("Nehmen verweigert")
 					return false
-				var receipt: Dictionary = result["booking"]["assignment"]
-				_bump("loot", (receipt["pieces"] as Array).size(), "dep")
+				for receipt: Dictionary in result["booking"]["pours"]:
+					_bump("loot", (receipt["items"] as Array).size(), "dep")
 				if String(result["key"]) != DiceScoring.NO_HAND:
 					_book_share(result, defs, faces)
 				bot.note_take(String(result["key"]), float(result["total"]))
@@ -373,10 +364,6 @@ func _play_hands() -> bool:
 func _note_throw(result: Dictionary) -> bool:
 	if bool(result.get("forgiven", false)):
 		_bump(String(result.get("reason", "")), 1, "forgiven")
-	if not bool(result.get("fumble", false)):
-		return true
-	var booking: Dictionary = result.get("fumble_booking", {})
-	_bump("loot", (booking.get("loot_lost", []) as Array).size(), "shattered")
 	return true
 
 ## Nach dem Sieg: die ganze Beute auf einmal.
@@ -395,32 +382,6 @@ func _take_pot() -> bool:
 	for pack: Pack in receipt["packs"]:
 		_take("pot_soul" if pack.targets_die() else "pot_card", pack.essence_id if pack.targets_die() else _card_id(pack))
 	return _install_modules()
-
-## Das Angebot nach dem Topf: eine Karte oder ablehnen.
-func _answer_offer() -> bool:
-	if run.offer.is_empty():
-		return true
-	step = "stage %d offer" % run.stage_number
-	ban.filter_offer(self)
-	if run.offer.is_empty():
-		return true
-	for card: Dictionary in run.offer["cards"]:
-		_offer("offer", String(card["id"]))
-	var pick: Dictionary = bot.pick_offer(self)
-	if pick.is_empty():
-		run.decline_offer()
-		return true
-	var mark := _mark()
-	var receipt := run.book_offer(int(pick["index"]), int(pick.get("charm", -1)), int(pick.get("block", -1)))
-	if receipt.is_empty():
-		_fail("Angebot %s verweigert" % [pick])
-		return false
-	_book_delta(mark, "offer")
-	_take("offer", String(receipt["id"]))
-	var pack := run.pack_by_uid(int(receipt["uid"]))
-	if pack != null and pack.targets_die():
-		_take("soul", pack.essence_id)
-	return true
 
 # --- Punkt-Anteile ---------------------------------------------------------------
 

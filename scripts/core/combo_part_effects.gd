@@ -1,91 +1,70 @@
 class_name ComboPartEffects
-## Wirkung der Module in den Steckplätzen der Kombinations-Reihen - rein und
-## statisch, über die ComboPart-id verteilt. combo_parts ist Reihe -> Array
-## (ComboPart oder null je Steckplatz); die Wertung fragt mit der Kombination.
-## tier ist überall ComboRows.tier_of der Reihe, in der das Modul steckt.
+## Wirkung der Module an den Kombinationen - rein und statisch, über die ComboPart-id verteilt. combo_parts ist
+## Reihe -> Array (ComboPart oder null je Platz). Gewertet wird mit lit, den GETROFFENEN Steckplätzen: zwölf Einträge
+## nach Platten-Index (ComboRows.ORDER), ohne Licht null. lit_sockets stellt jedes Modul auf die Ebene seines Platzes.
 
 const COUNTER_BASE_MULT := ComboPart.COUNTER_START
 ## Zehntel, sonst summieren sich Rundungsfehler in die Anzeige.
 const RESONATOR_START_TENTHS := ComboPart.RESONATOR_START_TENTHS
 ## Was die Parallelschaltung je Zündung aus dem Speicher zieht.
 const CIRCUIT_ENERGY := 1
-
-## Der ganzzahlige Wert eines Moduls in seiner Reihe.
-static func whole(part: ComboPart, tier: int) -> int:
-	return roundi(part.value_at(part.level, tier))
-
-## Die Steckplätze einer Reihe ([] = keine Belegung).
-static func row_sockets(combo_parts: Dictionary, row: int) -> Array:
-	var sockets = combo_parts.get(row, [])
-	return sockets if sockets is Array else []
-
-## Die Steckplätze, die eine Kombination bedienen: die ihrer Reihe.
-static func chip(combo_parts: Dictionary, key: String) -> Array:
-	return row_sockets(combo_parts, ComboRows.row_of(key))
-
-## Module, die am Meisterschritt auch in der Reihe darunter zählen (die unterste: in der darüber).
+## Module, die am Meisterschritt auch zählen, wenn das Licht direkt unter ihrer Platte beginnt (geparkt).
 const NEIGHBOUR_PARTS: Array[String] = [ComboPart.SOLDER_JOINT, ComboPart.SERIES_RESISTOR, ComboPart.COIN_VALIDATOR,
 	ComboPart.RELAY, ComboPart.OUTPUT_STAGE]
 
-static func neighbour_of(row: int) -> int:
-	return row + 1 if row + 1 < ComboRows.ROWS else row - 1
+## Der ganzzahlige Wert eines Moduls auf seiner Ebene.
+static func whole(part: ComboPart, tier: int) -> int:
+	return roundi(part.value_at(part.level, tier))
 
-## Wo die GÄSTE einer Reihe wirklich stecken: Vector2i(Reihe, Steckplatz), in der Folge ihrer Gast-Plätze.
-static func guest_homes(combo_parts: Dictionary, row: int, paths: Dictionary) -> Array[Vector2i]:
-	var homes: Array[Vector2i] = []
-	for home in ComboRows.ROWS:
-		if neighbour_of(home) != row:
-			continue
-		var sockets := row_sockets(combo_parts, home)
-		for slot in sockets.size():
-			if sockets[slot] != null and NEIGHBOUR_PARTS.has(sockets[slot].id) \
-					and ItemPath.mastered(paths, ItemPath.part(sockets[slot].id)):
-				homes.append(Vector2i(home, slot))
-	return homes
+## Das Modul einer Kombination (null = leerer Platz).
+static func part_at(combo_parts: Dictionary, key: String) -> ComboPart:
+	var home := ComboRows.home_of(key)
+	var sockets: Array = combo_parts.get(home.x, [])
+	return sockets[home.y] if home.y >= 0 and home.y < sockets.size() else null
 
-## Die Belegung, mit der gewertet wird: Gäste hinter den Steckplätzen ihrer Nachbarreihe, als eigene Exemplare
-## (merged_chip stellt jedes auf seine Reihe). Ohne Gast dieselbe Belegung.
-static func with_guests(combo_parts: Dictionary, paths: Dictionary) -> Dictionary:
-	if not NEIGHBOUR_PARTS.any(func(id: String) -> bool: return ItemPath.mastered(paths, ItemPath.part(id))):
-		return combo_parts
-	var out := combo_parts.duplicate()
-	for row in ComboRows.ROWS:
-		var homes := guest_homes(combo_parts, row, paths)
-		if homes.is_empty():
-			continue
-		var sockets := row_sockets(combo_parts, row).duplicate()
-		sockets.resize(ComboRows.SLOTS_PER_ROW)
-		for home in homes:
-			sockets.append((combo_parts[home.x][home.y] as ComboPart).instantiate())
-		out[row] = sockets
-	return out
+## Was das Licht ab der Kombination start trifft.
+static func lit_sockets(combo_parts: Dictionary, start: String, paths: Dictionary = {}) -> Array:
+	var lit: Array = []
+	lit.resize(ComboRows.SLOTS)
+	if combo_parts.is_empty():
+		return lit
+	var plates := ComboRows.lit_from(start)
+	for index in ComboRows.SLOTS:
+		var plate := ComboRows.ORDER[index]
+		var part := part_at(combo_parts, plate)
+		if part != null and (plates.has(plate) or _reaches_down(part, plate, start, paths)):
+			part.tier = ComboRows.tier_of(ComboRows.row_of(plate))
+			lit[index] = part
+	return lit
 
-## Gesteckte Teile einer Reihe, Körper statt Stufen (Acetylen, Schneidbrenner, Hitzewarnung).
+static func _reaches_down(part: ComboPart, plate: String, start: String, paths: Dictionary) -> bool:
+	return not paths.is_empty() and NEIGHBOUR_PARTS.has(part.id) and (ComboRows.FALLS.get(plate, []) as Array).has(start) \
+		and ItemPath.mastered(paths, ItemPath.part(part.id))
+
+## Gesteckte Teile, Körper statt Stufen (Reihenklemme, Acetylen, Schneidbrenner).
 static func part_count(sockets: Array) -> int:
-	var count := 0
-	for part in sockets:
-		if part != null:
-			count += 1
-	return count
+	return sockets.size() - sockets.count(null)
 
-## Kopplung: jedes andere Modul ihrer Reihe zählt einmal mehr; je Reihe wirkt höchstens eine.
-static func weight(sockets: Array, part: ComboPart) -> int:
+## Kopplung: jedes getroffene Modul UNTER ihr, in ihrem Teil der Pyramide, zählt doppelt, nie öfter.
+static func weight(lit: Array, index: int) -> int:
+	var part: ComboPart = lit[index]
 	if part == null or part.id == ComboPart.COUPLING:
 		return 1
-	return 2 if has_part(sockets, ComboPart.COUPLING) else 1
+	for above in index:
+		if lit[above] != null and lit[above].id == ComboPart.COUPLING \
+				and ComboRows.lit_from(ComboRows.ORDER[above]).has(ComboRows.ORDER[index]):
+			return 2
+	return 1
 
-## Die Wirk-Liste einer Reihe: jedes Modul so oft, wie es zählt (Kopplung), und auf seine Reihe gestellt. Die Energie
-## speist die Parallelschaltungen der Reihe nach, je Zählung einmal; eine ohne Energie fällt als null aus
-## (energy < 0 = unbegrenzt).
-static func merged_chip(sockets: Array, tier: int, energy: int = -1) -> Array:
+## Die WIRK-LISTE: jedes getroffene Modul so oft, wie es zählt. Die Energie speist die Parallelschaltungen der Reihe
+## nach, je Zählung einmal; eine ohne Energie fällt als null aus (energy < 0 = unbegrenzt).
+static func merged_chip(lit: Array, energy: int = -1) -> Array:
 	var budget := energy
 	var merged: Array = []
-	for part in sockets:
-		if part != null:
-			part.tier = tier
-		for _n in weight(sockets, part):
-			var fires: ComboPart = part
-			if part != null and part.id == ComboPart.PARALLEL_CIRCUIT and budget >= 0:
+	for index in lit.size():
+		for _n in weight(lit, index):
+			var fires: ComboPart = lit[index]
+			if fires != null and fires.id == ComboPart.PARALLEL_CIRCUIT and budget >= 0:
 				if budget < CIRCUIT_ENERGY:
 					fires = null
 				else:
@@ -93,23 +72,23 @@ static func merged_chip(sockets: Array, tier: int, energy: int = -1) -> Array:
 			merged.append(fires)
 	return merged
 
-## Parallel zu merged_chip: der Steckplatz jedes Eintrags.
-static func merged_slots(sockets: Array) -> Array[int]:
+## Parallel zu merged_chip: der Platten-Index jedes Eintrags.
+static func merged_slots(lit: Array) -> Array[int]:
 	var slots: Array[int] = []
-	for slot in sockets.size():
-		for _n in weight(sockets, sockets[slot]):
-			slots.append(slot)
+	for index in lit.size():
+		for _n in weight(lit, index):
+			slots.append(index)
 	return slots
 
 ## Energie, die die gespeisten Parallelschaltungen ziehen.
 static func circuit_cost(merged: Array) -> int:
 	return CIRCUIT_ENERGY * count_of(merged, ComboPart.PARALLEL_CIRCUIT)
 
-## Kombinationen, deren Reihe einen Nebenschluss trägt.
+## Lichtquellen, deren Licht einen Nebenschluss trifft.
 static func shunted_keys(combo_parts: Dictionary) -> Array[String]:
 	var keys: Array[String] = []
-	for key: String in DiceScoring.HAND_PRIORITY:
-		if has_part(chip(combo_parts, key), ComboPart.SHUNT):
+	for key: String in ComboRows.ORDER:
+		if has_part(lit_sockets(combo_parts, key), ComboPart.SHUNT):
 			keys.append(key)
 	return keys
 
@@ -123,58 +102,56 @@ static func count_of(sockets: Array, part_id: String) -> int:
 			count += 1
 	return count
 
-## Punkte (x) und Mult (y) eines Kombi-Teils, einmal gezählt. sockets = seine eigene Reihe
-## (Reihenklemme), first_hand und combo_dice = DiceScoring.starter_fires und die Kombinationswürfel (Anlasser).
-static func combo_values(part: ComboPart, tier: int, sockets: Array = [], first_hand: bool = false, combo_dice: int = 0) -> Vector2i:
+## Punkte (x) und Mult (y) eines Kombi-Teils, einmal gezählt. first_hand und combo_dice = DiceScoring.starter_fires
+## und die Kombinationswürfel (Anlasser).
+static func combo_values(part: ComboPart, lit: Array = [], first_hand: bool = false, combo_dice: int = 0) -> Vector2i:
 	match part.id:
 		ComboPart.SERIES_TERMINAL:
-			return Vector2i(0, whole(part, tier) * part_count(sockets))
+			return Vector2i(0, whole(part, part.tier) * part_count(lit))
 		ComboPart.STARTER:
-			return Vector2i(0, whole(part, tier) * combo_dice if first_hand else 0)
+			return Vector2i(0, whole(part, part.tier) * combo_dice if first_hand else 0)
 		ComboPart.COUNTER:
 			return Vector2i(0, COUNTER_BASE_MULT + maxi(0, part.counter))
 	return Vector2i.ZERO
 
-## Um wie viel der Zähler eines Moduls in seiner Reihe je Wertung steigt (Zählwerk in Mult, Schwingkreis in Zehnteln).
-static func growth_of(part: ComboPart, tier: int) -> int:
+## Um wie viel der Zähler eines Moduls je Wertung steigt (Zählwerk in Mult, Schwingkreis in Zehnteln).
+static func growth_of(part: ComboPart) -> int:
 	match part.id:
 		ComboPart.COUNTER:
-			return whole(part, tier)
+			return whole(part, part.tier)
 		ComboPart.RESONATOR:
-			return roundi(part.value_at(part.level, tier) * 10.0)
+			return roundi(part.value_at(part.level, part.tier) * 10.0)
 	return 0
 
-## Kombi-Schritte einer Reihe in Steckplatz-Reihenfolge, je Zählung eines Teils einer (die
-## Kopplung wiederholt): {row, slot, id, level, points, mult}. Teile ohne Beitrag fehlen.
-static func combo_steps(combo_parts: Dictionary, row: int, first_hand: bool = false, combo_dice: int = 0) -> Array[Dictionary]:
+## Kombi-Schritte in Fallfolge, je Zählung eines Teils einer (die Kopplung wiederholt):
+## {row, slot, id, level, points, mult}. Teile ohne Beitrag fehlen.
+static func combo_steps(lit: Array, first_hand: bool = false, combo_dice: int = 0) -> Array[Dictionary]:
 	var steps: Array[Dictionary] = []
-	var sockets := row_sockets(combo_parts, row)
-	for slot in sockets.size():
-		var part: ComboPart = sockets[slot]
+	for index in lit.size():
+		var part: ComboPart = lit[index]
 		if part == null or part.phase != ComboPart.PHASE_COMBO:
 			continue
-		var values := combo_values(part, ComboRows.tier_of(row), sockets, first_hand, combo_dice)
+		var values := combo_values(part, lit, first_hand, combo_dice)
 		if values == Vector2i.ZERO:
 			continue
-		for _n in weight(sockets, part):
-			steps.append({"row": row, "slot": slot, "id": part.id, "level": part.level,
+		var home := ComboRows.home_at(index)
+		for _n in weight(lit, index):
+			steps.append({"row": home.x, "slot": home.y, "id": part.id, "level": part.level,
 				"points": values.x, "mult": values.y})
 	return steps
 
-## Was die Kombination sicher bringt: Grundwert plus die festen Kombi-Teile ihrer Reihe (Punkte, Mult).
-static func display_values(combo_parts: Dictionary, key: String) -> Vector2i:
-	var points := DiceScoring.points_for(key)
-	var mult := DiceScoring.mult_for(key)
-	for step in combo_steps(combo_parts, ComboRows.row_of(key)):
-		points += int(step["points"])
-		mult += int(step["mult"])
-	return Vector2i(points, mult)
-
-## display_values als [Punkte, Mult].
+## Was EINE Platte sicher gibt, [Punkte, Mult]: ihr Grundwert und, was ihr Modul ohne das übrige Licht zahlt (Zählwerk).
 static func display_score(combo_parts: Dictionary, key: String) -> PackedFloat64Array:
-	var plain := Vector2i(DiceScoring.points_for(key), DiceScoring.mult_for(key))
-	var parts := display_values(combo_parts, key) - plain
-	return PackedFloat64Array([plain.x + float(parts.x), plain.y + float(parts.y)])
+	var part := part_at(combo_parts, key)
+	var own := combo_values(part) if part != null else Vector2i.ZERO
+	return PackedFloat64Array([float(DiceScoring.points_for(key) + own.x), float(DiceScoring.mult_for(key) + own.y)])
+
+## Was alles Getroffene ab start sicher gibt, [Punkte, Mult]; growth = Wachstum je Kombination (CTX_COMBO_GROWTH).
+static func light_score(combo_parts: Dictionary, start: String, growth: Dictionary = {}) -> PackedFloat64Array:
+	var sum := DiceScoring.light_values({DiceScoring.CTX_COMBO_GROWTH: growth}, start)
+	for step in combo_steps(lit_sockets(combo_parts, start)):
+		sum += Vector2i(step["points"], step["mult"])
+	return PackedFloat64Array([float(sum.x), float(sum.y)])
 
 ## Kopf (x) und Schluss (y) der KOMBINATION in der Zählreihe (-1 = keine).
 static func combo_ends(order: Array[int], combination: Array[int]) -> Vector2i:
@@ -230,7 +207,7 @@ static func firing_share(sockets: Array, in_combination: bool) -> PackedFloat64A
 	return PackedFloat64Array([float(firing_base(sockets, in_combination)),
 		float(firing_mult(sockets, in_combination))])
 
-## Steckplätze, die an dieser Zündung etwas beitragen - der Blitz am Platz.
+## Plätze der Wirk-Liste, die an dieser Zündung etwas beitragen (merged_slots nennt ihre Platten).
 static func firing_slots(sockets: Array, in_combination: bool) -> Array[int]:
 	var slots: Array[int] = []
 	if not in_combination:
@@ -243,47 +220,47 @@ static func firing_slots(sockets: Array, in_combination: bool) -> Array[int]:
 			slots.append(slot)
 	return slots
 
-## Krit-Schritte nach allen Würfeln, je Zählung eines Teils einer: {slot, id, level, crit_x}.
-static func crit_steps(sockets: Array, tier: int) -> Array[Dictionary]:
+## Krit-Schritte nach allen Würfeln, je Zählung eines Teils einer: {row, slot, id, level, crit_x}.
+static func crit_steps(lit: Array) -> Array[Dictionary]:
 	var steps: Array[Dictionary] = []
-	for slot in sockets.size():
-		var part: ComboPart = sockets[slot]
+	for index in lit.size():
+		var part: ComboPart = lit[index]
 		if part == null:
 			continue
 		var crit := 1.0
 		match part.id:
 			ComboPart.AMPLIFIER_TUBE, ComboPart.HIGH_VOLTAGE_TUBE:
-				crit = part.value_at(part.level, tier)
+				crit = part.value_at(part.level, part.tier)
 			ComboPart.RESONATOR:
 				crit = resonator_crit(part)
 			ComboPart.AFTERBURNER:
 				if part.counter > 0:
-					crit = part.value_at(part.level, tier)
+					crit = part.value_at(part.level, part.tier)
 		if is_equal_approx(crit, 1.0):
 			continue
-		for _n in weight(sockets, part):
-			steps.append({"slot": slot, "id": part.id, "level": part.level, "crit_x": crit})
+		var home := ComboRows.home_at(index)
+		for _n in weight(lit, index):
+			steps.append({"row": home.x, "slot": home.y, "id": part.id, "level": part.level, "crit_x": crit})
 	return steps
 
 ## Der Schwingkreis wächst mit seinem Zähler; er reist beim Umstecken mit.
 static func resonator_crit(part: ComboPart) -> float:
 	return float(RESONATOR_START_TENTHS + maxi(0, part.counter)) / 10.0
 
-## Geld je Wertung (Münzprüfer), sockets = eine Reihe.
-static func scoring_money(sockets: Array, tier: int) -> int:
-	var money := 0
-	for part in merged_chip(sockets, tier):
-		if part != null and part.id == ComboPart.COIN_VALIDATOR:
-			money += whole(part, tier)
-	return money
+## Geld je Wertung (Münzprüfer), sockets = die Wirk-Liste (merged_chip).
+static func scoring_money(sockets: Array) -> int:
+	return _sum_of(sockets, ComboPart.COIN_VALIDATOR)
 
-## Energie je Wertung (Stromabnehmer), sockets = die Wirk-Liste (merged_chip).
+## Energie je Wertung (Stromabnehmer), sockets = die Wirk-Liste.
 static func scoring_energy(sockets: Array) -> int:
-	var energy := 0
+	return _sum_of(sockets, ComboPart.POWER_PICKUP)
+
+static func _sum_of(sockets: Array, part_id: String) -> int:
+	var sum := 0
 	for part in sockets:
-		if part != null and part.id == ComboPart.POWER_PICKUP:
-			energy += whole(part, part.tier)
-	return energy
+		if part != null and part.id == part_id:
+			sum += whole(part, part.tier)
+	return sum
 
 ## Trägt die Wirk-Liste irgendein Teil, das in der Würfelphase wirkt?
 static func has_die_parts(sockets: Array) -> bool:

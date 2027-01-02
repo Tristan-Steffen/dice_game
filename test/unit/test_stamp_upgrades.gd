@@ -109,9 +109,9 @@ func test_every_source_shows_what_it_books() -> void:
 	assert_true(run.roll_stamp_pack().lifted)
 	var grade := run._secret_engraving_offer()
 	assert_eq((grade[GameRun.OFFER_ITEM] as Pack).charges, 2, "Schwarzmarkt")
-	Drive.begin(run, 0, false)
-	run.stage.bars[Stage.CENTER]["kinds"][0] = {"kind": PotPrize.ITEM_STAMP, "big": false, "count": 1, "bonus": 0}
-	Drive.fill(run, Stage.CENTER, _rng())
+	Drive.begin(run)
+	run.stage.tower.rows[0]["prizes"] = [{"kind": PotPrize.ITEM_STAMP, "tier": Pack.RARITY_RARE}]
+	Drive.tear(run, 1, _rng())
 	var stamps := run.pot.loot.filter(func(item: Dictionary) -> bool: return item["kind"] == PotPrize.ITEM_STAMP)
 	assert_false(stamps.is_empty())
 	for item: Dictionary in stamps:
@@ -148,15 +148,9 @@ func test_one_block_takes_a_second_press_per_visit() -> void:
 	assert_true(_press(run, 0).is_empty(), "nie ein drittes Mal")
 	assert_true(_press(run, 1).is_empty(), "nur EIN Block")
 	assert_eq(run.presses_left(), all - 2)
-	Drive.begin(run, 0, false)
+	Drive.begin(run, false)
 	assert_false(run.block_pressable(0), "in der Etappe zu")
 	assert_true(run.second_press_open(), "der nächste Besuch hat ihn wieder")
-
-func test_a_retired_block_takes_no_second_press() -> void:
-	var run := _run({Upgrade.SECOND_PRESS: 1})
-	_press(run, 0)
-	run.retired_blocks = [0] as Array[int]
-	assert_false(run.block_pressable(0))
 
 func test_without_the_upgrade_a_block_is_pressed_once() -> void:
 	var run := _run()

@@ -4,6 +4,8 @@ extends GutTest
 ## Schutzfolie, Leuchtfarbe, Leerer Sockel, Metronom, Stroboskop, Rücklicht,
 ## Manometer, Lichtsäule/Eisspiegel und das Schwarzlicht-Geld.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
+
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
 	typed.assign(values)
@@ -54,20 +56,24 @@ func test_the_cutting_torch_puts_mult_on_the_same_parts():
 		"der Brenner gehört dem Acetylen allein")
 
 func test_acetylene_and_the_torch_land_in_the_score():
-	var parts := {ComboRows.row_of(DiceScoring.TWO_KIND): [ComboPart.counter_part(), ComboPart.counter_part()]}
+	var parts := Pyramid.layout({DiceScoring.TWO_PAIR: ComboPart.counter_part(), DiceScoring.TWO_KIND: ComboPart.counter_part()})
+	var ctx := {}
 	var soul := {DiceScoring.CTX_ESSENCES: {0: Essence.ACETYLENE}}
-	# Paar mit zwei Zählwerken: 10 Punkte, Mult 2 + 2, dazu 10 Augen.
+	# Zwei Zählwerke im Licht: drei Zweierpäsche liegen, gewählt ist ein Paar.
+	for given: Dictionary in [ctx, soul]:
+		given[DiceScoring.CTX_LIGHT] = DiceScoring.THREE_PAIRS
+	var own := DiceScoring.light_values({}, DiceScoring.THREE_PAIRS)
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m(["", ""]), parts, {}), (10 + 10) * 4)
+		_m(["", ""]), parts, ctx), (own.x + 10) * (own.y + 2))
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m(["", ""]), parts, soul), (10 + 10 + 20) * 4, "+10 Basis je Modul")
+		_m(["", ""]), parts, soul), (own.x + 10 + 20) * (own.y + 2), "+10 Basis je Modul")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), _ids([Charm.CUTTING_TORCH]),
-		false, _m(["", ""]), parts, soul), (10 + 10 + 20) * (4 + 6), "+3 Mult je Modul obendrauf")
+		false, _m(["", ""]), parts, soul), (own.x + 10 + 20) * (own.y + 2 + 6), "+3 Mult je Modul obendrauf")
 
 func test_acetylene_stays_dark_without_parts():
 	var soul := {DiceScoring.CTX_ESSENCES: {0: Essence.ACETYLENE}}
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m(["", ""]), {}, soul), (10 + 10) * 2)
+		_m(["", ""]), {}, soul), Pyramid.pays(10))
 
 # --- Schutzfolie: der fabrikneue Würfel ------------------------------------------
 
@@ -98,7 +104,7 @@ func test_the_factory_finish_asks_only_material_and_soul():
 
 func test_the_factory_finish_lands_in_the_score():
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), _ids([Charm.FACTORY_FINISH]),
-		false, _m(["", ""]), {}, {}), (10 + 10 + 2 * CharmEffects.FACTORY_FINISH_BASE) * 2)
+		false, _m(["", ""]), {}, {}), Pyramid.pays(10 + 2 * CharmEffects.FACTORY_FINISH_BASE))
 
 # --- Leerer Sockel: statischer Mult-Charm --------------------------
 
@@ -136,7 +142,7 @@ func test_a_retriggered_die_leaves_the_metronome():
 func test_the_metronome_lands_in_the_score():
 	# Drei Einzelzünder in der Reihe: 0 + 6 + 12 = 18 Basispunkte.
 	assert_eq(DiceScoring.score_category(DiceScoring.THREE_KIND, _d([5, 5, 5]), _ids([Charm.METRONOME]),
-		false, _m(["", "", ""]), {}, {}), (18 + 15 + 18) * 3)
+		false, _m(["", "", ""]), {}, {}), Pyramid.pays(15 + 18, 0, 1, 0, DiceScoring.THREE_KIND))
 
 # --- Stroboskop: jede weitere Zündung desselben Würfels ---------------------------
 
@@ -151,9 +157,9 @@ func test_the_strobe_grows_with_every_further_firing():
 func test_the_strobe_lands_in_the_score():
 	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.ARGON}}
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m(["", ""]), {}, ctx), (10 + 15) * 2)
+		_m(["", ""]), {}, ctx), Pyramid.pays(15))
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), _ids([Charm.STROBE]), false,
-		_m(["", ""]), {}, ctx), (10 + 15) * (2 + 2), "die zweite Argon-Zündung legt +2 Mult drauf")
+		_m(["", ""]), {}, ctx), Pyramid.pays(15, 2), "die zweite Argon-Zündung legt +2 Mult drauf")
 
 # --- Rücklicht: das Schlusslicht der Zählreihenfolge ------------------------------
 
@@ -175,9 +181,9 @@ func test_a_single_die_is_head_and_tail_at_once():
 
 func test_the_tail_light_lands_in_the_score():
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m(["", ""]), {}, {}), (10 + 10) * 2)
+		_m(["", ""]), {}, {}), Pyramid.pays(10))
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), _ids([Charm.TAIL_LIGHT]), false,
-		_m(["", ""]), {}, {}), (10 + 15) * 2)
+		_m(["", ""]), {}, {}), Pyramid.pays(15))
 
 # --- Manometer: die ESSENZ des einzigen beseelten Würfels wirkt doppelt -------------
 
@@ -205,9 +211,9 @@ func test_the_pressure_gauge_slams_the_essence_crit_twice():
 	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.XENON}}
 	var ids := _ids([Charm.PRESSURE_GAUGE])
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), ids, false,
-		_m(["", ""]), {}, ctx), ceili(20.0 * 2.0 * 1.5 * 1.5))
+		_m(["", ""]), {}, ctx), Pyramid.pays(10, 0, 1.5 * 1.5))
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m(["", ""]), {}, ctx), ceili(20.0 * 2.0 * 1.5), "ohne Manometer ein Schlag")
+		_m(["", ""]), {}, ctx), Pyramid.pays(10, 0, 1.5), "ohne Manometer ein Schlag")
 
 func test_the_pressure_gauge_doubles_the_essence_money():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6], "", Essence.NEON)]
@@ -260,9 +266,9 @@ func test_the_ice_mirror_doubles_the_pillar():
 func test_the_light_pillar_lands_in_the_score():
 	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.LIGHT_PILLAR}}
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m(["", ""]), {}, ctx), (10 + 20) * 2, "der Mitwürfel tritt dreimal an")
+		_m(["", ""]), {}, ctx), Pyramid.pays(20), "der Mitwürfel tritt dreimal an")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), _ids([Charm.ICE_MIRROR]), false,
-		_m(["", ""]), {}, ctx), (10 + 30) * 2, "mit Spiegel fünfmal")
+		_m(["", ""]), {}, ctx), Pyramid.pays(30), "mit Spiegel fünfmal")
 
 # --- Schwarzlicht: Geld beim Nehmen -----------------------------------------------
 

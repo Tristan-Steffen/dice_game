@@ -4,28 +4,21 @@ extends GutTest
 
 ## Der Katalog wird mit allen Mechaniken geprüft, auch den geparkten.
 func before_each() -> void:
-	BarRule.ENABLED = true
 	SideBet.ENABLED = true
 	ExpansionRig.ENABLED = true
 	Prestige.ENABLED = true
-	RunOffer.ENABLED = true
 
 func after_each() -> void:
 	Prestige.ENABLED = false
-	RunOffer.ENABLED = false
-	BarRule.ENABLED = false
 	SideBet.ENABLED = false
 	ExpansionRig.ENABLED = false
 
 ## Geparkte Mechaniken haben weder Eintrag noch Verweis.
 func test_parked_mechanics_are_silent() -> void:
-	BarRule.ENABLED = false
 	SideBet.ENABLED = false
 	ExpansionRig.ENABLED = false
 	Prestige.ENABLED = false
-	RunOffer.ENABLED = false
-	assert_true(Lexikon.ids_in_category(Lexikon.CAT_REGELN).is_empty())
-	for id in [Lexikon.REGEL, Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.ANSAGE, Lexikon.NEBENWETTE,
+	for id in [Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.ANSAGE, Lexikon.NEBENWETTE,
 			Lexikon.PRESTIGE, Lexikon.FREIWURF, Lexikon.VERSICHERUNG, Lexikon.ZUGABE]:
 		assert_true(Lexikon.parked(id))
 		assert_false(Lexikon.has_entry(id), id)
@@ -67,11 +60,6 @@ func test_every_engraving_has_entry() -> void:
 	# Spiegel-Gravuren (Material/Sonderposten) lösen als Alias auf.
 	for engraving in Engraving.all():
 		assert_true(Lexikon.has_entry("engraving:%s" % engraving.id), engraving.id)
-
-
-func test_every_rule_has_entry() -> void:
-	for rule in BarRule.all():
-		assert_true(Lexikon.has_entry("rule:%s" % rule.id), rule.id)
 
 
 func test_entries_carry_title_body_and_known_category() -> void:
@@ -142,7 +130,7 @@ func test_decorate_colors_without_links() -> void:
 
 
 func test_url_tags_balanced() -> void:
-	for id in [Lexikon.ENERGIE, Lexikon.GRAVUR, Lexikon.REGEL]:
+	for id in [Lexikon.ENERGIE, Lexikon.GRAVUR, Lexikon.TURM]:
 		var body: String = Lexikon.entry(id)["body"]
 		var marked := Lexikon.linkify(body)
 		assert_eq(marked.count("[url="), marked.count("[/url]"), id)
@@ -202,18 +190,11 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 
 
 func test_the_run_terms_have_entries() -> void:
-	for id in [Lexikon.ETAPPE, Lexikon.BALKEN, Lexikon.ABSCHNITT, Lexikon.MENGE, Lexikon.AUFSTIEG, Lexikon.LEVEL, Lexikon.ZIEL, Lexikon.LAUFZIEL, Lexikon.ANGEBOT, Lexikon.AUSBAU, Lexikon.PRESTIGE, Lexikon.STARTKOSTEN, Lexikon.STARTSATZ, Lexikon.FREIWURF, Lexikon.VERSICHERUNG, Lexikon.ZUGABE, Lexikon.REGEL, Lexikon.BEENDEN, Lexikon.TRESOR,
+	for id in [Lexikon.ETAPPE, Lexikon.TURM, Lexikon.TURMREIHE, Lexikon.ABRISS, Lexikon.BREITE, Lexikon.CHANCEN, Lexikon.BIT, Lexikon.REGISTER, Lexikon.BOSS, Lexikon.VIERTEL, Lexikon.AUSBAU, Lexikon.PRESTIGE, Lexikon.LAUFSTUFE, Lexikon.STARTSATZ, Lexikon.FREIWURF, Lexikon.VERSICHERUNG, Lexikon.ZUGABE, Lexikon.BEENDEN, Lexikon.TRESOR,
 			Lexikon.BEUTE,
 			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
 			Lexikon.SCHULDEN, Lexikon.ANSAGE]:
 		assert_true(Lexikon.has_entry(id), id)
-
-## Seit den Vierteln hat der Lauf ein Ende, und kein erstes Ziel öffnet mehr etwas.
-func test_no_entry_speaks_of_the_endless_run() -> void:
-	for id in Lexikon.CONCEPT_IDS:
-		var text := Lexikon.summary(id) + String(Lexikon.entry(id)["body"])
-		for dead: String in ["ohne Ende", "erste Ziel", "ersten erreichten Ziel", "spätere Ziel", "Nächstes Ziel"]:
-			assert_false(text.contains(dead), "%s: „%s“" % [id, dead])
 
 func test_every_expansion_has_an_entry_with_its_rule() -> void:
 	for e in Expansion.all():
@@ -231,25 +212,24 @@ func test_the_station_is_gone_from_the_lexikon() -> void:
 	assert_false(String(Lexikon.entry(Lexikon.PRESSE).get("body", "")).contains("Dock"),
 		"die Presse kennt kein Dock")
 
-func test_the_loot_entries_link_their_words() -> void:
-	assert_string_contains(Lexikon.linkify("In der Ziel-Etappe."), "[url=%s]" % Lexikon.ZIEL)
-	assert_string_contains(Lexikon.linkify("Die Beute liegt in der Grube."), "[url=%s]" % Lexikon.BEUTE)
-	for word: String in ["Viertel", "Vierteln", "Viertelziel", "Ziel"]:
-		assert_string_contains(Lexikon.linkify("Das %s zählt." % word), "[url=%s]%s" % [Lexikon.ZIEL, ""], word)
-	assert_string_contains(Lexikon.linkify("Das Laufziel zählt."), "[url=%s]" % Lexikon.LAUFZIEL)
-	var quarter := String(Lexikon.entry(Lexikon.ZIEL)["body"])
-	assert_string_contains(quarter, "%d Viertel zu je %d Etappen" % [Stage.QUARTERS, Stage.STAGES_PER_GOAL])
-	assert_string_contains(quarter, "Level %d" % Stage.LEVELS_PER_GOAL)
-	for factor in Stage.QUARTER_FACTOR:
-		assert_string_contains(quarter, BigNumber.factor(factor, 2))
-	assert_string_starts_with(String(Lexikon.entry(Lexikon.LAUFZIEL)["body"]), "%d Level" % Stage.RUN_GOAL)
-	assert_string_contains(String(Lexikon.entry(Lexikon.ETAPPE)["body"]), "nach Etappe %d ist der Lauf zu Ende" % Stage.LAST_STAGE)
-	assert_string_contains(String(Lexikon.entry(Lexikon.STARTKOSTEN)["body"]), BigNumber.factor(Prestige.start_scale(1)))
-	assert_string_contains(String(Lexikon.entry(Lexikon.PRESTIGE)["body"]), "Level 20 gibt 40")
+func test_the_words_of_the_run_link() -> void:
+	var goals := {"Der Turm wächst.": Lexikon.TURM, "Je abgerissener Reihe.": Lexikon.TURMREIHE, "Die Reihe reißt ab.": Lexikon.ABRISS, "Fünf Bits.": Lexikon.BIT,
+		"Je Lampe im Hub.": Lexikon.REGISTER, "Beim Boss zählt es.": Lexikon.BOSS, "In der Boss-Etappe.": Lexikon.BOSS, "In zwei Vierteln.": Lexikon.VIERTEL,
+		"Die Beute liegt im Hub.": Lexikon.BEUTE}
+	for text: String in goals:
+		assert_string_contains(Lexikon.linkify(text), "[url=%s]" % goals[text], text)
+
+## Ihre Zahlen kommen aus den Konstanten der Regeln.
+func test_the_entries_of_the_run_name_its_numbers() -> void:
+	var body := func(id: String) -> String: return String(Lexikon.entry(id)["body"])
+	assert_string_contains(body.call(Lexikon.VIERTEL), "%d Viertel zu je %d Etappen" % [Stage.QUARTERS, Stage.PER_QUARTER])
+	assert_string_contains(body.call(Lexikon.ETAPPE), "nach Etappe %d ist der Lauf gewonnen" % Stage.LAST_STAGE)
+	assert_string_contains(body.call(Lexikon.BOSS), "16, 32, 48 und 64")
+	assert_string_contains(body.call(Lexikon.BREITE), "8, 10 oder 12, dann 10, 12 oder 14")
+	assert_string_contains(body.call(Lexikon.LAUFSTUFE), "20, 36, 52 und 68")
+	assert_string_contains(body.call(Lexikon.CHANCEN), StageText.percent(1.0 - float(Stage.odds_at(Stage.rise_of(Stage.QUARTERS))[Pack.RARITY_COMMON])))
 	for set_id in StartSet.ids():
-		assert_string_contains(String(Lexikon.entry(Lexikon.STARTSATZ)["body"]), String(StartSet.CATALOG[set_id]["text"]))
-	assert_string_contains(String(Lexikon.entry(Lexikon.ABSCHNITT)["body"]), "höchstens %d" % Stage.MAX_SECTIONS)
-	assert_string_contains(String(Lexikon.entry(Lexikon.AUFSTIEG)["body"]), StageText.percent(Stage.rise_at(1)))
+		assert_string_contains(body.call(Lexikon.STARTSATZ), String(StartSet.CATALOG[set_id]["text"]))
 
 ## Die Einträge nennen die Zahl des gespeicherten Wegs; ihre id ist der Schlüssel des Wegs.
 func test_an_upgraded_thing_speaks_with_its_own_number() -> void:
@@ -267,8 +247,8 @@ func test_an_upgraded_thing_speaks_with_its_own_number() -> void:
 
 ## Gestorbene Mechaniken stehen in keinem Eintrag.
 func test_no_entry_names_dead_mechanics() -> void:
-	var dead := RegEx.create_from_string("(?i)\\b(gems?|boss(e|en|es)?|akte?|endlos|sieg|topf|hebung(en)?|sofortgewinn|gewinntafel|durchgang|ein doppel|balken-regel|chance auf ein)\\b")
-	for id: String in Lexikon.entries():
+	var dead := RegEx.create_from_string("(?i)\\b(gems?|balken|levels?|leveln|abschnitte?n?|ziel-etappe|laufziel|viertelziel|startkosten|akte?|endlos|topf|sofortgewinn|durchgang)\\b")
+	for id: String in Lexikon.CONCEPT_IDS:
 		var hit := dead.search(String(Lexikon.entry(id)["body"]) + " " + Lexikon.summary(id))
 		assert_null(hit, "%s nennt %s" % [id, hit.get_string() if hit != null else ""])
 
@@ -292,7 +272,6 @@ func _assert_chapters_complete() -> void:
 
 func test_every_entry_is_in_exactly_one_chapter() -> void:
 	_assert_chapters_complete()
-	BarRule.ENABLED = false
 	SideBet.ENABLED = false
 	ExpansionRig.ENABLED = false
 	_assert_chapters_complete()

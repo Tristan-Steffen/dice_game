@@ -29,17 +29,13 @@ func note_take(_key: String, _total: float) -> void:
 func pick_block(sim) -> int:
 	return open_blocks(sim.run)[0]
 
-## Der Balken, der die Auswahl bekommt; Pflicht.
-func pick_bar(_sim, _slots: Array[int]) -> int:
-	return Stage.CENTER
+## Die Breite des nächsten Turms: Index in run.width_offer(). Nur gefragt, wenn es eine Wahl gibt.
+func pick_width(_sim) -> int:
+	return 0
 
-## Die gesicherte Etappe jetzt beenden? Gefragt vor jeder weiteren Hand. Freie Etappen sammeln Level für das Ziel.
-func wants_finish(sim) -> bool:
-	return (sim.run as GameRun).stage.goal_stage
-
-## Das offene Angebot run.offer: {"index", "charm", "block"} (die letzten beiden, wo die Karte sie verlangt) oder {} = ablehnen.
-func pick_offer(_sim) -> Dictionary:
-	return {}
+## Die Etappe jetzt beenden? Gefragt vor jeder weiteren Hand am Turm; jede Hand bringt Bits für den Boss.
+func wants_finish(_sim) -> bool:
+	return false
 
 ## Prognose: need Kombinationen ansagen (1 oder 3).
 func pick_calls(_sim, need: int) -> Array:
@@ -57,14 +53,11 @@ func pick_expansion(_sim, offers: Array[String]) -> String:
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	return 0 if not offers.is_empty() else -1
 
-## Grober Dollarwert der Stücke, die der nächste Fumble zerstört (Ladenpreis, Schnitt der Beute).
-static func fumble_dollars(run: GameRun) -> float:
-	if run.pot.loot.is_empty() or run.fumble_shield() != "":
+## Punkte der angefangenen Reihe, die der nächste Fumble löscht.
+static func fumble_points(run: GameRun) -> float:
+	if run.stage.boss or run.fumble_shield() != "":
 		return 0.0
-	var worth := 0.0
-	for item in run.pot.loot:
-		worth += PotPrize.shop_price(item)
-	return worth / run.pot.loot.size() * int(run.next_fumble_cost()["items"])
+	return run.stage.tower.value * (1.0 - run.fumble_keeps())
 
 ## Nach einem gelungenen Neuwurf: zurücknehmen (Firmware Undo)? before = Punkte davor.
 func want_undo(_sim, _before: float) -> bool:

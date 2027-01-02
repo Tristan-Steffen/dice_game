@@ -23,30 +23,26 @@ func test_a_seeded_run_plays_the_same_twice() -> void:
 	assert_eq(int(stage["round"]), 1)
 	assert_lte(int(stage["hands"]) + int(stage["fumbles"]), GameRun.USES_PER_BLOCK * (GameRun.BLOCK_COUNT + 1) + 1)
 
-func test_the_greedy_bot_fills_the_centre() -> void:
+func test_the_greedy_bot_tears_rows() -> void:
 	var line := _play(BotGierig.new(), 3, 1)
 	var stage: Dictionary = line["rounds"][0]
-	assert_gt(int(stage["level"]), 0)
-	assert_eq(int(stage["centre_runs"]), int(stage["level"]))
-	assert_gt(int(stage["dep"].get("loot", 0)), 0, "die Mitte zahlt Beute")
+	assert_gt(int(stage["centre_runs"]), 0)
+	assert_eq(int(stage["level"]), int(stage["centre_runs"]) * Stage.WIDTHS[0][0] / GameRun.BITS_PER_LAMP)
+	assert_eq(int(stage["dep"].get("loot", 0)), int(stage["centre_runs"]), "je Reihe ein Stück")
 	assert_false(line["score_share"].is_empty())
 
-## Der Zufalls-Bot erreicht das erste Ziel nicht: der Lauf endet dort, nie mit einem Sieg.
-func test_a_run_ends_at_a_missed_goal() -> void:
+## Der Zufalls-Bot besiegt den ersten Boss nicht: der Lauf endet dort.
+func test_a_run_ends_at_a_standing_boss() -> void:
 	var line := _play(BotZufall.new(), 7, 6)
-	assert_eq([line["ended"], line["reached_round"]], [Stage.LOST_NO_GOAL, 2])
-	assert_true(line["rounds"].back()["goal_stage"])
-	assert_false(line.has("won"))
+	assert_eq([line["ended"], line["reached_round"]], [Stage.LOST_BOSS, 2])
+	assert_true(line["rounds"].back()["boss"])
 
-func test_a_ban_keeps_its_condition_out() -> void:
-	var banned: Array = BarRule.ids().slice(1).map(func(id: String) -> String: return "condition:%s" % id)
+func test_a_ban_keeps_its_charm_out() -> void:
+	var line := _play(BotGierig.new(), 3, 2)
+	var charms: Array = line["offered"].filter(func(entry: Dictionary) -> bool: return entry["kind"] == "charm")
+	assert_false(charms.is_empty())
+	var banned: Array = ["charm:%s" % charms[0]["id"]]
 	assert_true(SimBan.invalid_entries(banned).is_empty())
-	var sim = SimRun.new()
-	sim.run = GameRun.new_run()
-	sim.ban = SimBan.new(banned)
-	sim.run.begin_stage()
-	sim.run.stage.bars[Stage.CENTER]["rules"].append(BarRule.make(BarRule.NARROW))
-	sim._note_rules()
-	assert_true(sim.run.stage.bars[Stage.CENTER]["rules"].all(func(rule: BarRule) -> bool: return rule.id == BarRule.FLAT))
-	assert_eq(sim.ban_leaks, [])
-	assert_eq(_play(BotGierig.new(), 3, 1, banned)["ban_leaks"], [])
+	var without := _play(BotGierig.new(), 3, 2, banned)
+	assert_eq(without["ban_leaks"], [])
+	assert_gt((without["ban_hits"] as Dictionary).size(), 0)

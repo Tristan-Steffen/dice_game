@@ -3,7 +3,8 @@ extends GutTest
 
 const PAIR := DiceScoring.TWO_KIND
 const DICE := [2, 2, 5]
-const LOWEST := 3
+const LOWEST := 4
+const Pyramid := preload("res://test/pyramid_fixture.gd")
 const MULT_CHARMS := {
 	Charm.HOUSE_JOKER: [PAIR, [2, 2]], Charm.LADYBUG: [PAIR, [2, 2]], Charm.PEARL_NECKLACE: [DiceScoring.THREE_KIND, [2, 2, 2]],
 	Charm.HORSESHOE: [DiceScoring.FULL_HOUSE, [2, 2, 2, 3, 3]], Charm.RAINBOW_TROUT: [DiceScoring.SMALL_STRAIGHT, [1, 2, 3, 4, 5]],
@@ -72,7 +73,8 @@ func test_every_path_scores_the_same_in_both_runs_at_every_step() -> void:
 		Charm.EQUAL_GRIND, Charm.BEHERIT, Charm.HIGH_STACKER, Charm.FRONT_RUNNER, Charm.QUADRATURE, Charm.SIX_PACK, Charm.FULL_COUNTER,
 		Charm.AFTER_WORK_BEER, Charm.ODD_PATH, Charm.SNAKE_EYES, Charm.DOUBLE_BOTTOM, Charm.BROKEN_MIRROR, Charm.GALLOWS_HUMOR]
 	var essences := {0: Essence.HALOGEN, 1: Essence.HELIUM, 2: Essence.ARGON, 5: Essence.KRYPTON}
-	var layout := {2: [ComboPart.solder_joint(), ComboPart.relay(), ComboPart.output_stage()], 3: [ComboPart.starter(), ComboPart.series_resistor()]}
+	var layout := Pyramid.layout({DiceScoring.THREE_PAIRS: ComboPart.solder_joint(), DiceScoring.FULL_HOUSE: ComboPart.relay(),
+		DiceScoring.TWO_PAIR: ComboPart.starter(), PAIR: ComboPart.series_resistor(), DiceScoring.FOUR_KIND: ComboPart.output_stage()})
 	for key in ItemPath.keys():
 		for step in ItemPath.last(key) + 1:
 			var paths := _paths(key, step)
@@ -80,7 +82,7 @@ func test_every_path_scores_the_same_in_both_runs_at_every_step() -> void:
 				DiceScoring.CTX_ROW_CRITS: {LOWEST: 1.5}, DiceScoring.CTX_EQUAL_FACES: {0: [1, 1], 1: [6, 4], 2: [6, 6]},
 				CharmEffects.CTX_LAST_USE: true, CharmEffects.CTX_SPENT_BLOCKS: 1, CharmEffects.CTX_FARKLE_STACKS: 3,
 				CharmEffects.CTX_AFTER_FARKLE: true, CharmEffects.CTX_ALL_EYES: 130.0, CharmEffects.CTX_STAGE_DICE: 40.0}, paths)
-			var got := _score(charms, ctx, "%s %d" % [key, step], PAIR, [1, 6, 6, 2, 9, 7], ComboPartEffects.with_guests(layout, paths))
+			var got := _score(charms, ctx, "%s %d" % [key, step], PAIR, [1, 6, 6, 2, 9, 7], layout)
 			if step == 0:
 				ctx.erase(DiceScoring.CTX_PATHS)
 				assert_eq(_score(charms, ctx, "ohne Weg", PAIR, [1, 6, 6, 2, 9, 7], layout), got, "Schritt 0 = ohne Weg: " + key)
@@ -200,49 +202,38 @@ func test_mastered_converters_write_the_digit() -> void:
 	assert_eq(faces.call(5, [], stub), [5, [], []])
 
 func test_the_starter_wakes_in_every_block() -> void:
-	var layout := {LOWEST: [ComboPart.starter()]}
+	var layout := Pyramid.layout({PAIR: ComboPart.starter()})
 	var later := {DiceScoring.CTX_FIRST_HAND: false, DiceScoring.CTX_BLOCK_HANDS: 0}
 	var bare := _score([], {}, "ohne")
 	assert_eq(_score([], later, "ohne Weg", PAIR, DICE, layout), bare)
 	assert_eq(_score([], _with(later, _master("part:starter")), "Meister", PAIR, DICE, layout), [bare[0], bare[1] + 4])
 	assert_eq(_score([], _with(later.merged({DiceScoring.CTX_BLOCK_HANDS: 1}, true), _master("part:starter")), "zweite Hand", PAIR, DICE, layout), bare)
 
-func test_guests_count_in_the_row_below() -> void:
+## Geparkt: am Meisterschritt zählt ein Modul auch, wenn das Licht direkt unter seiner Platte beginnt.
+func test_a_mastered_module_also_counts_from_right_below() -> void:
+	var layout := Pyramid.layout({DiceScoring.THREE_PAIRS: ComboPart.solder_joint()})
+	var bare := _score([], {}, "ohne")
+	assert_eq(_score([], {}, "ohne Weg", PAIR, DICE, layout), bare)
+	assert_eq(_score([], _with({}, _master("part:solder_joint")), "Meister", PAIR, DICE, layout), [bare[0], bare[1] + 2 * 1.5],
+		"mit dem Zuschlag seiner eigenen Ebene")
+	var three := _score([], _with({}, _master("part:solder_joint")), "fremd", DiceScoring.THREE_KIND, [2, 2, 2], layout)
+	assert_eq(three, _score([], {}, "fremd ohne", DiceScoring.THREE_KIND, [2, 2, 2]))
 	var run := GameRun.new()
-	run.combo_parts = {0: [null, ComboPart.solder_joint()], 2: [ComboPart.relay()], 3: [ComboPart.coin_validator()]}
-	assert_same(run.scoring_parts(), run.combo_parts, "ohne Meister dieselbe Belegung")
-	run.paths = _master("part:solder_joint")
-	assert_eq(run.scoring_parts()[1].size(), ComboRows.SLOTS_PER_ROW + 1)
-	assert_eq(run.scoring_parts()[1][5].id, ComboPart.SOLDER_JOINT)
-	assert_eq(run.socket_home(1, 5), Vector2i(0, 1))
-	assert_eq(run.socket_home(1, 6), Vector2i(1, -1), "kein Gast, kein Platz")
-	assert_eq(run.socket_home(1, 2), Vector2i(1, 2))
-	run.paths = {"part:relay": 3, "part:coin_validator": 3}
-	assert_eq(run.socket_home(3, 5), Vector2i(2, 0))
-	assert_eq(run.socket_home(2, 5), Vector2i(3, 0), "Reihe 1 reicht nach oben")
-	assert_eq(run.combo_parts[3].size(), 1, "die echte Belegung bleibt")
-	# Der Gast zahlt nach SEINER Reihe, das Exemplar im Steckplatz behält die eigene.
-	var before := run.money
-	assert_eq(run.book_combo_scored(DiceScoring.THREE_KIND), 2, "in Reihe 1 zählt er selbst")
-	assert_eq(run.book_combo_scored(DiceScoring.FOUR_KIND), 3, "als Gast in Reihe 2 mit deren Zuschlag")
-	assert_eq(run.money, before + 5)
-	assert_eq(run.combo_parts[3][0].tier, 0)
-
-func test_guests_score_like_their_own_module() -> void:
-	var joint := ComboPart.solder_joint()
-	var guests := ComboPartEffects.with_guests({2: [joint]}, _master("part:solder_joint"))
-	assert_eq(_score([], {}, "Gast", PAIR, DICE, guests), _score([], {}, "eigen", PAIR, DICE, {LOWEST: [ComboPart.solder_joint()]}))
+	run.combo_parts = Pyramid.layout({DiceScoring.THREE_PAIRS: ComboPart.coin_validator()})
+	assert_eq(run.book_combo_scored(PAIR), 0)
+	run.paths = _master("part:coin_validator")
+	assert_eq(run.book_combo_scored(PAIR), ComboPart.COIN_VALIDATOR_MONEY[0] + 1)
 
 func test_the_row_crit_strikes_after_the_charms() -> void:
 	var ctx := {DiceScoring.CTX_ROW_CRITS: {LOWEST: 1.5}}
 	var bare := _score([Charm.HOUSE_JOKER], {}, "ohne")
-	assert_eq(_score([Charm.HOUSE_JOKER], ctx, "Reihe 1"), [bare[0], bare[1] * 1.5])
-	assert_eq(_score([], ctx, "andere Reihe", DiceScoring.FOUR_KIND, [2, 2, 2, 2]), _score([], {}, "ohne", DiceScoring.FOUR_KIND, [2, 2, 2, 2]))
+	assert_eq(_score([Charm.HOUSE_JOKER], ctx, "Ebene 1"), [bare[0], bare[1] * 1.5])
+	assert_eq(_score([], ctx, "andere Ebene", DiceScoring.FOUR_KIND, [2, 2, 2, 2]), _score([], {}, "ohne", DiceScoring.FOUR_KIND, [2, 2, 2, 2]))
 	var built := ScoreBreakdown.build(PAIR, _d(DICE), _s([]), false, _s([]), {}, ctx)
 	assert_eq(built["crits"], 1)
 	var steps := RoundLog.flatten(built).filter(func(step: Dictionary) -> bool: return step["kind"] == RoundLog.STEP_CRIT)
 	assert_eq(steps.size(), 1)
-	assert_string_starts_with(steps[0]["label"], "Reihe 1")
+	assert_string_starts_with(steps[0]["label"], "Ebene 1")
 	assert_eq(steps[0]["mult_after"], built["mult"])
 
 func test_the_fumble_comparison_carries_the_paths() -> void:

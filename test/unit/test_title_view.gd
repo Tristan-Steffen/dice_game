@@ -4,8 +4,6 @@ extends GutTest
 ## Partie ist das die Ende-Karte) und die Meldung geänderter Einstellungen
 ## (anwenden/sichern tut scene_root).
 
-const Drive := preload("res://test/stage_drive.gd")
-
 var view: TitleView
 
 func after_each() -> void:
@@ -46,19 +44,12 @@ func test_the_menu_card_has_nowhere_to_go_back_to() -> void:
 
 # --- Spielende ---------------------------------------------------------------
 
-## Eine Ziel-Etappe, deren Level fehlt.
 func _lost() -> Dictionary:
-	var run := GameRun.new_run()
-	Drive.skip_to(run, Stage.STAGES_PER_GOAL)
-	Drive.begin(run, 600)
-	var state := run.stage_state()
-	state["phase"] = "lost"
-	state["lost_reason"] = Stage.LOST_NO_GOAL
-	return state
+	return StageFixture.state(6, 20 * 16, {"phase": "lost", "lost_reason": "boss"})
 
-func _payout(level: int, more := {}) -> Dictionary:
-	var out := {"level": level, "step": 0, "deals": 0, "base": level * level / 10.0, "step_bonus": 1.0, "deal_bonus": 1.0,
-		"total": ceilf(level * level / 10.0), "best": false, "given_up": false, "first": false, "choices": 0, "won": false, "quarters": [] as Array[int]}
+func _payout(base: float, more := {}) -> Dictionary:
+	var out := {"bits": 325, "step": 0, "deals": 0, "base": base, "step_bonus": 1.0, "deal_bonus": 1.0, "total": ceilf(base), "best": false,
+		"given_up": false, "first": false, "choices": 0, "won": false, "bosses": 1}
 	out.merge(more, true)
 	return out
 
@@ -68,34 +59,34 @@ func _lines(payout: Dictionary) -> Array:
 func test_a_lost_run_shows_the_result() -> void:
 	view.set_resumable(true)
 	var state := _lost()
-	view.show_game_over(state, 1234.0, _payout(29, {"best": true}))
+	view.show_game_over(state, 1234.0, _payout(84.1, {"best": true}))
 	assert_true(view._cards[TitleView.Card.GAME_OVER].visible)
 	assert_eq(_visible_cards(), 1)
-	assert_eq(view.game_over_heading.text, "VIERTEL 1 VERFEHLT")
-	assert_eq(view.game_over_level.text, "LEVEL 29")
+	assert_eq(view.game_over_heading.text, StageText.LOST_WORD)
+	assert_eq(view.game_over_bits.text, "325 BITS")
 	assert_true(view.game_over_best.visible)
-	assert_eq(view.game_over_result.text, StageText.lost_text(Stage.LOST_NO_GOAL, state))
-	assert_eq(view.game_over_round.text, "Etappe 3 · beste Hand 1.234")
+	assert_eq(view.game_over_result.text, StageText.lost_text(state))
+	assert_eq(view.game_over_round.text, "Etappe 6 · beste Hand 1.234")
 	assert_eq(view.receipt_total.text, "+85")
 	assert_false(view.is_resumable(), "die verlorene Partie lässt sich nicht fortsetzen")
 
 func test_the_receipt_only_has_lines_that_matter() -> void:
-	assert_eq(_lines(_payout(27)), ["Level 27² / 10 = 73"])
-	assert_eq(_lines(_payout(27, {"step_bonus": 1.4, "deal_bonus": 1.5, "total": 154.0})),
-		["Level 27² / 10 = 72,9", "Startkosten ×1,4", "Angebote ×1,5"], "73 × 1,4 × 1,5 wäre nicht 154")
-	assert_eq(_lines(_payout(2, {"total": 4.0, "first": true})), ["Level 2² / 10 = 1", "Allererster Lauf mindestens 4"])
-	assert_eq(_lines(_payout(6, {"total": 0.0, "given_up": true})), [TitleView.NO_GOAL_LINE])
+	assert_eq(_lines(_payout(72.9)), ["Alle Lampen des Laufs 73"])
+	assert_eq(_lines(_payout(72.9, {"step": 1, "step_bonus": 1.4, "deal_bonus": 1.5, "total": 154.0})),
+		["Alle Lampen des Laufs 72,9", "Stufe 2 ×1,4", "Angebote ×1,5"], "73 × 1,4 × 1,5 wäre nicht 154")
+	assert_eq(_lines(_payout(0.4, {"total": 4.0, "first": true})), ["Alle Lampen des Laufs 1", "Allererster Lauf mindestens 4"])
+	assert_eq(_lines(_payout(6.0, {"total": 0.0, "given_up": true})), [TitleView.NO_BOSS_LINE])
 	assert_eq(_lines({}), [])
 
 func test_a_given_up_run_has_its_own_heading() -> void:
-	view.show_game_over(_lost(), 0.0, _payout(20, {"given_up": true}))
+	view.show_game_over(_lost(), 0.0, _payout(40.0, {"given_up": true}))
 	assert_eq(view.game_over_heading.text, TitleView.GIVEN_UP_HEADING)
-	assert_false(view.game_over_result.visible, "kein verfehltes Ziel")
+	assert_false(view.game_over_result.visible, "kein Vorwurf")
 
 func test_the_end_leads_to_prestige_and_from_there_to_the_run() -> void:
 	var starts := [0]
 	view.new_game_requested.connect(func() -> void: starts[0] += 1)
-	view.show_game_over(_lost(), 0.0, _payout(29))
+	view.show_game_over(_lost(), 0.0, _payout(84.1))
 	view.game_over_button.pressed.emit()
 	assert_true(view._cards[TitleView.Card.PRESTIGE].visible)
 	assert_eq(starts[0], 0)
@@ -159,7 +150,7 @@ func test_forwarded_clicks_reach_the_end_card() -> void:
 	title.size = port.size
 	port.add_child(title)
 	title.layout()
-	title.show_game_over(_lost(), 0.0, _payout(29))
+	title.show_game_over(_lost(), 0.0, _payout(84.1))
 	await wait_frames(2)
 	_click(port, title.game_over_button)
 	assert_true(title._cards[TitleView.Card.PRESTIGE].visible)
@@ -195,8 +186,8 @@ func test_the_cards_fit_the_hub_page() -> void:
 	for card: TitleView.Card in [TitleView.Card.MENU, TitleView.Card.GIVE_UP]:
 		title.show_card(card)
 		await _check(title)
-	for payout: Dictionary in [{}, _payout(1, {"step_bonus": 1.4, "deal_bonus": 1.5, "total": 4.0, "first": true, "best": true}),
-			_payout(112, {"step_bonus": 1525.88, "deal_bonus": 7.6, "total": 8.6e12, "best": true})]:
+	for payout: Dictionary in [{}, _payout(0.1, {"step_bonus": 1.4, "deal_bonus": 1.5, "total": 4.0, "first": true, "best": true}),
+			_payout(1254.4, {"bits": 123456}.merged( {"step_bonus": 1525.88, "deal_bonus": 7.6, "total": 8.6e12, "best": true}))]:
 		title.show_game_over(_lost(), 9.87e20, payout)
 		await _check(title)
 

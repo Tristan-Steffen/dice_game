@@ -8,8 +8,8 @@ func _init() -> void:
 func pick_block(sim) -> int:
 	return open_blocks(sim.run).pick_random()
 
-func pick_bar(_sim, _slots: Array[int]) -> int:
-	return randi() % Stage.BAR_COUNT
+func pick_width(sim) -> int:
+	return randi() % (sim.run as GameRun).width_offer().size()
 
 func wants_finish(_sim) -> bool:
 	return randf() < 0.3
@@ -110,4 +110,3 @@ func secret_buys(sim) -> Dictionary:
 	var legal := legal_secret_actions(sim.run)
 	var pick := randi() % (legal.size() + 1)
 	return legal[pick] if pick < legal.size() else {}
-

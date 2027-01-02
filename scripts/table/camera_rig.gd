@@ -7,7 +7,7 @@ extends Camera3D
 ## Das leichte Maus-Rundschauen läuft überall außer an den drei Stationen, deren
 ## Fenster das Bild füllt (Hub, Werkstatt, Titel) - dort verschöbe es nur.
 
-enum Mode { OVERVIEW, PIT, POOL, COMBOS, CHARMS, HUB, SCORE, CHIPS, WORKSHOP, SHOP, TITLE, BANK, JUKEBOX }
+enum Mode { OVERVIEW, PIT, POOL, COMBOS, CHARMS, HUB, CHIPS, WORKSHOP, SHOP, TITLE, BANK, JUKEBOX }
 
 signal mode_changed(new_mode: Mode)
 
@@ -30,7 +30,7 @@ const TILT_RESUME_EASE := 0.5
 ## bei jedem Zoom in derselben Höhe und im selben Winkel, nur das Ziel wandert.
 const ZOOM_DISTANCE := 20.0
 
-## Die Grube wird bewusst etwas weiter weg gezeigt (mehr vom Screen im Blick).
+## Ohne Ausschnitt steht die Grube etwas weiter weg.
 const PIT_ZOOM_DISTANCE_BONUS := 6.0
 
 ## Der Chip-Haufen ist klein - deutlich näher heranfahren als an die Fenster.
@@ -82,6 +82,7 @@ const COMBOS_NEAREST := 10.0
 var pit_target := Vector3.ZERO
 ## Der enge Ausschnitt der Grube (die WAHLEN nach dem Lauf): der ganze Schacht samt Kopfzeile füllt das Bild, der Modus bleibt PIT.
 var pit_close_center := Vector3.ZERO
+var pit_half := Vector2.ZERO
 var pit_close_half := Vector2(14.0, 7.6)
 const PIT_CLOSE_MARGIN := 1.03
 var pit_close := false
@@ -90,7 +91,6 @@ var hub_target := Vector3(-24, 0, 0)
 ## Halbe Hub-Fenstermaße (x = entlang Welt-Z = Bildbreite, y = entlang Welt-X =
 ## Bildhöhe) - scene_root misst sie am echten Rechteck.
 var hub_half := Vector2(14.25, 15.0)
-var score_target := Vector3(-4, 0, 0)
 var shop_target := Vector3(-24, 0, -12)
 var chips_target := Vector3(0, 1.5, 10)
 var chips_half := Vector2.ZERO
@@ -406,8 +406,10 @@ func configure_combos_target(target: Vector3, half := Vector2.ZERO) -> void:
 	if half != Vector2.ZERO:
 		combos_half = half
 
-func configure_pit_target(target: Vector3) -> void:
+## half (x = Welt-Z, y = Welt-X): der Ausschnitt, den die Station füllt.
+func configure_pit_target(target: Vector3, half := Vector2.ZERO) -> void:
 	pit_target = target
+	pit_half = half
 
 ## Mitte und halbe Maße (x = Welt-Z, y = Welt-X) des Schachts.
 func configure_pit_close(center: Vector3, half: Vector2) -> void:
@@ -427,9 +429,6 @@ func configure_hub_target(target: Vector3, half_extent := Vector2.ZERO) -> void:
 	hub_target = target
 	if half_extent.x > 0.0 and half_extent.y > 0.0:
 		hub_half = half_extent
-
-func configure_score_target(target: Vector3) -> void:
-	score_target = target
 
 ## half = halbe Ausmaße des Bauteils (Welt-Z, Welt-X); ZERO läßt den festen Abstand stehen.
 func configure_shop_target(target: Vector3, half := Vector2.ZERO) -> void:
@@ -612,8 +611,6 @@ func station_target(target_mode: Mode) -> Vector3:
 			return charms_target
 		Mode.HUB:
 			return hub_target
-		Mode.SCORE:
-			return score_target
 		Mode.SHOP:
 			return shop_target
 		Mode.CHIPS:
@@ -637,7 +634,7 @@ func zoom_to(target_mode: Mode, duration := ZOOM_DURATION,
 	var target_point := station_target(target_mode)
 	var distance := ZOOM_DISTANCE
 	if target_mode == Mode.PIT:
-		distance += PIT_ZOOM_DISTANCE_BONUS
+		distance = tilted_fit_distance(pit_half, 1.0) if pit_half != Vector2.ZERO else distance + PIT_ZOOM_DISTANCE_BONUS
 	# Der Chip-Haufen ist klein: näher heranfahren als an die Screen-Fenster.
 	if target_mode == Mode.CHIPS:
 		distance -= CHIPS_ZOOM_DISTANCE_CUT

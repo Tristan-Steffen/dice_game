@@ -28,6 +28,9 @@ const TRAVEL := 0.3
 const SOLO_ADDS := 10
 const CHORDS := 7
 const ADD_GAP := 0.28
+## Von Ebene zu Ebene; nach der untersten steht das Licht länger.
+const FALL_GAP := 0.24
+const FALL_REST := 0.36
 const ADD_GAP_MIN := 0.07
 const CRIT_PACE := 0.74
 ## Ab diesem Faktor ist ein neuer stärkster Krit ein Rekord und darf länger stehen.
@@ -44,9 +47,9 @@ const MAX_MARKS := 14
 ## before, after}. Folge wie RoundLog.flatten; die Endstände kommen aus der Zerlegung, nie aus eigener Rechnung.
 static func steps_of(breakdown: Dictionary, charm_ids: Array[String] = []) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var combo: Dictionary = breakdown["combo"]
-	_add(out, COMBO, combo, {"base_add": combo["base_add"], "mult_add": combo["mult_add"],
-		"base_after": combo["base_add"], "mult_after": combo["mult_add"]})
+	# Je Tiefe ein Schritt: das Licht fällt Ebene für Ebene (src.keys).
+	for fall: Dictionary in breakdown["combo_falls"]:
+		_add(out, COMBO, fall)
 	for step: Dictionary in breakdown.get("combo_factor_steps", []):
 		_add(out, FACTOR, step, {"base_x": roundi(float(step.get("factor", 1.0)))})
 	for step: Dictionary in breakdown.get("part_steps", []):
@@ -148,7 +151,7 @@ static func _charm_who(indices: Array, charm_ids: Array[String]) -> String:
 
 ## {beats, marks, base, mult, total, heat, merge_at, spread_at, fold_at, hush_at, end, big}. Ein Schlag: {steps, base_before,
 ## mult_before, base, mult, crit (1 = Zuwachs), who, launch (Licht los), at (Krit springt auf), rise, fuse, land (die
-## Zahl steht), record, all}. cost = Preis des Balkens, an ihm mißt sich, wie groß die Hand ist. skip = {at, hard}.
+## Zahl steht), record, all}. cost = die Punkte, die eine Reihe abreißen, an ihnen mißt sich, wie groß die Hand ist. skip = {at, hard}.
 static func lay(steps: Array[Dictionary], total: float, cost: float, skip := {}) -> Dictionary:
 	var beats := _beats(steps)
 	var heat := _heat(total, cost)
@@ -170,14 +173,14 @@ static func lay(steps: Array[Dictionary], total: float, cost: float, skip := {})
 		"heat": heat, "big": big, "merge_at": merge_at, "spread_at": spread, "fold_at": fold, "hush_at": hush,
 		"end": maxf(hush + float(tail[3]), float(skip.get("at", 0.0)))}
 
-## 0 = weit unter dem Preis des Balkens, 1 = ein Vielfaches davon.
+## 0 = weit unter dem, was eine Reihe abreißt, 1 = ein Vielfaches davon.
 static func _heat(total: float, cost: float) -> float:
 	if total <= 0.0:
 		return 0.0
 	return clampf((log(total / maxf(cost, 1.0)) / log(10.0) + 1.0) / 1.8, 0.0, 1.0)
 
 static func _beats(steps: Array[Dictionary]) -> Array[Dictionary]:
-	var adds := steps.filter(func(step: Dictionary) -> bool: return not is_crit(step)).size()
+	var adds := steps.filter(func(step: Dictionary) -> bool: return not is_crit(step) and step["kind"] != COMBO).size()
 	var chord := 1 if adds <= SOLO_ADDS else ceili(float(adds) / CHORDS)
 	var out: Array[Dictionary] = []
 	var base := 0.0
@@ -218,12 +221,13 @@ static func _lay_beats(beats: Array[Dictionary]) -> float:
 	var nth_add := 0
 	var nth := 0
 	var best := 1.0
-	for beat in beats:
+	for i in beats.size():
+		var beat := beats[i]
 		if not is_crit(beat):
 			beat["at"] = clock
 			beat["land"] = clock
 			if beat["steps"][0]["kind"] == COMBO:
-				clock += 0.36
+				clock += FALL_GAP if i + 1 < beats.size() and beats[i + 1]["steps"][0]["kind"] == COMBO else FALL_REST
 			else:
 				clock += maxf(ADD_GAP_MIN, ADD_GAP * pow(0.84 if chorded else 0.89, nth_add))
 				nth_add += 1

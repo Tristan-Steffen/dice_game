@@ -26,7 +26,7 @@ const TOP_NOTE := "Stufe V verschmilzt nicht mehr"
 const OTHER_LEVEL_NOTE := "andere Stufe: tauscht nur"
 const FULL_NOTE := "Alle Plätze voll bis zum Laden"
 
-## Der Platz beim EINBAU des wartenden Moduls, als Karte ({} = nichts): leer zeigt er das wartende in dieser Reihe,
+## Der Platz beim EINBAU des wartenden Moduls, als Karte ({} = nichts): leer zeigt er das wartende auf dieser Ebene,
 ## belegt das GESTECKTE mit seiner Stufe, was der Einbau täte, nennt die Notiz.
 static func install_card(run: GameRun, pending_index: int, row: int, slot: int, editable: bool) -> Dictionary:
 	if run == null or pending_index < 0 or pending_index >= run.pending_parts.size():
@@ -72,7 +72,7 @@ static func move_card(run: GameRun, from: Vector2i, to: Vector2i, editable: bool
 		return {}
 	var there: ComboPart = run.parts_of(row)[slot]
 	var merged := run.merge_result(part, row, slot)
-	# Jeder Wert gilt für die Reihe, über der das Modul steht.
+	# Jeder Wert gilt für die Ebene, über der das Modul steht.
 	var tier := ComboRows.tier_of(row)
 	if there == null:
 		return ModuleCardView.data_of(part, tier)
@@ -88,7 +88,7 @@ static func move_card(run: GameRun, from: Vector2i, to: Vector2i, editable: bool
 ## Wo der Zwilling steckt, wenn er gerade nicht verschmilzt ("" = keiner oder er leuchtet schon grün).
 static func twin_note(run: GameRun, part: ComboPart, editable: bool) -> String:
 	var targets := run.merge_targets(part) if run != null and not editable else ([] as Array[Vector2i])
-	return "" if targets.is_empty() else "Zwilling in %s, %s" % [ComboRows.title_of(targets[0].x), MERGE_LOCK_NOTE.trim_prefix("verschmilzt ")]
+	return "" if targets.is_empty() else "Zwilling auf %s, %s" % [ComboRows.title_of(targets[0].x), MERGE_LOCK_NOTE.trim_prefix("verschmilzt ")]
 
 func _init() -> void:
 	visible = false

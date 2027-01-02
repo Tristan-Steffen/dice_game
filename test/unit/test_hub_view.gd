@@ -176,15 +176,15 @@ func test_debug_storage_button_emits_and_keeps_menu_open() -> void:
 	assert_signal_emit_count(hub, "debug_energy_cap_requested", 1)
 	assert_true(hub.debug_menu.visible, "Menü bleibt für Mehrfach-Klick offen")
 
-func test_debug_stage_and_level_buttons_emit_and_keep_the_menu_open() -> void:
+func test_debug_stage_and_bit_buttons_emit_and_keep_the_menu_open() -> void:
 	watch_signals(hub)
 	hub.debug_button.pressed.emit()
 	for button: Button in hub.debug_menu.get_node("Box").get_children():
-		if button.text in ["+1 Etappe", "+5 Level"]:
+		if button.text in ["+1 Etappe", "+%d Bits" % HubView.DEBUG_BITS]:
 			button.pressed.emit()
 			button.pressed.emit()
 	assert_signal_emit_count(hub, "debug_add_stage_requested", 2)
-	assert_signal_emit_count(hub, "debug_add_levels_requested", 2)
+	assert_signal_emit_count(hub, "debug_add_bits_requested", 2)
 	assert_true(hub.debug_menu.visible, "Menü bleibt für Mehrfach-Klick offen")
 
 func test_settings_menu_holds_only_real_menu_entries() -> void:

@@ -76,7 +76,7 @@ static func sheet(run: GameRun, place: int, slot := -1, headline := "") -> Dicti
 			"rule": "Der Sieg in Etappe %d bringt die Wahl einer Expansion." % (place + 1), "live": [], "rows": [], "empty": true,
 			"focus": -1, "headline": headline}
 	var e := run.rig.owned[place]
-	var lines := run.rig.explain(e, {"money": run.money, "fumbles": run.priced_fumbles,
+	var lines := run.rig.explain(e, {"money": run.money, "fumbles": run.stage_fumbles,
 		"sitting_out": run.sitting_out_block(), "sitting_out_next": run.sit_out_next})
 	var seen: Array[String] = []
 	for p in e.slots:

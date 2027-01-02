@@ -18,16 +18,15 @@ func _fixed_pool(values: Array) -> void:
 		pool.append(DieDefinition.fixed(int(v), "fest %d" % int(v)))
 	run.owned_pool = pool
 
-## Etappe mit fernem Ziel ohne Regeln und Stücke, Block 0 gewählt.
-func _begin(goal := 1000000) -> void:
+## Etappe ohne Beute in den Reihen, Block 0 gewählt.
+func _begin() -> void:
 	engine.begin_stage()
 	Drive.strip(run)
-	Drive.set_goal(run, goal)
 	engine.choose_block(0)
 
-func _take(bar := 0) -> Dictionary:
+func _take() -> Dictionary:
 	engine.throw()
-	return engine.take(engine.best_selection(), bar)
+	return engine.take(engine.best_selection())
 
 func _slots(list: Array) -> Array[int]:
 	var out: Array[int] = []
@@ -60,7 +59,7 @@ func test_a_reroll_discards_nothing_until_the_hand_ends() -> void:
 	engine.throw()
 	engine.throw(_slots([0]))
 	assert_eq(engine.discarded.size(), 0)
-	engine.take(engine.best_selection(), 0)
+	engine.take(engine.best_selection())
 	assert_eq(engine.discarded.size(), 6, "der ganze Block liegt in der Ablage")
 
 func test_a_reroll_needs_a_die_to_throw() -> void:
@@ -107,11 +106,11 @@ func test_take_books_the_hand_and_discards_every_lying_die() -> void:
 	_begin()
 	engine.throw()
 	var best := engine.best_selection()
-	assert_true(engine.take(best, -1).is_empty(), "ohne Balken wird nichts gebucht")
-	var taken := engine.take(best, 1)
+	var taken := engine.take(best)
 	assert_gt(float(taken["total"]), 0.0)
-	assert_eq(float(taken["booking"]["assignment"]["added"]), float(taken["total"]))
-	assert_eq(float(run.stage.bars[1]["points"]), float(taken["total"]))
+	var receipt: Dictionary = taken["booking"]["pours"][0]
+	assert_eq([float(receipt["points"]), float(receipt["after"])], [floorf(float(taken["total"])), run.stage.tower.value])
+	assert_eq(run.stage.tower.torn, int(receipt["torn"]))
 	assert_eq(engine.discarded.size(), 6, "alle liegenden Würfel sind abgelegt")
 	assert_true(engine.visible_slots().is_empty())
 	assert_eq(engine.hands_taken, 1)
@@ -120,7 +119,7 @@ func test_take_of_a_non_scoring_selection_books_nothing() -> void:
 	_fixed_pool([1, 3, 5, 7, 9, 2, 4, 6, 8, 10, 1, 3])
 	_begin()
 	engine.throw()
-	assert_true(engine.take(_slots([0]), 0).is_empty())
+	assert_true(engine.take(_slots([0])).is_empty())
 	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK)
 
 func test_the_same_block_in_the_discard_lies_there_once() -> void:
@@ -130,150 +129,52 @@ func test_the_same_block_in_the_discard_lies_there_once() -> void:
 		_take()
 	assert_eq(engine.discarded.size(), 6)
 
-func test_a_hand_is_scored_under_the_rules_of_its_bar_only() -> void:
-	_fixed_pool([6, 6, 6, 6, 6, 6])
-	_begin()
-	Drive.rule(run, 0, [BarRule.TILTED_FLOOR])
-	Drive.rule(run, 1, [BarRule.ALL_ROUNDER])
-	run.block_uses[0] = 3
-	engine.throw()
-	var best := engine.best_selection()
-	var odd := engine.preview(best, 0)
-	assert_eq(float(odd["total"]), 0.0, "ungerade verlangt, nur Sechsen")
-	assert_eq(odd["hidden"], _slots([0, 1, 2, 3, 4, 5]))
-	assert_eq(odd["broken"], [], "eine Augen-Regel ist keine Bedingung")
-	var open := float(engine.preview(best, 1)["total"])
-	assert_gt(open, 0.0)
-	assert_eq(open, float(engine.preview(best)["total"]))
-	assert_eq(float(odd["free_total"]), open)
-	assert_eq(float(engine.take(best, 1)["total"]), open)
-	engine.throw()
-	assert_eq(String(engine.preview(best)["key"]), DiceScoring.SIX_KIND)
-	assert_ne(String(engine.preview(best, 1)["key"]), DiceScoring.SIX_KIND, "der Allrounder kennt die Kombination schon")
-	var wasted := engine.take(best, 0)
-	assert_eq(String(wasted["key"]), DiceScoring.NO_HAND)
-	assert_eq(run.uses_left(0), 1, "auch eine Hand ohne Wert ist verbraucht")
-	assert_eq(int(run.stage.bars[0]["hands"]), 1)
-
-func test_pips_filter_before_the_combination_forms() -> void:
-	_fixed_pool([6, 6, 4, 4, 1, 1])
-	_begin()
-	Drive.rule(run, 0, [BarRule.STEEP])
-	engine.throw()
-	var all := _slots([0, 1, 2, 3, 4, 5])
-	assert_eq(String(engine.preview(all)["key"]), DiceScoring.THREE_PAIRS)
-	assert_eq(float(engine.preview(all)["total"]), 270.0)
-	var steep := engine.preview(all, 0)
-	assert_eq([String(steep["key"]), float(steep["total"])], [DiceScoring.TWO_PAIR, 105.0])
-	assert_eq(steep["hidden"], _slots([4, 5]))
-	assert_eq(float(engine.take(all, 0)["total"]), 105.0)
-
-func test_a_condition_counts_the_chosen_dice() -> void:
-	_fixed_pool([6, 6, 6, 6, 6, 6])
-	_begin()
-	Drive.rule(run, 0, [BarRule.NARROW])
-	engine.throw()
-	var all := _slots([0, 1, 2, 3, 4, 5])
-	var wide := engine.preview(all, 0)
-	assert_eq([wide["broken"], float(wide["total"])], [[BarRule.NARROW], 0.0])
-	assert_gt(float(wide["free_total"]), 0.0)
-	assert_gt(float(engine.preview(_slots([0, 1, 2, 3, 4]), 0)["total"]), 0.0, "wer abwählt, hält sie ein")
-	var taken := engine.take(all, 0)
-	assert_eq(float(taken["total"]), 0.0)
-	assert_eq(run.uses_left(0), 1)
-
-func test_the_reroll_rules_know_the_hand() -> void:
-	_fixed_pool([6, 6, 6, 6, 6, 6])
-	run.owned_charms.append(Charm.patchwork_rug())
-	_begin()
-	Drive.rule(run, 0, [BarRule.DARING])
-	Drive.rule(run, 2, [BarRule.SWIFT], 2)
-	engine.throw()
-	var best := engine.best_selection()
-	assert_eq(engine.preview(best, 0)["broken"], [BarRule.DARING])
-	assert_eq(engine.preview(best, 2)["broken"], [])
-	engine.throw(_slots([0]))
-	assert_eq(engine.preview(best, 0)["broken"], [])
-	assert_eq(engine.preview(best, 2)["broken"], [BarRule.SWIFT])
-
-func test_the_fumble_check_knows_no_rule() -> void:
-	_fixed_pool([6, 6, 6, 6, 6, 6])
-	_begin()
-	for i in Stage.BAR_COUNT:
-		Drive.rule(run, i, [BarRule.TILTED_FLOOR])
-	engine.throw()
-	assert_eq(engine.best_selection().size(), 6)
-
-func test_the_preview_of_every_bar_equals_its_take() -> void:
+func test_the_preview_equals_the_take_at_tower_and_boss() -> void:
 	seed(5)
-	for bar in Stage.BAR_COUNT:
-		for id in BarRule.ids():
+	for number: int in [1, 3, 5]:
+		for n in 8:
 			run = GameRun.new_run()
 			engine = RoundEngine.new(run)
+			Drive.skip_to(run, number)
 			_begin()
-			if bar == Stage.CENTER:
-				Drive.fill_center(run)
-			Drive.rule(run, bar, [id])
 			engine.throw()
 			var best := engine.best_selection()
 			if best.is_empty():
 				continue
-			var shown := engine.preview(best, bar)
-			var state := run.preview_assign(bar, float(shown["total"]), shown["facts"])
-			var taken := engine.take(best, bar)
-			assert_eq(float(taken["total"]), float(shown["total"]), id)
-			assert_eq(String(taken["key"]), String(shown["key"]), id)
-			assert_eq(run.stage.bars[bar]["combos"], [] if shown["facts"]["combo"] == "" else [shown["facts"]["combo"]])
-			assert_eq(float(run.stage.bars[bar]["points"]), float(state["state"]["bars"][bar]["points"]), id)
+			var shown := engine.preview(best)
+			var state := run.preview_hand(float(shown["total"]))
+			var taken := engine.take(best)
+			assert_eq([float(taken["total"]), String(taken["key"])], [float(shown["total"]), String(shown["key"])])
+			assert_eq(GameRun.joined_receipt(taken["booking"]["pours"])["after"], state["receipt"]["after"])
+			assert_eq(run.stage.chain.value if run.stage.boss else run.stage.tower.value, float(state["receipt"]["after"]))
 
 func test_the_whole_way_from_the_first_hand_to_the_shop() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6])
-	Drive.skip_to(run, 3)
 	_begin()
 	run.block_uses[0] = 4
-	run.stage.bars[Stage.CENTER]["runs"] = 9
-	run.stage.set_kinds([{"kind": PotPrize.ITEM_MONEY, "big": false, "count": 1, "bonus": 0}, {}] as Array[Dictionary])
-	engine.throw()
-	var total := float(engine.preview(engine.best_selection(), Stage.CENTER)["total"])
-	run.stage.bars[Stage.CENTER]["goal"] = total * 2.0
-	var receipt: Dictionary = engine.take(engine.best_selection(), Stage.CENTER)["booking"]["assignment"]
-	assert_eq([receipt["sections"], receipt["completed"]], [1, false])
-	assert_eq(run.money, 0)
-	assert_same(run.pot.loot[0], receipt["pieces"][0]["item"])
+	run.stage.tower.rows[0]["prizes"] = [{"kind": PotPrize.ITEM_ENERGY, "tier": Pack.RARITY_COMMON}]
+	var receipt: Dictionary = _take()["booking"]["pours"][0]
+	assert_gt(int(receipt["torn"]), 0)
+	assert_eq([run.money, run.bits], [int(receipt["money"]), 8 * int(receipt["torn"])], "Lampen und Bits zahlen sofort")
+	assert_same(run.pot.loot[0], receipt["items"][0])
 	assert_true(engine.finish().is_empty(), "die Etappe läuft noch")
 	assert_true(run.take_pot().is_empty(), "nie während der Etappe")
-	assert_false(engine.finish_stage(), "erst ab dem Ziel")
-	Drive.strip(run)
-	assert_true(_take(Stage.CENTER)["booking"]["assignment"]["secures"])
+	_take()
+	var money := run.money
 	assert_false(engine.stage_over())
-	assert_true(engine.finish_stage())
+	assert_true(engine.finish_stage(), "am Turm jederzeit")
 	assert_true(engine.stage_over())
-	assert_eq([run.money, run.energy], [0, 2], "nur die ungespielten Hände zahlen")
+	assert_eq([run.money, run.energy], [money, 2], "nur die ungespielten Hände zahlen")
 	var result := engine.finish()
 	assert_true(result["won"])
 	assert_true(engine.finish().is_empty(), "einmal je Etappe")
 	assert_true(run.pot_payout_pending)
 	assert_eq((engine.take_pot()["loot"] as Array).size(), 1)
-	assert_gt(run.money, 0)
+	assert_gt(run.energy, 2)
 	assert_true(engine.take_pot().is_empty(), "nur einmal")
 	assert_eq(run.presses_left(), run.block_count())
 	assert_true(engine.begin_stage())
-	assert_eq(run.stage_number, 4)
-
-## Die Szene rechnet damit nach, was die Mitte am Ziel mehr zahlt als die Zählung.
-func test_the_ceremony_money_is_what_the_ceremony_pays() -> void:
-	_fixed_pool([6, 6, 6, 6, 6, 6])
-	for def in run.owned_pool:
-		for f in def.faces.size():
-			def.set_face_material(f, DieMaterial.GOLD, 1)
-	run.owned_charms.append(Charm.street_musician())
-	_begin()
-	engine.throw()
-	var ids := run.charm_ids()
-	var result := engine.take(engine.best_selection(), Stage.AMOUNT)
-	var said := RoundEngine.ceremony_money(result["breakdown"], ids, run.paths)
-	assert_eq(said, 6 * (6 + CharmEffects.musician_income(run.paths)))
-	assert_eq(run.money, said)
+	assert_eq(run.stage_number, 2)
 
 func test_a_lost_stage_books_nothing_at_the_end() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6])
@@ -285,28 +186,26 @@ func test_a_lost_stage_books_nothing_at_the_end() -> void:
 	var money := run.money
 	var result := engine.finish()
 	assert_false(result["won"])
-	assert_eq(String(result["lost_reason"]), Stage.LOST_NO_GOAL)
+	assert_eq(String(result["lost_reason"]), Stage.LOST_BOSS)
 	assert_eq(run.money, money)
 	assert_false(engine.begin_stage())
 
-func test_a_fumble_costs_the_use_and_a_piece_of_loot() -> void:
+func test_a_fumble_costs_the_use_and_the_started_row() -> void:
 	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	_begin()
-	Drive.assign(run, 0, 300.0)
-	for i in 3:
-		run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_COMMON))
+	run.stage.tower.value = 100.0
+	run.pot.add_loot(PotPrize.energy_piece(Pack.RARITY_COMMON))
 	engine.throw()
-	var result := engine.throw(_slots([0]))
-	assert_true(result["fumble"])
-	assert_eq(float(run.stage.bars[0]["points"]), 300.0, "nie Punkte im Balken")
+	assert_true(engine.throw(_slots([0]))["fumble"])
+	assert_eq(run.stage.tower.value, 0.0)
 	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK - 1)
-	assert_eq(run.pot.loot.size(), 2)
+	assert_eq(run.pot.loot.size(), 1, "Abgerissenes ist sicher")
 
 func test_the_same_seed_plays_the_same_course() -> void:
 	assert_eq(_play(1234), _play(1234))
 	assert_ne(_play(1234), _play(99), "ein anderer Seed spielt anders")
 
-## Ein schlichter Bot: nimmt das Beste, wirft sonst alles neu, füllt die Mitte und spielt alle Hände.
+## Ein schlichter Bot: nimmt das Beste, wirft sonst alles neu und spielt alle Hände.
 func _play(seed_value: int) -> Array:
 	seed(seed_value)
 	var r := GameRun.new_run()
@@ -328,7 +227,7 @@ func _play(seed_value: int) -> Array:
 		var best := e.best_selection()
 		if best.is_empty():
 			continue
-		var taken := e.take(best, Stage.CENTER)
+		var taken := e.take(best)
 		log.append([taken.get("key", ""), taken.get("total", 0), r.money, r.energy])
 	assert_true(e.stage_over(), "Seed %d endet" % seed_value)
 	log.append(e.finish().get("won", false))
@@ -353,7 +252,7 @@ func test_interest_penny_counts_the_purse_not_the_pit() -> void:
 	run.money = 25
 	run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_LEGENDARY))
 	Drive.win(run)
-	assert_eq(engine.finish()["money"], 2 + GameRun.STAGE_INCOME, "$25: +$2, Chips und Grundeinkommen zählen nicht mit")
+	assert_eq(engine.finish()["money"], 2, "$25: +$2, Chips in der Beute zählen nicht mit")
 
 ## Vorreiter und Zwillingsring lesen die ganze Grube: die Auswahl der übrigen Würfel ändert nichts.
 func test_pit_charms_ignore_what_is_selected() -> void:

@@ -60,22 +60,31 @@ func test_scoring_past_1e308_is_inf() -> void:
 	assert_true(is_inf(float(breakdown["total"])))
 	assert_false(is_nan(float(breakdown["merge_total"])))
 
-func test_bars_take_inf_and_huge_points() -> void:
+func test_tower_and_boss_take_inf_and_huge_points() -> void:
 	for points: float in [INF, 1.0e25]:
 		var run := GameRun.new_run()
 		Drive.begin(run)
-		var receipt := Drive.assign(run, Stage.CENTER, points)
-		assert_gt(int(receipt["level_after"]), 90)
-		for key in ["after", "added", "wasted"]:
+		var receipt: Dictionary = Drive.hand(run, points, DiceScoring.SIX_KIND)["pours"][0]
+		assert_gt(int(receipt["torn"]), 9)
+		assert_eq(int(receipt["bits"]), 8 * int(receipt["torn"]))
+		for key in ["points", "after"]:
 			assert_true(is_finite(float(receipt[key])), key)
+		assert_lt(run.stage.tower.value, 128.0)
+		run = GameRun.new_run()
+		Drive.skip_to(run, 3)
+		Drive.begin(run)
+		assert_true(Drive.hand(run, points, DiceScoring.SIX_KIND)["won"])
+		assert_true(is_finite(run.stage.chain.value))
 
-func test_the_average_survives_inf() -> void:
+func test_the_meter_survives_inf_and_nan_books_nothing() -> void:
 	var run := GameRun.new_run()
 	Drive.begin(run)
 	run.choose_block(0)
-	run.book_hand(INF, DiceScoring.SIX_KIND, 0)
-	assert_true(is_inf(run.average_hand()))
-	assert_eq(run.stage.preview(0, NAN), {})
+	assert_eq(run.book_hand(NAN, DiceScoring.SIX_KIND), {})
+	assert_eq(run.hands_taken, 0)
+	run.book_hand(INF, DiceScoring.SIX_KIND)
+	assert_eq(run.stage_length, BitTower.length_of(BitTower.MAX_POINTS))
+	assert_true(is_inf(run.stage_points))
 
 func _floors(n: int) -> Array[String]:
 	var ids: Array[String] = []
@@ -89,7 +98,7 @@ func test_base_past_int64_stays_float() -> void:
 	var preview := DiceScoring.base_and_mult(key, _ones(), ids)
 	assert_gt(preview[0], 1.0e21, "Basis läuft über int64 ohne Vorzeichensprung")
 	var breakdown := ScoreBreakdown.build(key, _ones(), ids)
-	assert_eq(float(breakdown["base"]), preview[0], "Schrittliste == Vorschau")
+	assert_almost_eq(float(breakdown["base"]) / preview[0], 1.0, 1.0e-12, "Schrittliste == Vorschau, bis auf die letzte Stelle")
 	assert_eq(float(breakdown["total"]), DiceScoring.score_category(key, _ones(), ids))
 
 func test_base_and_mult_preview_is_float64() -> void:

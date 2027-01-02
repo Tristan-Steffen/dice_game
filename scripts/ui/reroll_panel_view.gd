@@ -105,10 +105,13 @@ static func reroll_line(label: String, points: float, cost := "") -> String:
 		return "Neuwurf: jede Kombination zählt." + ("" if cost == "" else "\nFumble: %s." % cost)
 	return "Neuwurf: höher als %s oder mehr Punkte,\nsonst Fumble%s." % [label, "" if cost == "" else ": " + cost]
 
-## „−2 Stücke Beute“ aus GameRun.next_fumble_cost(); leer, wenn nichts liegt. shield: wer ihn abfängt
+## „Hand weg, −9 Lampen“ aus GameRun.next_fumble_cost(); ohne angefangene Reihe nur die Hand. shield: wer ihn abfängt
 ## (GameRun.fumble_shield).
 static func fumble_line(cost: Dictionary, shield := "") -> String:
 	if shield != "":
 		return "wird vergeben"
-	var items := int(cost.get("items", 0))
-	return "" if items <= 0 else "−%s Beute" % ("1 Stück" if items == 1 else "%d Stücke" % items)
+	var burning := int(cost.get("lamps", 0))
+	if burning <= 0:
+		return "nur die Hand weg"
+	var keeps := float(cost.get("keeps", 0.0))
+	return "Hand weg, −%s" % StageText.lamps(burning) if keeps <= 0.0 else "Hand weg, %s der Reihe bleiben" % StageText.percent(keeps)

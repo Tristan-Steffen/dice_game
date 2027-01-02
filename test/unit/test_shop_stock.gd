@@ -74,16 +74,15 @@ func test_prices_follow_the_old_formulas() -> void:
 	var expected := run.shop_price(CharmEffects.charm_price(charm.price, ids))
 	assert_eq(ShopStock.charm_price(run, charm), expected)
 
-## Ein Lauf mit so vielen vollen Balken rechts.
-func _with_bars(fulls: int) -> void:
-	Drive.begin(run)
-	run.stage.bars[Stage.RARITY]["runs"] = fulls
+## Der Laden vor der ersten Etappe dieses Viertels.
+func _in_quarter(quarter: int) -> void:
+	Drive.skip_to(run, (quarter - 1) * Stage.PER_QUARTER + 1)
 
 func test_the_shelf_follows_the_rarity_table() -> void:
 	assert_eq(run.shop_odds(), Stage.odds_at(0), "auch vor der ersten Etappe")
-	for fulls in [0, 20]:
-		_with_bars(fulls)
-		var odds := Stage.odds_at(fulls)
+	for quarter: int in [1, 4]:
+		_in_quarter(quarter)
+		var odds := Stage.odds_at(Stage.rise_of(quarter))
 		assert_eq(run.shop_odds(), odds)
 		var packs := [0, 0, 0, 0, 0]
 		var charms := [0, 0, 0, 0, 0]
@@ -96,7 +95,7 @@ func test_the_shelf_follows_the_rarity_table() -> void:
 			assert_almost_eq(charms[tier] / 3000.0, float(odds[tier]), 0.04)
 
 func test_missing_rarities_share_out_in_proportion() -> void:
-	_with_bars(5)
+	_in_quarter(2)
 	var odds := run.shop_odds()
 	var rest := 1.0 - float(odds[Pack.RARITY_LEGENDARY])
 	var hits := [0, 0, 0, 0, 0]
@@ -164,7 +163,7 @@ static func _offers(spread: ShopStock.Spread) -> Array:
 	return spread.charm_options.filter(func(c: Charm) -> bool: return c.way != "")
 
 func test_an_upgrade_comes_only_for_an_owned_charm_and_at_most_once() -> void:
-	_with_bars(20)
+	_in_quarter(4)
 	_own([Charm.house_joker(), Charm.rainbow_trout(), Charm.cash_discount()])
 	var allowed := CharmWay.of(Charm.HOUSE_JOKER) + CharmWay.of(Charm.RAINBOW_TROUT)
 	var seen := {}
@@ -200,7 +199,7 @@ func test_an_upgrade_needs_exactly_the_rolled_rarity() -> void:
 		assert_eq(randi(), untouched, "ohne passende Richtung fällt kein Würfel")
 
 func test_no_upgrade_lies_out_twice_in_one_visit() -> void:
-	_with_bars(20)
+	_in_quarter(4)
 	_own([Charm.house_joker(), Charm.rabbits_foot()])
 	var spread := ShopStock.roll(run)
 	var laid := {}
@@ -217,7 +216,7 @@ func test_no_upgrade_lies_out_twice_in_one_visit() -> void:
 	assert_gt(again, 0, "der nächste Besuch beginnt frisch")
 
 func test_a_held_upgrade_stays_and_counts_as_the_one() -> void:
-	_with_bars(20)
+	_in_quarter(4)
 	_own([Charm.house_joker(), Charm.rabbits_foot()])
 	var spread := ShopStock.roll(run)
 	ShopStock.lay_way(run, spread, 1, CharmWay.JOKER_CRIT)
@@ -237,7 +236,7 @@ func test_a_held_upgrade_stays_and_counts_as_the_one() -> void:
 		assert_false(_offers(spread).any(func(c: Charm) -> bool: return c.way == CharmWay.JOKER_CRIT), "freigegeben ist er für den Besuch fort")
 
 func test_what_counts_as_shown_really_lay_there() -> void:
-	_with_bars(20)
+	_in_quarter(4)
 	_own([Charm.house_joker()])
 	for i in 200:
 		var spread := ShopStock.roll(run)
@@ -292,7 +291,7 @@ func test_an_ignored_charm_never_lies_out_again() -> void:
 	assert_true(GameRun.new_run().ignored.is_empty(), "der nächste Lauf beginnt frisch")
 
 func test_an_ignored_way_leaves_its_sister() -> void:
-	_with_bars(20)
+	_in_quarter(4)
 	_own([Charm.house_joker()])
 	var spread := ShopStock.roll(run)
 	ShopStock.lay_way(run, spread, 0, CharmWay.JOKER_CRIT)

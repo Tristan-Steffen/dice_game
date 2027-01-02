@@ -144,9 +144,8 @@ func test_pit_actions_flankieren_das_wuerfelnetz():
 	var roll_rect := Rect2(roll_pos, screen.roll_action_button.size)
 	var log_pos := screen.pit_actions_root.position + screen.log_action_button.position
 	var margin := TableScreen.PIT_WALL_MARGIN
-	var edge := screen.pit_edge_px()
-	assert_eq(log_pos, Vector2(800 + screen.pit_half_width_px(screen.pit_head_y()) - margin - size.x, screen.pit_head_y()),
-		"Rückblick oben rechts im Oval der Mulde")
+	assert_eq(log_pos, Vector2(1400 - margin - size.x, screen.pit_head_y()),
+		"Rückblick oben rechts in der Grube")
 	assert_true(screen.pit_actions_hit(take_rect.get_center()))
 	assert_true(screen.pit_actions_hit(roll_rect.get_center()))
 	assert_false(screen.pit_actions_hit(bar.get_center()), "Feld-Mitte gehört dem Netz, nicht den Knöpfen")
@@ -258,11 +257,9 @@ func test_pit_window_shares_the_one_window_look():
 func test_glass_gets_the_window_rects_for_reflection_masking():
 	# NUR die Fenster spiegeln (der Filz dazwischen nicht): das Glas-Material
 	# muss die Fenster-Rechtecke kennen (siehe _sync_reflection_windows) -
-	# die drei Balken, mit dem Gruben-Fenster eines mehr.
+	# mit dem Gruben-Fenster eines mehr.
 	var material := mesh.material_override as ShaderMaterial
-	screen.place_stage_bars(Rect2(Vector2(1900, 1300), Vector2(800, 400)), 1068.0)
 	var before: int = material.get_shader_parameter("window_count")
-	assert_gte(before, Stage.BAR_COUNT, "die drei Balken sind gemeldet")
 	screen.place_pit_window(Rect2(Vector2(100, 200), Vector2(800, 400)), 75.0)
 	var count: int = material.get_shader_parameter("window_count")
 	assert_eq(count, before + 1, "das Gruben-Fenster kommt dazu")
@@ -309,83 +306,43 @@ func test_pixel_to_world_uses_surface_height():
 
 # --- Chip-Adernetz & Kauf-Lichtlauf ---------------------------------------------
 
-func test_wiring_paths_converge_on_pins():
-	# Mittelspalte hängt an ZWEI Schienen: vier Zulauf-Pfade, gleiche Zielhöhe,
-	# Enden an der linken bzw. rechten Pin-Spitze - gleiche Laufzeit, gleiche Ankunft.
-	var paths := screen.wiring_paths_to_cell(1)
-	assert_eq(paths.size(), 4, "vier Zulauf-Pfade")
-	var target_y: float = paths[0][paths[0].size() - 1].y
-	for path in paths:
-		assert_eq(path[path.size() - 1].y, target_y, "alle enden auf derselben Höhe")
-	assert_eq(paths[0][paths[0].size() - 1].x, paths[1][paths[1].size() - 1].x, "links: gleiche Pin-Spitze")
-	assert_eq(paths[2][paths[2].size() - 1].x, paths[3][paths[3].size() - 1].x, "rechts: gleiche Pin-Spitze")
-
-func test_every_combination_gets_its_own_height():
-	var seen := {}
+func test_two_comets_meet_under_every_plate() -> void:
 	for i in DiceScoring.HAND_PRIORITY.size():
 		var paths := screen.wiring_paths_to_cell(i)
-		assert_eq(paths.size(), 4, "vier Zulauf-Pfade")
-		var tip := paths[0][paths[0].size() - 1]
-		assert_false(seen.has(tip.y), "%s: eigene Zeile" % DiceScoring.HAND_PRIORITY[i])
-		seen[tip.y] = true
-		var row := screen.combo_row_rects()[ComboRows.row_of(DiceScoring.HAND_PRIORITY[i])]
-		assert_true(tip.y > row.position.y and tip.y < row.end.y, "in ihrer Reihe")
-		var rails := screen.combo_rail_xs()
+		assert_eq(paths.size(), 2, "von der Mitte und vom Ende der Schiene")
+		var home := ComboRows.home_of(DiceScoring.HAND_PRIORITY[i])
+		var plate := screen.combo_plate_rect(home.x, home.y)
 		for path in paths:
-			assert_true(rails.has(path[0].x), "Pfad startet auf einer verlegten Schiene")
+			assert_almost_eq(path[path.size() - 1], Vector2(plate.get_center().x, plate.end.y), Vector2.ONE * 0.5)
+			assert_almost_eq(path[0].y, screen.combo_rail_y(), 0.5, "sie starten auf der Schiene")
 
-func test_wiring_paths_start_at_the_cross_rails():
-	var ys := screen.combo_rail_ys()
-	for path in screen.wiring_paths_to_cell(3):
-		var start_y: float = path[0].y
-		assert_true(is_equal_approx(start_y, ys.x) or is_equal_approx(start_y, ys.y),
-			"Pfad startet auf einer Quer-Schiene")
-
-func test_the_ring_runs_outside_every_row():
-	var rails := screen.combo_rail_xs()
-	var ys := screen.combo_rail_ys()
-	assert_eq(rails.size(), 2, "links und rechts")
-	for pin in screen.combo_pin_tips():
-		assert_true(pin[0].x > rails[0] and pin[0].x < rails[1], "die Anschlüsse liegen im Ring")
+func test_every_bottom_plate_hangs_on_the_rail() -> void:
+	assert_eq(screen.combo_wiring.stub_paths.size(), ComboRows.slots_of(ComboRows.ROWS - 1))
+	assert_eq(screen.combo_wiring.rail_paths.size(), 1, "eine Schiene")
 	for rect in screen.combo_row_rects():
-		assert_true(rect.position.y > ys.x and rect.end.y < ys.y, "keine Reihe deckt die Ader")
-
-func test_every_pin_has_a_stub_onto_a_rail():
-	var pins := screen.combo_pin_tips()
-	assert_eq(pins.size(), DiceScoring.HAND_PRIORITY.size() * 2, "je Zeile links und rechts")
-	assert_eq(screen.combo_wiring.stub_paths.size(), pins.size(), "jeder Anschluß hat seinen Stich")
-	assert_eq(screen.combo_wiring.rail_paths.size(), 1, "der Ring")
-	var rails := screen.combo_rail_xs()
-	var xs := PackedFloat32Array()
-	for p in screen.combo_wiring.rail_paths[0]:
-		xs.append(p.x)
-	assert_true(xs.has(rails[0]) and xs.has(rails[1]))
+		assert_lt(rect.end.y, screen.combo_rail_y(), "keine Platte deckt sie")
+		assert_lt(rect.end.x, screen.combo_rail_x())
 
 func test_link_hub_to_cluster_builds_led_strip():
 	screen.place_hub(Vector2(3400, 2200), Vector2(1500, 1500))
 	screen.link_hub_to_cluster()
 	assert_gt(screen.led_strip.strip_path.size(), 2, "eine Ader in Z-Führung mit Knicken")
 
-func test_hub_and_score_adern_meet_the_ring():
-	# Die Hub-Ader endet unten an der rechten Schiene, die Score-Ader startet oben an
-	# derselben - beide auf einer Lötbrücke der Karte, nie auf freier Strecke.
+func test_hub_and_score_adern_meet_the_rail():
+	# Die Hub-Ader endet mittig an der Bodenschiene; dieselbe Ader läuft rechts hinauf in die Grube.
 	screen.place_hub(Vector2(3400, 2200), Vector2(1500, 1500))
 	var pit := Rect2(Vector2(2900, 1200), Vector2(950, 460))
-	screen.place_stage_bars(pit, 1068.0)  # ohne Balken legt link_score_strips nichts
+	screen.place_well(pit.grow(64.0))  # ohne Schacht legt link_score_strips nichts
 	screen.place_pit_window(pit, 60.0)
 	screen.link_hub_to_cluster()
 	screen.link_score_strips()
 	var hub_end: Vector2 = screen.led_strip.strip_path[screen.led_strip.strip_path.size() - 1]
-	assert_almost_eq(hub_end.x, screen.combo_tap_x(), 0.5, "Hub trifft die Mitte des Rings")
-	assert_almost_eq(hub_end.y, screen.combo_rail_ys().y + PcbDeckView.PITCH * 0.5, 0.5,
-		"auf der äußeren Spur der unteren Quer-Schiene")
-	var path := screen.combos_score_strip.strip_path
-	var score_start: Vector2 = path[0]
-	assert_true(score_start.x in [screen.combo_tap_x(), screen.combo_rail_xs()[1]], "Score startet am Ring")
-	assert_almost_eq(path[path.size() - 1], Vector2(screen.bar_center(1).x, screen.score_rect.end.y), Vector2.ONE * 0.5,
-		"und mündet unter dem mittleren Balken")
-	assert_almost_eq(score_start.y, screen.combo_rail_ys().x - PcbDeckView.PITCH * 0.5, 0.5,
-		"auf der äußeren Spur der oberen Quer-Schiene")
+	assert_almost_eq(hub_end.x, screen.combo_tap_x(), 0.5, "Hub trifft die Mitte der Schiene")
+	assert_almost_eq(hub_end.y, screen.combo_rail_y() + PcbDeckView.PITCH * 0.5, 0.5,
+		"auf ihrer äußeren Spur")
+	var path: PackedVector2Array = screen.combo_wiring.rail_paths[0]
+	assert_almost_eq(path[path.size() - 1], Vector2(screen.well_rect.position.x, screen.combo_well_y()), Vector2.ONE * 0.5,
+		"und mündet waagerecht in den Rand der Grube")
 
 func test_cluster_rect_covers_all_cells():
 	# cluster_rect ist die Hülle der Reihen (Zoomziel, Spill-Licht,

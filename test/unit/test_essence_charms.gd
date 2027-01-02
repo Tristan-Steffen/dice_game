@@ -3,6 +3,8 @@ extends GutTest
 ## wird die Wirkung (Tier 1, reine Logik) und die ANGEBOTS-KOPPLUNG - ohne die
 ## Essenz im Pool darf kein solcher Charm im Laden liegen.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
+
 func _ids(values: Array) -> Array[String]:
 	var typed: Array[String] = []
 	typed.assign(values)
@@ -118,8 +120,8 @@ func test_the_krypton_die_brings_its_eyes_along():
 	var plain := DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, {})
 	var krypton := DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {},
 		{DiceScoring.CTX_ESSENCES: {2: Essence.KRYPTON}})
-	assert_eq(plain, 20 * 2)
-	assert_eq(krypton, 23 * 2, "die 3 des Krypton-Würfels zählt mit")
+	assert_eq(plain, Pyramid.pays(10))
+	assert_eq(krypton, Pyramid.pays(13), "die 3 des Krypton-Würfels zählt mit")
 
 func test_krypton_does_not_change_the_combination_charms():
 	# Kombi-Charms rechnen auf participating - der mitzählende Krypton-Würfel

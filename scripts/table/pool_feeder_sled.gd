@@ -60,7 +60,7 @@ const PRINT_OFF := Color(0.02, 0.022, 0.028)
 const PRINT_RIM_OFF := Color(0.3, 0.33, 0.4)
 ## Die Nummer eines geprägten Blocks: matter als wählbar, heller als eine leere Kassette.
 const LABEL_SPENT := Color(0.42, 0.46, 0.54)
-const USE_ON := StageBarsView.CYAN
+const USE_ON := HubPainter.CYAN
 const USE_OFF := Color(0.05, 0.055, 0.07)
 ## Der Seitenwechsel des Schilds: Dauer und Anteil je Klapp-Schritt (Schrumpfen, Wachsen).
 const SIDE_TIME := 0.42

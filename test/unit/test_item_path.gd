@@ -15,7 +15,7 @@ const NUMBERS := {
 	"charm:spotlight": [5, 8, 12], "charm:full_counter": [0, 10, 25], "charm:momentum": [2, 3, 5], "charm:after_work_beer": [4, 6, 8],
 	"charm:odd_path": [8, 16, 28], "charm:snake_eyes": [0, 1, 2, 3], "charm:double_bottom": [3, 5, 7, 10], "charm:broken_mirror": [1, 2, 3, 5],
 	"charm:shard_court": [2, 3, 5], "charm:gallows_humor": [4, 6, 8, 10], "charm:patchwork_rug": [3, 4, 5],
-	"charm:gallows_reprieve": [10, 12, 15], "charm:black_cat": [2, 3, 4],
+	"charm:gallows_reprieve": [50, 60, 70], "charm:black_cat": [2, 3, 4],
 	"part:solder_joint": [1, 2, 3], "part:series_resistor": [1, 2, 3], "part:coin_validator": [1, 2, 3], "part:relay": [1, 2, 3],
 	"part:output_stage": [1, 2, 3], "part:starter": [1, 2, 3],
 	"essence:halogen": [5, 9, 16], "essence:helium": [3, 6, 10], "essence:argon": [1, 2], "essence:krypton": [],
@@ -24,7 +24,7 @@ const NUMBERS := {
 const CAPS := {"charm:interest_penny": [20, 40, 80], "charm:pendulum": [12, 18, 24, 30], "charm:small_fry": [2, 3, 5, 8],
 	"charm:spotlight": [2, 3, 4], "charm:black_cat": [30, 40, 50]}
 ## Eigene Zahl des Meisterschritts; sonst bleibt die letzte.
-const MASTERS := {"charm:echo_chamber": 3, "charm:twin_ring": 3, "charm:six_pack": 6, "charm:gallows_reprieve": 50}
+const MASTERS := {"charm:echo_chamber": 3, "charm:twin_ring": 3, "charm:six_pack": 6, "charm:gallows_reprieve": 100}
 ## Diese verlangen je Ausbau weniger statt mehr zu zahlen.
 const FALLING := ["charm:equal_grind", "charm:beherit", "charm:quadrature"]
 

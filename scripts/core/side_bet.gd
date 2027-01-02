@@ -3,7 +3,7 @@ extends RefCounted
 ## Eine Nebenwette aus dem Topf (docs/plan_wetten_aus_dem_topf.md): Einsatz ist ein Stück Beute, Gewinn ein fertiges
 ## Stück; geprüft am Rundenende gegen die Rundenbilanz. Rein.
 
-## Geparkt: aus liegt keine Wette aus. Tests schalten ein. „Runde“ heißt hier Etappe, der „Blind“ ein Abschnitt.
+## Geparkt: aus liegt keine Wette aus. Tests schalten ein. „Runde“ heißt hier Etappe, der „Blind“ eine abgerissene Reihe.
 static var ENABLED := false
 
 ## Bedingung, die die Runde erfüllen muss:
@@ -184,7 +184,7 @@ static func _nice_target(raw: float) -> int:
 	var step := 100 if raw >= 1000.0 else MIN_TARGET
 	return maxi(MIN_TARGET, roundi(raw / float(step)) * step)
 
-## cost = Kosten der sichtbaren Mitte. Ohne Einsatz und Gewinn, die setzt stake_loot.
+## cost = Punkte, die eine Reihe abreißen. Ohne Einsatz und Gewinn, die setzt stake_loot.
 static func _from_template(t: Dictionary, cost: float = 0.0) -> SideBet:
 	var bet := SideBet.new()
 	bet.id = t["id"]
@@ -204,7 +204,7 @@ static func _from_template(t: Dictionary, cost: float = 0.0) -> SideBet:
 
 # --- Die Auslage ----------------------------------------------------------------
 
-## Würfelt bis zu count verschiedene Wetten: tier filtert die Vorlagen, cost (Kosten der sichtbaren Mitte) füllt die Punktziele. Jede nimmt ein
+## Würfelt bis zu count verschiedene Wetten: tier filtert die Vorlagen, cost (Punkte einer Reihe) füllt die Punktziele. Jede nimmt ein
 ## anderes Stück der Beute als Einsatz; ohne Beute liegt keine aus.
 static func roll_offers(count: int, tier: int, cost: float, run: GameRun,
 		rng: RandomNumberGenerator = null) -> Array[SideBet]:
@@ -373,7 +373,7 @@ func decides_early() -> bool:
 		return false
 	return live_state({}) == Live.PENDING
 
-## Balkenfüllung 0..1 (binäre Bedingungen liefern 0 oder 1).
+## Füllung 0..1 (binäre Bedingungen liefern 0 oder 1).
 func progress_fraction(result: Dictionary) -> float:
 	match condition:
 		Condition.COMBO:

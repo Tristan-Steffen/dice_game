@@ -21,7 +21,7 @@ const ROOM := 400.0
 const HIGH := 60.0
 const GAP := 14.0
 ## Mitte des Felds in Anteilen der Schachthöhe; die Gesamtzahl steht an derselben Stelle.
-const FIELD_SHARE := 0.63
+const FIELD_SHARE := 0.345
 const MARK_BOTTOM := 0.985
 const MARK_ROOM := 330.0
 const MARK_STEP := 50.0
@@ -50,7 +50,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 
-## well = der Schacht in Display-Pixeln, rim = der Umriß der Mulde darin.
+## well = der Schacht in Display-Pixeln, rim = der Umriß der Öffnung darin.
 func place(well: Rect2, rim: PackedVector2Array) -> void:
 	_well = well
 	_rim = rim
@@ -339,7 +339,7 @@ func _draw() -> void:
 	if hovered >= 0 and hovered < (plan["marks"] as Array).size():
 		_draw_readout(plan["marks"][hovered])
 
-## Der Rand der Mulde glüht mit jedem Krit etwas mehr und bleibt so.
+## Der Rand der Öffnung glüht mit jedem Krit etwas mehr und bleibt so.
 func _draw_rim(heat: float, near: float) -> void:
 	_line(_rim, CRIT.lerp(Color.WHITE, 0.45 * near), 2.4 + 1.6 * near, clampf(heat * 1.5, 0.0, 1.0))
 

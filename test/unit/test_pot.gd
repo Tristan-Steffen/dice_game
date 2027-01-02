@@ -1,5 +1,5 @@
 extends GutTest
-## Der Topf (docs/plan_drei_akte.md): Beute liegen lassen, zerstören, nehmen.
+## Der Topf: abgerissene Beute sammeln und am Etappenende nehmen.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -23,28 +23,6 @@ func _open_take(items: Array) -> void:
 
 func _piece(tier := Pack.RARITY_COMMON) -> Dictionary:
 	return {"kind": PotPrize.ITEM_STAMP, "tier": tier, "pack": Pack.number_pack(_rng(), tier)}
-
-func test_loot_shatters_by_count() -> void:
-	var pot := Pot.new()
-	for i in 4:
-		pot.add_loot(_piece())
-	assert_true(pot.shatter_loot(0, _rng()).is_empty(), "keines")
-	assert_eq(pot.loot.size(), 4)
-	var lost := pot.shatter_loot(3, _rng())
-	assert_eq(lost.size(), 3)
-	assert_eq(pot.loot.size(), 1)
-	assert_false(pot.has_loot(lost[0]), "das gefallene liegt nicht mehr")
-	assert_eq(pot.shatter_loot(5, _rng()).size(), 1, "liegen weniger, fallen alle")
-	assert_true(pot.loot.is_empty())
-	var first := 0
-	for i in 200:
-		var two := Pot.new()
-		var a := _piece()
-		two.add_loot(a)
-		two.add_loot(_piece())
-		two.shatter_loot(1, _rng(i))
-		first += 0 if two.has_loot(a) else 1
-	assert_between(first, 70, 130, "welches fällt, ist Zufall")
 
 func test_take_loot_takes_exactly_this_piece() -> void:
 	var pot := Pot.new()
@@ -175,16 +153,10 @@ func test_a_pot_module_takes_its_twin_on_a_full_board_or_pays() -> void:
 	assert_eq((r["parts"] as Array).size(), 1)
 	assert_eq(int(r["money"]), ComboPart.relay().price)
 
-func test_a_cleared_stage_pays_its_income_once() -> void:
-	var r := run.round_cleared_income()
-	assert_eq([r["money"], r["base"], r["keep"]], [GameRun.STAGE_INCOME, GameRun.STAGE_INCOME, 0])
-	assert_eq(run.money, GameRun.STAGE_INCOME)
-	assert_true(run.round_cleared_income().is_empty(), "einmal je Etappe")
-	assert_eq(run.money, GameRun.STAGE_INCOME)
+func test_a_cleared_stage_has_no_ground_income() -> void:
 	Drive.win(run)
-	Drive.begin(run)
-	assert_eq(run.stage_number, 2)
-	assert_false(run.round_cleared_income().is_empty(), "die nächste Etappe zahlt wieder")
+	assert_eq(run.round_cleared_income(), {}, "Geld kommt nur aus brennenden Lampen")
+	assert_eq(run.money, 0)
 
 func test_an_untaken_pot_is_taken_before_the_next_stage() -> void:
 	run.pot.add_loot(_piece())
@@ -198,16 +170,18 @@ func test_an_untaken_pot_is_taken_before_the_next_stage() -> void:
 func test_the_win_pays_nothing_by_itself() -> void:
 	run.pot.add_loot(_piece())
 	assert_true(run.take_pot().is_empty(), "nie während der Etappe")
-	var won := Drive.win(run, 2, _rng())
-	assert_eq(won, {"number": 1, "goal_stage": false, "target": 10, "level": 2, "quarter": 1, "run_level": 2, "run_goal": 50, "run_won": false, "levels": 2, "hands": 6, "energy": 6,
+	Drive.hand(run, pow(2.0, 15), DiceScoring.TWO_KIND, _rng())
+	assert_eq(run.money, 1, "die eine brennende Lampe zahlte schon beim Abriß")
+	var won := run.finish_stage(_rng())
+	assert_eq(won, {"number": 1, "boss": false, "quarter": 1, "run_won": false, "rows": 2, "bits": 16, "canister": 0, "hands": 5, "energy": 5,
 		"loot": run.pot.loot, "mended": []})
-	assert_eq([run.money, run.pot_payout_pending], [0, true])
+	assert_eq([run.money, run.pot_payout_pending], [1, true])
 	assert_true(run.owned_packs.is_empty())
 
 func test_the_pot_state() -> void:
 	var item := _piece()
 	run.pot.add_loot(item)
-	assert_eq(run.pot_state(), {"loot": [item], "fumbles": 0, "next_fumble": {"n": 1, "items": 1}, "payout": false})
+	assert_eq(run.pot_state(), {"loot": [item], "fumbles": 0, "next_fumble": {"lamps": 0, "keeps": 0.0}, "payout": false})
 
 func test_a_projector_piece_adds_a_port_or_pays() -> void:
 	var before := run.projectors

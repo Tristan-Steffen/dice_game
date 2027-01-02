@@ -3,7 +3,7 @@ extends Control
 ## Die verschmolzene Gesamtzahl auf dem Grubenboden: „270 PUNKTE“ und darunter die Frage, wohin damit.
 ## Ohne Frage steht nur die Zahl. place() setzt die Mitte, die Karte paßt sich ihrem Text an.
 
-const DRAW_HIGH := 478.0
+const DRAW_WIDE := 910.0
 const NUMBER_FONT := 84
 const QUESTION_FONT := 42
 const CARD_HIGH := 164.0
@@ -30,7 +30,7 @@ func _init() -> void:
 
 ## pit = der Schacht der Grube in Display-Pixeln; die Zahl steht, wo gezählt wurde.
 func place(pit: Rect2) -> void:
-	_unit = pit.size.y / DRAW_HIGH
+	_unit = pit.size.x / DRAW_WIDE
 	_room = pit.size.x * ROOM
 	size = Vector2(_room, CARD_HIGH * _unit)
 	position = CountView.field_center(pit) - size * 0.5
@@ -99,7 +99,7 @@ func _draw() -> void:
 	var base := -high * 0.5 + 84.0 * _unit
 	_line(font, Vector2(-big_wide * 0.5, base), number_text(), big, tint)
 	if question != "":
-		_line(font, Vector2(-small_wide * 0.5, base + 55.0 * _unit), question, small, StageBarsView.INK)
+		_line(font, Vector2(-small_wide * 0.5, base + 55.0 * _unit), question, small, HubPainter.INK)
 	draw_set_transform(Vector2.ZERO)
 
 func _line(font: Font, at: Vector2, text: String, px: int, color: Color) -> void:

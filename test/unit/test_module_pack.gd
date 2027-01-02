@@ -93,10 +93,10 @@ func test_merging_a_pack_module_is_its_one_install() -> void:
 	var parts := run.purchase_module_pack(ModulePack.make(0), 0, _rng(2))
 	var twin := ComboPart.make(parts[1].id)
 	var other := ComboPart.amplifier_tube()
-	run.combo_parts[0] = [other, twin]
-	assert_true(run.install_pending_part_at(1, 0, 1))
-	assert_eq(run.parts_of(0)[1].level, 2)
-	assert_eq(run.parts_of(0)[0], other, "nichts wird vernichtet")
+	run.combo_parts[1] = [other, twin]
+	assert_true(run.install_pending_part_at(1, 1, 1))
+	assert_eq(run.parts_of(1)[1].level, 2)
+	assert_eq(run.parts_of(1)[0], other, "nichts wird vernichtet")
 	assert_eq(run.module_keeps, 0)
 	assert_eq(run.last_lapsed_parts.size(), 2)
 	assert_true(run.pending_parts.is_empty())

@@ -12,7 +12,7 @@ const MASTER_OPEN := "◇"
 
 ## Meisterschritt eines Moduls, kurz genug für die Notiz seiner Karte.
 const PART_NOTES := {ComboPart.STARTER: "in der ersten Hand jedes Blocks"}
-const PART_NOTE := "zählt auch in der Nachbarreihe"
+const PART_NOTE := "zählt auch von direkt darunter"
 
 ## Wege des laufenden Laufs (GameRun.paths); scene_root stellt sie beim Laufwechsel.
 static var paths: Dictionary = {}

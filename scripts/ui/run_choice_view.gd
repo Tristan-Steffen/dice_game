@@ -16,7 +16,7 @@ const DOUBLE_TEXT := "ZÄHLT DOPPELT"
 const UNSAVED_TEXT := "NICHT GESPEICHERT"
 const SHOP_TEXT := "LIEGT IM NÄCHSTEN LADEN"
 const FIRST_RUN_TEXT := "ERSTER LAUF"
-const MARK_TEXT := "LEVEL %d"
+const MARK_TEXT := "%d LAMPEN"
 const MASTER_TEXT := "◇ Meister: %s"
 const COUNT_TEXT := "%d von %d"
 const CARDS := RunChoices.CARDS
@@ -97,7 +97,7 @@ static func state_of(prestige: Prestige, unsaved := false) -> Dictionary:
 		"remix": prestige.can_remix(), "unsaved": unsaved, "lamps": lamps_of(prestige), "cards": cards}
 
 ## Je Wahl eine Lampe mit der Marke, die sie brachte, dahinter dunkel die verfehlten: [{label, state, at (Welt-Einheiten von der
-## Mitte des Rahmens)}]. „LEVEL“ steht nur an der ersten Marke.
+## Mitte des Rahmens)}]. „LAMPEN“ steht nur an der ersten Marke.
 static func lamps_of(prestige: Prestige) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var current := prestige.current_choice()
@@ -342,7 +342,7 @@ func _build_head(box: Rect2) -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	add_child(row)
-	var texts := ["LEVEL %d" % int(state["level"]), "·", "+%s" % BigNumber.short(float(state["points"]))]
+	var texts := ["%d LAMPEN" % int(state["level"]), "·", "+%s" % BigNumber.short(float(state["points"]))]
 	var tints := [CasinoStyle.CREAM, PrestigeView.MUTED, PrestigeView.PRESTIGE_COLOR]
 	if bool(state["unsaved"]):
 		texts.append_array(["·", UNSAVED_TEXT])  # die Wahlen zählen auch die Lampen

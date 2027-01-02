@@ -31,15 +31,16 @@ static func format_points(v: float) -> String:
 	return "%s%.2fe%d" % ["-" if v < 0.0 else "", lead, power]
 
 ## Baut die Schrittliste - Parameter wie DiceScoring.score_category.
-## Ergebnis: key, participating, eye_slots, combo, combo_factor_steps, part_steps,
+## Ergebnis: key, light, participating, eye_slots, combo, combo_falls, combo_factor_steps, part_steps,
 ## die_steps, part_crit_steps, charm_steps, row_crit_steps, base,
 ## mult, merge_total, post_steps, total (== score_category).
-## "combo" trägt die PUREN Kategorie-Werte; jede Kopie des Dreifachen Bodens ist ein
+## "light" ist die Lichtquelle, "combo_falls" je Tiefe, was ihr Licht trifft: {keys, base_add, mult_add, base_after,
+## mult_after}; "combo" trägt deren Summe, PUR; jede Kopie des Dreifachen Bodens ist ein
 ## eigener "combo_factor_step" dahinter - sonst reiste ihr Faktor
 ## unsichtbar in der Kombinationszahl mit.
-## Jedes Kombi-Modul ist danach ein eigener "part_steps"-Eintrag (Steckplatz
-## 1 -> n), jedes Krit-Modul ein eigener "part_crit_steps"-Eintrag; Würfel-Teile
-## reisen im Charm-Anteil ihrer Zündung mit und nennen ihre "part_slots".
+## Jedes Kombi-Modul ist danach ein eigener "part_steps"-Eintrag (in
+## Fallfolge, mit row und slot), jedes Krit-Modul ein eigener "part_crit_steps"-Eintrag; Würfel-Teile
+## reisen im Charm-Anteil ihrer Zündung mit und nennen ihre "part_slots" (Platten-Indizes).
 ## Jeder Würfel-Schritt spielt seine "die_triggers" nacheinander (auch bei nur
 ## einem): je Gruppe erst die "firings" der Seiten-Achse, dann die "links" dieses
 ## Triggers (das Röntgen-Glied). Ein Puls ist Würfel-Puls -> Charm-Anteil
@@ -66,18 +67,18 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var eye_slots: Array[int] = shape["order"]
 	# Expansions wie in DiceScoring: Shader-Wachstum, weitergegebenes Quarz, weitere Zündungen.
 	var rig := DiceScoring.rig_hand(key, eye_slots, materials, ctx, charm_ids)
-	var rig_growth: Vector2 = rig.get("growth", Vector2.ZERO)
+	var rig_growth: Dictionary = rig.get("growth", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var passed: Dictionary = rig.get("passed", {})
-	var at_goal := bool(ctx.get(DiceScoring.CTX_AT_GOAL, false))
+	var at_boss := bool(ctx.get(DiceScoring.CTX_AT_BOSS, false))
 	# Parallelschaltungen ziehen ihre Energie zuerst - wie in DiceScoring.
 	var circuit_energy := maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
-	var row := ComboRows.row_of(key)
-	var sockets := ComboPartEffects.row_sockets(combo_parts, row)
-	var tier := ComboRows.tier_of(row)
-	var chip := ComboPartEffects.merged_chip(sockets, tier, circuit_energy)
+	var light := DiceScoring.light_start(ctx, key)
+	var row := ComboRows.row_of(light)
+	var lit := ComboPartEffects.lit_sockets(combo_parts, light, paths)
+	var chip := ComboPartEffects.merged_chip(lit, circuit_energy)
 	var circuit_spent := ComboPartEffects.circuit_cost(chip)
-	var merged_slots := ComboPartEffects.merged_slots(sockets)
+	var merged_slots := ComboPartEffects.merged_slots(lit)
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
 		or not essences.is_empty() or not passed.is_empty() or ComboPartEffects.has_die_parts(chip)
 	# Krits dieser Hand, laufend gezählt - wie in DiceScoring._base_and_mult
@@ -102,21 +103,31 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var discard_values := DiceScoring.discard_values_in(ctx)
 	# Acetylen/Schneidbrenner zählen die Module, das Metronom die einmal
 	# zündenden Würfel - beide stehen vor der Zählung fest.
-	var part_count := ComboPartEffects.part_count(sockets)
+	var part_count := ComboPartEffects.part_count(lit)
 	var ends := ComboPartEffects.combo_ends(eye_slots, participating)
 	var tail_slot: int = shape["tail_slot"]
 	var singles: Array[int] = []
 	if charm_ids.has(Charm.METRONOME):
 		singles = DiceScoring.single_trigger_slots(eye_slots, dice, charm_ids, ctx, int(shape["echo_slot"]), tail_slot, participating, chip, rig, materials, key)
 
-	# 1. Kombination: feste Punkte + Kategorie-Mult, PUR.
+	# 1. Alles Getroffene, je Tiefe: feste Punkte + Kategorie-Mult, PUR.
 	# Der Dreifache Boden reist NICHT stillschweigend in dieser Zahl mit - er
 	# bekommt je Kopie einen eigenen Schritt, wie jeder Krit seinen eigenen
 	# Einschlag bekommt. Er hebt nur die Basis; der Mult bleibt die reine Stufe.
-	var growth := DiceScoring.combo_growth_in(ctx, key)
-	var base := float(DiceScoring.points_for(key) + growth.x) + DiceScoring.rig_base(rig_growth.x)
-	var combo_mult := DiceScoring.mult_for(key) + growth.y
-	var mult := float(combo_mult) + rig_growth.y
+	var base := 0.0
+	var mult := 0.0
+	var combo_falls: Array[Dictionary] = []
+	for plates: Array[String] in ComboRows.falls_from(light) if row >= 0 else []:
+		var fall := {"keys": plates, "base_add": 0.0, "mult_add": 0.0}
+		for plate in plates:
+			var own := DiceScoring.plate_add(ctx, plate, rig_growth)
+			base += own[0]
+			mult += own[1]
+			fall["base_add"] += own[0]
+			fall["mult_add"] += own[1]
+		fall["base_after"] = base
+		fall["mult_after"] = mult
+		combo_falls.append(fall)
 	var combo := {"base_add": base, "mult_add": mult}
 	var combo_factor_steps: Array[Dictionary] = []
 	var bottom_docks := CharmEffects.charm_indices_of(Charm.DOUBLE_BOTTOM, charm_ids)
@@ -129,9 +140,9 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 			"base_after": base,
 			"mult_after": mult,
 		})
-	# 1b. Kombi-Module, je Steckplatz ein eigener Schritt.
+	# 1b. Kombi-Module, je getroffenem Platz ein eigener Schritt.
 	var part_steps: Array[Dictionary] = []
-	for step in ComboPartEffects.combo_steps(combo_parts, row, DiceScoring.starter_fires(ctx), participating.size()):
+	for step in ComboPartEffects.combo_steps(lit, DiceScoring.starter_fires(ctx), participating.size()):
 		var part_base := float(step["points"])
 		var part_mult := float(step["mult"])
 		base += part_base
@@ -195,7 +206,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		var face_count := 1
 		var once_base := 0.0
 		if has_die_bonus:
-			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
+			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_boss,
 				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, block_hands, paths)
 				+ CharmEffects.extra_die_triggers(DiceScoring.equal_faces_for(ctx, i), charm_ids, paths, key, in_combination), eye_slots.size(), tail_slot,
 				in_combination, chip, ends.x, ends.y, paths)
@@ -267,7 +278,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 						charm_base_now += cb
 						charm_mult_now += cm + ct
 						charm_indices_now.append(j)
-				# Würfel-Teile der Reihe reisen im Charm-Anteil, ihre Steckplätze blitzen.
+				# Würfel-Teile reisen im Charm-Anteil, ihre Steckplätze blitzen.
 				var fired := ComboPartEffects.firing_share(chip, in_combination)
 				base += fired[0]
 				mult += fired[1]
@@ -493,12 +504,12 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	# 2c. Krit-Module nach allen Würfeln, vor den statischen Charms - je Teil ein Schlag.
 	var part_crit_steps: Array[Dictionary] = []
 	for _round in 1 + combo_repeats:
-		for step in ComboPartEffects.crit_steps(sockets, tier):
+		for step in ComboPartEffects.crit_steps(lit):
 			var part_crit := float(step["crit_x"])
 			crits += 1
 			mult *= part_crit
 			part_crit_steps.append({
-				"row": row,
+				"row": int(step["row"]),
 				"slot": int(step["slot"]),
 				"part_id": String(step["id"]),
 				"level": int(step["level"]),
@@ -570,7 +581,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				"mult_x": second_crit, "crit_x": second_crit, "base_after": base, "mult_after": mult, "spotlight": false,
 				"tip_money": CharmEffects.tip_money(second_crit, charm_ids)})
 
-	# 3a. Krit der Reihe (Aufwertung) hinter allen Charms: höchstens ein Schritt.
+	# 3a. Krit der Ebene (Aufwertung) hinter allen Charms: höchstens ein Schritt.
 	var row_crit_steps: Array[Dictionary] = []
 	var row_crit := DiceScoring.row_crit_in(ctx, key)
 	if not is_equal_approx(row_crit, 1.0):
@@ -627,15 +638,17 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 
 	return {
 		"key": key,
+		"light": light,
 		"row": row,
 		"participating": participating,
 		"eye_slots": eye_slots,
 		"combo": combo,
+		"combo_falls": combo_falls,
 		# Ein Schritt je Kopie des Dreifachen Bodens, direkt hinter der Kombination.
 		"combo_factor_steps": combo_factor_steps,
 		# Je weiterer Auslösung der Kombination ein Schritt, hinter ihren Modulen.
 		"combo_repeat_steps": combo_repeat_steps,
-		# Ein Schritt je Kombi-Modul, Steckplatz 1 -> n.
+		# Ein Schritt je Kombi-Modul, in Fallfolge.
 		"part_steps": part_steps,
 		"die_steps": die_steps,
 		"part_crit_steps": part_crit_steps,

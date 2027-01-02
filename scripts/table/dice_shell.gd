@@ -69,7 +69,7 @@ const SHAKE_HEIGHT := 8.0     # Rüttel-Höhe des Wirbel-Zentrums über der Grub
 const SHAKE_OFFSET_Z := 4.0   # Rüttel-Anker rechts der Grubenmitte (Screen-rechts = +Z)
 ## Becher-Schlag beim Auto-Rütteln: EIN fester Schlagvektor (quer über die
 ## Grube, dabei auf/ab), im Takt hin und her - kein zufälliges Umherstreifen.
-## Ausschlag plus RADIUS bleibt klar innerhalb PLAY_HALF_X/Z.
+## Ausschlag plus RADIUS bleibt klar innerhalb OPEN_HALF_X/Z.
 const SHAKE_STROKE := Vector3(0.85, 0.7, 2.2)
 ## Oberwelle quer zum Schlag (doppelter Takt): macht aus der Geraden die
 ## flache Acht, die eine Hand beim Schütteln beschreibt. Taktgebunden, also
@@ -351,10 +351,10 @@ func set_grabbed(value: bool) -> void:
 ## auf den Grubeninnenraum geklemmt - der Spieler schiebt den Wirbel frei
 ## über die ganze Grube.
 func drag_to(world_point: Vector3) -> void:
-	var lim_x := DicePit.PLAY_HALF_X - SHAKE_MARGIN
-	var lim_z := DicePit.PLAY_HALF_Z - SHAKE_MARGIN
+	var lim_x := DicePit.OPEN_HALF_X - SHAKE_MARGIN
+	var lim_z := DicePit.OPEN_HALF_Z - SHAKE_MARGIN
 	drag_point = to_local(Vector3(
-		clampf(world_point.x, DicePit.PIT_CENTER.x - lim_x, DicePit.PIT_CENTER.x + lim_x),
+		clampf(world_point.x, DicePit.OPEN_CENTER.x - lim_x, DicePit.OPEN_CENTER.x + lim_x),
 		SHAKE_HEIGHT,
 		clampf(world_point.z, DicePit.PIT_CENTER.z - lim_z, DicePit.PIT_CENTER.z + lim_z)))
 	has_drag_point = true

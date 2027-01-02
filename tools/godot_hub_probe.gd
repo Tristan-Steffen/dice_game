@@ -1,26 +1,25 @@
 extends SceneTree
-## Sichtprobe der HEIMSEITE des Hubs und der Zähler BASIS und MULT in der Grube: Laden, Etappe ohne Hand, liegender Wurf,
-## Hand am Balken, Ziel-Etappe, wartendes Prestige-Angebot. Je Lage ein Bild von Grube, Hub und Übersicht. Aufruf (Ordner nach --):
-##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 6000 --script tools/godot_hub_probe.gd -- vorher
-## Bilder: E:/Generated Images/Fumble/Prestige/<Ordner>/. Das Rad selbst prüft godot_wheel_probe.gd.
+## Sichtprobe der HEIMSEITE des Hubs samt Boss-Kette und Register auf dem echten Tisch, mit den Ständen aus test/stage_fixture.gd:
+## früh, Boss, spät mit viel Beute, gewonnen; dazu Auskünfte unter dem Zeiger und landende Bits. Aufruf (Ordner nach --):
+##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 3000 --script tools/godot_hub_probe.gd -- hub
+## Bilder: E:/Generated Images/Fumble/tear_off_bau/<Ordner>/. Mit „kurz“ als zweitem Wort nur die vier Stände.
 
-const IDLE := 0
-const ASSIGN := 4
+const PARKED := Vector2(8, 1070)  # über keiner Auskunft
 
-var out := "E:/Generated Images/Fumble/Prestige/hub/"
+var out := "E:/Generated Images/Fumble/tear_off_bau/hub/"
 var game: Node
-var run: GameRun
+var hub: HubView
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
-		out = "E:/Generated Images/Fumble/Prestige/%s/" % args[0]
+		out = "E:/Generated Images/Fumble/tear_off_bau/%s/" % args[0]
 	DirAccess.make_dir_recursive_absolute(out)
 	load("res://scripts/scene_root.gd").prestige_path = "user://probe_hub.cfg"  # nie die Datei des Spielers
 	game = (load("res://scenes/scene_root.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 	current_scene = game
-	_play.call_deferred()
+	_play.call_deferred(args.size() > 1 and args[1] == "kurz")
 
 func _wait(sec: float) -> void:
 	await create_timer(sec).timeout
@@ -30,14 +29,6 @@ func _shot(name: String) -> void:
 	root.get_texture().get_image().save_png("%s%s.png" % [out, name])
 	print("PROBE bild ", name)
 
-func _until(what: String, cond: Callable, limit := 1500) -> bool:
-	for i in limit:
-		if cond.call():
-			return true
-		await process_frame
-	print("PROBE zeitueberschreitung ", what)
-	return false
-
 func _zoom(mode: int) -> void:
 	var rig := game.get("camera_rig") as CameraRig
 	rig.set_tilt_locked(true)
@@ -46,39 +37,18 @@ func _zoom(mode: int) -> void:
 		rig.zoom_out()
 	else:
 		rig.zoom_to(mode)
-	await _until("fahrt", func() -> bool: return not rig.is_animating)
+	for i in 600:
+		if not rig.is_animating:
+			break
+		await process_frame
 	await _wait(0.1)
 
-func _both(name: String) -> void:
-	# Am Hub ruht der Zeiger auf dem Rad, an der Grube unter ihr: beide erklären nichts.
-	game.set("probe_pointer", Vector2(640, 370))
-	await _zoom(CameraRig.Mode.HUB)
-	await _shot(name + "_hub")
-	game.set("probe_pointer", Vector2(640, 715))
-	await _zoom(CameraRig.Mode.PIT)
-	await _shot(name + "_grube")
-
-## Der Zeiger auf einem Teil der Hub-Seite (StageHomeView.layout, „goal“ die linke Eckzahl), Bild vom Hub.
-func _hover(part: String, name: String) -> void:
-	await _zoom(CameraRig.Mode.HUB)
-	var screen := game.get("table_screen") as TableScreen
-	var home := screen.hub.home
-	var goal := home.wheel.corner_rects()[0].get_center() * home.size.x / QuarterWheelView.WIDE if part == "goal" \
-		else (StageHomeView.layout(home.size)[part] as Rect2).get_center()
-	goal += home.get_global_rect().position
-	game.set("probe_pointer", _pointer_for(goal))
-	await _wait(0.3)
-	print("PROBE zeiger %s auf %s, trifft '%s'" % [game.get("probe_pointer"), part, home.spot])
-	await _shot(name)
-	game.set("probe_pointer", Vector2(640, 715))
-
-func _throw() -> void:
-	await _until("bereit", func() -> bool: return int(game.get("phase")) == IDLE and run.can_start_hand())
-	game.call("_preselect_block")
-	await _wait(0.3)
-	game.call("_on_throw_button_pressed")
-	await _until("wurf", func() -> bool: return bool(game.get("has_rolled_current_hand")) and int(game.get("phase")) == IDLE)
-	await _wait(1.0)
+## Hält diesen Stand für alle Anzeigen fest.
+func _show(state: Dictionary) -> void:
+	game.set("_stage_held", state)
+	await process_frame
+	(game.get("boss_board") as BossBoardBody).settle_hard()
+	await _wait(0.2)
 
 ## Sucht im ganzen Viewport: er ist größer als das Fenster (Streckung des Projekts).
 func _pointer_for(goal: Vector2) -> Vector2:
@@ -93,98 +63,66 @@ func _pointer_for(goal: Vector2) -> Vector2:
 				best = Vector2(x, y)
 	return best
 
-## Zeigt auf Balken i, solange die Kamera an der Grube steht.
-func _point_at_bar(i: int) -> void:
-	game.set("probe_pointer", _pointer_for((game.get("table_screen") as TableScreen).bar_center(i)))
+## Der Zeiger auf einem Punkt der Hub-Seite (eigene Pixel der Heimseite), dann ein Bild.
+func _hover(at: Vector2, name: String) -> void:
+	game.set("probe_pointer", _pointer_for(at + hub.home.get_global_rect().position))
 	await _wait(0.3)
+	print("PROBE %s trifft '%s'" % [name, hub.home.spot])
+	await _shot(name)
+	game.set("probe_pointer", PARKED)
 
-func _play() -> void:
+func _play(brief: bool) -> void:
 	seed(11)
 	Engine.time_scale = 3.0
 	await _wait(2.0)
 	game.call("_on_title_new_game")
-	await _until("titel", func() -> bool: return not (game.get("title_view") as Control).visible)
+	for i in 900:
+		if not (game.get("title_view") as Control).visible:
+			break
+		await process_frame
 	await _wait(2.0)
-	run = game.get("run")
-	game.set("probe_pointer", Vector2(640, 715))
-	await _both("1_laden")
-	await _hover("goal", "1_ziel_gezeigt_hub")
-	(game.get("table_screen") as TableScreen).hub.settings_button.pressed.emit()
-	await _zoom(CameraRig.Mode.HUB)
-	await _shot("1_menue_hub")
-	(game.get("table_screen") as TableScreen).hub.settings_button.pressed.emit()
+	hub = (game.get("table_screen") as TableScreen).hub
+	game.set("probe_pointer", PARKED)
 	game.call("_start_stage")
-	await _until("etappe", func() -> bool: return run.stage_running())
-	await _wait(1.8)
-	await _both("2_etappe")
-	await _zoom(CameraRig.Mode.OVERVIEW)
-	await _shot("2_etappe_uebersicht")
-	await _zoom(CameraRig.Mode.PIT)
-	await _throw()
-	await _both("3_wurf")
-	await _hover("stake", "3_beute_gezeigt_hub")
-	await _zoom(CameraRig.Mode.PIT)
-	var dice: DiceController = game.get("dice")
-	for i in dice.count():
-		dice.set_selected(i, true)
-	await _wait(0.4)
-	await _shot("3_wurf_gewaehlt_grube")
-	for i in dice.count():
-		if int(game.get("phase")) == IDLE:
-			game.call("_on_take_button_pressed")
-			await process_frame
-			if int(game.get("phase")) == IDLE:
-				dice.set_selected(i, false)
-				await process_frame
-	await _until("wahl", func() -> bool: return int(game.get("phase")) == ASSIGN)
-	await _wait(0.6)
-	await _both("4_wahl")
-	for i in Stage.BAR_COUNT:
-		await _point_at_bar(i)
-		await _shot("4_balken_%d_grube" % i)
-	game.set("probe_pointer", Vector2(640, 715))
-	game.call("_on_bar_chosen", Stage.CENTER)
-	for t in 5:
-		await _wait(0.35)
-		await _shot("5_zaehlen_%d" % t)
-	await _until("licht", func() -> bool: return int(game.get("phase")) == IDLE and not bool(game.get("_assign_running")))
-	await _wait(0.8)
-	for tier in 5:
-		run.pot.add_loot(PotPrize.money_piece(tier))
-	game.set("_pot_shown", run.pot_state())
-	await _wait(0.5)
-	await _both("6_danach")
-	await _throw()
+	await _wait(2.5)
 	await _zoom(CameraRig.Mode.HUB)
-	await _shot("6_wurf_mit_beute_hub")
-	# Die Ziel-Etappe, wie sie die Heimseite zeigt.
-	run.hand_log.assign([320.0, 510.0, 0.0, 1380.0, 95.0].map(func(p: float) -> Dictionary: return {"points": p, "fumble": p <= 0.0, "bar": Stage.CENTER, "levels": 0}))
-	run.hands_taken = 4
-	run.stage_points = 2305.0
-	run.stage.goal_stage = true
-	run.stage.number = Stage.STAGES_PER_GOAL
-	run.stage_number = Stage.STAGES_PER_GOAL
-	await _wait(0.5)
-	await _both("7_ziel")
-	# Voraus, mit Bonus, wartendem Angebot und einem hergegebenen Block.
-	run.stage.bars[Stage.CENTER]["runs"] = 17
-	run.cost_step = 1
-	run.prestige_deals = 1
-	run.prestige_pending = true
-	run.retired_blocks.assign([2])
-	await _wait(0.5)
-	game.set("probe_pointer", Vector2(640, 370))
-	await _zoom(CameraRig.Mode.HUB)
-	await _shot("8_voraus_hub")
-	run.stage.bars[Stage.CENTER]["runs"] = 7
-	for b in run.block_uses.size():
-		run.block_uses[b] = 1 if b == 0 else 0
-	await _wait(0.5)
-	game.set("probe_pointer", Vector2(640, 370))
-	await _zoom(CameraRig.Mode.HUB)
-	await _shot("9_knapp_hub")
-	run.stage.phase = Stage.Phase.WON
-	await _wait(0.5)
-	await _shot("9_laden_block_weg_hub")
+	var stands := {"1_frueh": StageFixture.early(), "2_boss": StageFixture.boss(), "3_spaet": StageFixture.late(), "4_gewonnen": StageFixture.won()}
+	for name: String in stands:
+		await _show(stands[name])
+		await _shot(name)
+	if not brief:
+		await _details()
 	print("PROBE fertig")
 	quit()
+
+func _details() -> void:
+	await _show(StageFixture.late())
+	var plan := hub.home.plan()
+	for part: String in ["lamps", "register", "hands"]:
+		await _hover((plan[part] as Rect2).get_center(), "5_zeiger_" + part)
+	await _hover((plan["plates"][3] as Rect2).get_center(), "5_zeiger_viertel")
+	await _hover(hub.home.loot_point(7), "5_zeiger_stueck")
+	await _zoom(CameraRig.Mode.PIT)
+	await _shot("6_von_der_grube")
+	await _zoom(CameraRig.Mode.OVERVIEW)
+	await _shot("6_uebersicht")
+	await _zoom(CameraRig.Mode.HUB)
+	# Zwölf Bits fliegen noch: jede Landung hebt das Register, das volle zündet eine Lampe.
+	var board := game.get("boss_board") as BossBoardBody
+	var before := StageFixture.late()
+	before["hub"]["bits"] -= 12
+	await _show(before)
+	board.hold(12)
+	game.set("_stage_held", StageFixture.late())
+	await _wait(0.1)
+	Engine.time_scale = 1.0
+	await _shot("7_bits_0")
+	for i in 12:
+		board.arrive(1)
+		await _wait(0.06)
+		if i in [3, 5, 11]:
+			await _shot("7_bits_%d" % (i + 1))
+	await _wait(0.6)
+	await _shot("7_bits_ruhe")
+	await _show(StageFixture.state(12, 30 * 16 + 9, {}, 4))
+	await _shot("8_boss_80")

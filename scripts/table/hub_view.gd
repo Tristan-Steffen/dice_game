@@ -13,9 +13,8 @@ signal settings_pressed
 signal new_game_requested
 signal menu_requested
 signal debug_win_round_requested
-signal debug_fill_bar_requested
 signal debug_add_stage_requested
-signal debug_add_levels_requested
+signal debug_add_bits_requested
 signal debug_money_requested
 signal debug_energy_requested
 signal debug_energy_cap_requested
@@ -28,6 +27,9 @@ signal test_engravings_requested
 
 ## Aufschrift der Testlieferung - scene_root beschriftet seinen Zwilling damit.
 const TEST_PACKS_LABEL := "🧪 +20 Stempel je Sorte"
+
+## So viele Bits legt der Debug-Eintrag ins Register.
+const DEBUG_BITS := 40
 
 ## Farben des Displays.
 const FRAME_COLOR := Color("#8be9fd")
@@ -42,11 +44,11 @@ var credit_label: Label
 ## Energie-Börse („6 / 20“ hinter dem Blitz).
 var energy_label: Label
 
-## Die Heimseite: Hände, das Rad der Viertel, die Beute.
+## Die Heimseite: Hände, Boss, Register, Viertel, Beute.
 var home: StageHomeView
 var header: HBoxContainer
 var footer: HBoxContainer
-## Die Matrix des Neuwurfs: liegt ein Wurf, deckt sie die Mitte des Rads, solange der Zeiger auf der Beute steht.
+## Die Matrix des Neuwurfs: liegt ein Wurf, deckt sie Platten und Beute, solange der Zeiger auf den Händen steht.
 var reroll_panel: RerollPanelView
 ## Der BESTAND (Charms, Expansions) über der Seite, solange an der Theke danach gefragt ist.
 var loadout: LoadoutView
@@ -272,12 +274,10 @@ func _build_debug_menu(u: float) -> void:
 	debug_menu = box.get_parent()
 	_make_menu_button(box, "Etappe gewinnen", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
 		u, debug_win_round_requested.emit)
-	_make_menu_button(box, "Balken füllen", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
-		u, debug_fill_bar_requested.emit, true)
 	_make_menu_button(box, "+1 Etappe", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
 		u, debug_add_stage_requested.emit, true)
-	_make_menu_button(box, "+5 Level", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
-		u, debug_add_levels_requested.emit, true)
+	_make_menu_button(box, "+%d Bits" % DEBUG_BITS, CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
+		u, debug_add_bits_requested.emit, true)
 	_make_menu_button(box, "+100$", CasinoStyle.GREEN, CasinoStyle.GREEN_DARK,
 		u, debug_money_requested.emit, true)
 	# Der Speicherdeckel bleibt in Kraft.
@@ -568,10 +568,10 @@ func _pop_suppressed() -> Control:
 			return candidate
 	return null
 
-## Der Stand der Etappe (GameRun.stage_state()), dazu die Hand am Balken und die Auskunft unter dem Zeiger.
-func set_stage_state(state: Dictionary, preview := {}, hovered := -1, peek := {}) -> void:
+## Der Stand der Etappe (GameRun.stage_state()), dazu der Beleg einer gezählten, noch nicht gebuchten Hand.
+func set_stage_state(state: Dictionary, preview := {}) -> void:
 	if _built:
-		home.set_state(state, preview, hovered, peek)
+		home.set_state(state, preview)
 
 ## Das Geld (Schulden rot, der Rahmen klein dahinter).
 func set_money(money: int, credit := 0) -> void:
@@ -626,36 +626,34 @@ func loadout_area() -> Rect2:
 	rect.position += home.get_global_rect().position
 	return rect
 
-## Die Beute in der Grube und was der nächste Fumble kostet.
-func set_loot(loot: Array, fumble: String) -> void:
+## Die Beute der Etappe ({kind, tier}); die letzten held fliegen noch.
+func set_loot(loot: Array, held := 0) -> void:
 	if _built:
-		home.set_loot(loot, fumble)
+		home.set_loot(loot, held)
 
-## Dreht das Rad gerade zum nächsten Viertel? Der Stand ist schon der neue; settle_quarter springt ans Ende.
-func quarter_turning() -> bool:
-	return _built and home.turning()
+## Wohin das Licht des Stücks i fliegt, in Display-Pixeln.
+func loot_target(i: int) -> Vector2:
+	return home.get_global_rect().position + home.loot_point(i)
 
-func settle_quarter() -> void:
-	if _built:
-		home.settle_hard()
+## Der Platz von Kette und Register in Display-Pixeln: {lamps, register, length, per (Lampen je Zeile)}.
+func board_place() -> Dictionary:
+	var rects := home.plan()
+	var from := home.get_global_rect().position
+	return {"lamps": Rect2((rects["lamps"] as Rect2).position + from, (rects["lamps"] as Rect2).size),
+		"register": Rect2((rects["register"] as Rect2).position + from, (rects["register"] as Rect2).size),
+		"length": home.boss_length(), "per": int(StageHomeView.chain_grid(home.boss_length())["per"])}
 
-## So lange dauert der Wechsel, der gerade läuft.
-func quarter_time() -> float:
-	return home.wheel.change_time() if _built else 0.0
-
-## Der Stand der LEVEL-MASCHINE; liegt etwas anderes auf der Seite, ist der Deckel zu.
-func shaft_state() -> Dictionary:
-	var out := home.shaft_state()
-	out["lid"] = bool(out["lid"]) or not page_free()
+## Der Stand der Körper (BossBoardBody.seat); liegt etwas anderes auf der Seite, fahren sie unter den Tisch.
+func board_state() -> Dictionary:
+	var state := home.state()
+	var out: Dictionary = StageText.hub_of(state).duplicate()
+	out["open"] = page_free() and not out.is_empty()
+	# Die Kette des eben besiegten Bosses steht noch im Stand, die Lampen gehören schon dem nächsten.
+	var chain: Dictionary = state.get("chain", {})
+	out["chain"] = chain if int(chain.get("length", -1)) == int(out.get("boss_length", 0)) else {}
 	return out
 
-## Mitte und Radius des Lochs in Display-Pixeln und eine Einheit der Seite.
-func shaft_place() -> Dictionary:
-	var unit := home.size.x / QuarterWheelView.WIDE
-	return {"center": home.get_global_rect().position + Vector2(QuarterWheelView.MID, QuarterWheelView.SHUT[QuarterWheelView.HUB_Y]) * unit,
-		"radius": QuarterWheelView.MACHINE * unit, "unit": unit}
-
-## Der Zeiger in Display-Pixeln: über Eckzahlen, Händen, Säulen und Beute zeigt die Seite die Einzelheiten.
+## Der Zeiger in Display-Pixeln: über allem, was sie zeigt, nennt die Seite die Einzelheiten.
 func point_at(pixel: Vector2) -> void:
 	if not _built:
 		return
@@ -668,10 +666,6 @@ func point_at(pixel: Vector2) -> void:
 ## Liegt die Heimseite offen da, ohne Menü, Bestand oder andere Seite?
 func page_free() -> bool:
 	return _built and home.is_visible_in_tree() and not home.veiled and not settings_menu.visible and not debug_menu.visible
-
-## Ein Display-Pixel in den Einheiten des Rads.
-func wheel_point(pixel: Vector2) -> Vector2:
-	return (pixel - home.get_global_rect().position) * QuarterWheelView.WIDE / maxf(home.size.x, 1.0)
 
 ## Die Neuwurf-Auskunft (RerollPanelView.set_state); leer = kein Wurf liegt.
 func set_reroll(state: Dictionary) -> void:
@@ -686,11 +680,10 @@ func set_reroll(state: Dictionary) -> void:
 func _layout_home() -> void:
 	var rects := StageHomeView.layout(content_root.size)
 	_place(header, rects["head"])
-	home.head_end = header.position.x + header.get_combined_minimum_size().x
 	var foot: Rect2 = rects["foot"]
 	var high := footer.get_combined_minimum_size().y
 	_place(footer, Rect2(foot.position.x, foot.get_center().y - high * 0.5, foot.size.x, high))
-	_place(reroll_panel, rects["log"])
+	_place(reroll_panel, rects["matrix"])
 	var stage: Rect2 = rects["stage"]
 	_place(loadout, Rect2(stage.position, Vector2(clampf(_loadout_wide, size.x * 0.35, stage.size.x), stage.size.y)))
 	var over := loadout.visible

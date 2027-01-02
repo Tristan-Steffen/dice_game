@@ -112,7 +112,7 @@ const INVENTORY := "inventory"
 # Fumbles als Laufzähler
 const GALLOWS_REPRIEVE := "gallows_reprieve"
 const BLACK_CAT := "black_cat"
-# Balken, Hand & Beute
+# Turm, Hand & Beute
 const BOOTSTRAP := "bootstrap"
 const CRYSTAL_BALL := "crystal_ball"
 const REVOLVING_DOOR := "revolving_door"
@@ -657,7 +657,7 @@ static func cash_discount() -> Charm:
 	return _make(CASH_DISCOUNT, "Rabattmarke", "Charms kosten 40 % weniger.")
 
 static func high_flyer() -> Charm:
-	return _make(HIGH_FLYER, "Überflieger", "+$5 je vollem Balken der Mitte.")
+	return _make(HIGH_FLYER, "Überflieger", "+$3 je abgerissener Reihe.")
 
 # --- Materialien (Seiten) ---
 
@@ -730,7 +730,7 @@ static func lead_apron() -> Charm:
 	return _make(LEAD_APRON, "Bleischürze", "Radon: +3 statt +2 Augen je Mitwürfel.")
 
 static func storm_glass() -> Charm:
-	return _make(STORM_GLASS, "Sturmglas", "Elmsfeuer wirkt immer wie an der Mitte der Ziel-Etappe.")
+	return _make(STORM_GLASS, "Sturmglas", "Elmsfeuer wirkt immer wie beim Boss.")
 
 static func lightning_rod() -> Charm:
 	return _make(LIGHTNING_ROD, "Blitzableiter", "Kugelblitz: Krit ×(2 + gewertete Kugelblitz-Würfel).")
@@ -775,7 +775,7 @@ static func camouflage() -> Charm:
 	return _make(CAMOUFLAGE, "Tarnkappe", "Krypton-Würfel: +1 Auslösung.")
 
 static func cutting_torch() -> Charm:
-	return _make(CUTTING_TORCH, "Schneidbrenner", "Acetylen: zusätzlich +3 Mult je Modul der Reihe.")
+	return _make(CUTTING_TORCH, "Schneidbrenner", "Acetylen: zusätzlich +3 Mult je getroffenem Modul.")
 
 static func moderator() -> Charm:
 	return _make(MODERATOR, "Steuerstab", "Tscherenkow-Krits kosten keine Energie und schlagen ×(gelagerte Energie).")
@@ -830,7 +830,7 @@ static func fenced_goods() -> Charm:
 	return _make(FENCED_GOODS, "Hehlerware", "Schwarzmarkt kostet 1 ⚡ weniger (min. 1).")
 
 static func jackpot_bell() -> Charm:
-	return _make(JACKPOT_BELL, "Jackpotglocke", "+$10 je legendärem Stück, das du verdienst.")
+	return _make(JACKPOT_BELL, "Jackpotglocke", "+$10 je legendärem Stück, das du abreißt.")
 
 static func deposit_shelf() -> Charm:
 	return _make(DEPOSIT_SHELF, "Pfandregal", "Etappenende: +$1 je Stempel im Lager (max. $40).")
@@ -876,12 +876,12 @@ static func inventory() -> Charm:
 # --- Fumbles -----------------------------------------------------------------
 
 static func gallows_reprieve() -> Charm:
-	return _make(GALLOWS_REPRIEVE, "Galgenfrist", "Fumble: füllt jeden Balken um 10 % der Punkte, die ihm noch fehlen.")
+	return _make(GALLOWS_REPRIEVE, "Galgenfrist", "Fumble: die angefangene Reihe behält 50 % ihrer Punkte.")
 
 static func black_cat() -> Charm:
 	return _make(BLACK_CAT, "Schwarze Katze", "Ladenpreise −2 % je Fumble im Lauf (max. −30 %).")
 
-# --- Balken, Hand & Beute ------------------------------------------------------
+# --- Turm, Hand & Beute ------------------------------------------------------
 
 static func bootstrap() -> Charm:
 	return _make(BOOTSTRAP, "Urlader", bootstrap_description(""))
@@ -906,34 +906,34 @@ static func domino() -> Charm:
 	return _make(DOMINO, "Dominostein", "Löst ein Würfel erneut aus: 30 % Chance auf eine weitere Auslösung.")
 
 static func backup_copy() -> Charm:
-	return _make(BACKUP_COPY, "Sicherungskopie", "Fumble zerstört 1 Stück Beute weniger.")
+	return _make(BACKUP_COPY, "Sicherungskopie", "Erste abgerissene Reihe der Etappe: ihre Beute doppelt.")
 
 static func flashbulb() -> Charm:
 	return _make(FLASHBULB, "Blitzlichtbirne", "Die letzte Ladung eines Stempels prägt doppelt.")
 
 static func altimeter() -> Charm:
-	return _make(ALTIMETER, "Höhenmesser", "+1 Mult je Level des Laufs.")
+	return _make(ALTIMETER, "Höhenmesser", "+1 Mult je Lampe im Hub.")
 
 static func bar_tap() -> Charm:
-	return _make(BAR_TAP, "Zapfhahn", "Hand an die Mitte: 10 % ihrer Punkte fließen zusätzlich in beide Seiten.")
+	return _make(BAR_TAP, "Zapfhahn", "+2 Bits je abgerissener Reihe.")
 
 static func relief_valve() -> Charm:
 	return _make(RELIEF_VALVE, "Überlaufventil",
-		"Was über einen vollen Seitenbalken hinausgeht, fließt zur Hälfte in die Mitte.")
+		"Reißt eine Hand mehrere Reihen ab, zahlt jede weitere ihre Beute doppelt.")
 
 static func perpetual_motion() -> Charm:
-	return _make(PERPETUAL_MOTION, "Perpetuum mobile", "Hand, die einen Seitenbalken füllt, verbraucht keinen Einsatz.")
+	return _make(PERPETUAL_MOTION, "Perpetuum mobile", "Reißt eine Hand mehrere Reihen ab, verbraucht sie keinen Einsatz. Einmal je Block.")
 
 static func carbon_paper() -> Charm:
 	return _make(CARBON_PAPER, "Durchschlagpapier",
-		"Erste Hand der Etappe zählt voll in allen drei Balken.")
+		"Erste Hand der Etappe wird zweimal in den Turm geschrieben.")
 
 static func coin_sieve() -> Charm:
-	return _make(COIN_SIEVE, "Münzsieb", "Neue Rohlinge unter der Mitte sind nie Chips.")
+	return _make(COIN_SIEVE, "Münzsieb", "Abgerissene Reihe: auch dunkle Lampen zahlen $1.")
 
 static func spare_canister() -> Charm:
 	return _make(SPARE_CANISTER, "Reservekanister",
-		"Je Hand läuft jeder volle Seitenbalken einmal über: der Rest füllt ihn von vorn.")
+		"Etappenende: brennende Lampen der angefangenen Reihe werden Bits.")
 
 ## Kanonische Registrierung aller Charm-Archetypen - ein neuer Charm wird
 ## hier eingehängt.
@@ -980,7 +980,7 @@ static func all() -> Array[Charm]:
 		zahnluecke(), inventory(),
 		# Fumbles
 		gallows_reprieve(), black_cat(),
-		# Balken, Hand & Beute
+		# Turm, Hand & Beute
 		bootstrap(), crystal_ball(), revolving_door(), domino(), backup_copy(), flashbulb(), altimeter(),
 		bar_tap(), relief_valve(), perpetual_motion(), carbon_paper(), coin_sieve(), spare_canister(),
 	]

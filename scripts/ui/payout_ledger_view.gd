@@ -171,7 +171,7 @@ func _build_row(caption: String, tint: Color) -> Control:
 
 # --- Melde-API (nur scene_root ruft sie) --------------------------------------
 
-## Der Kopf aus GameRun.last_win: Etappe oder Ziel, Level und was ungespielte Hände brachten ({} = leer).
+## Der Kopf aus GameRun.last_win: Etappe oder Boss, Reihen, Bits und was ungespielte Hände brachten ({} = leer).
 func set_stage(win: Dictionary) -> void:
 	if stage_label != null:
 		stage_label.text = StageText.win_text(win)

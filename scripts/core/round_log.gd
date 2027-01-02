@@ -11,7 +11,7 @@ const ENTRY_TAKE := "take"
 const ENTRY_FARKLE := "farkle"
 
 const STEP_POSE := "pose"  # der Eintrag selbst, ohne Wertung (Wurf, Fumble)
-const STEP_COMBO := "combo"
+const STEP_COMBO := "combo"  # je Tiefe, die das Licht trifft, einer; seine Kombinationen in keys
 const STEP_COMBO_FACTOR := "combo_factor"  # ein Schlag des Dreifachen Bodens
 const STEP_FIRING := "firing"
 const STEP_CRIT := "crit"
@@ -83,7 +83,7 @@ func advance(cursor: Vector2i, delta: int) -> Vector2i:
 ## Schrittliste. Reihenfolge exakt wie _play_take_animation: Kombination, ihre
 ## Module, je Würfel-Schritt die Gruppen der Würfel-Achse (Zündungen mit ihren
 ## Krits, dann die Glieder), zuletzt die Essenz-Glieder; danach die Krit-Module,
-## die statischen Charms, der Krit der Reihe, das
+## die statischen Charms, der Krit der Ebene, das
 ## Verschmelzen, die Nach-Schritte und das gebuchte Ergebnis.
 static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Array[Dictionary]:
 	var steps: Array[Dictionary] = []
@@ -91,13 +91,15 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 		return steps
 	var overrides: Dictionary = {}
 
-	var combo: Dictionary = breakdown.get("combo", {})
-	var combo_base := float(combo.get("base_add", 0))
-	var combo_mult := float(combo.get("mult_add", 0))
-	steps.append(_step(STEP_COMBO, "%s · +%s Punkte · +%s Mult" % [
-			DiceScoring.label_for(String(breakdown.get("key", ""))), ScoreBreakdown.format_points(combo_base),
-			ScoreBreakdown.format_add(combo_mult)],
-		combo_base, combo_mult, overrides))
+	for fall: Dictionary in breakdown.get("combo_falls", []):
+		var names: Array[String] = []
+		for key: String in fall["keys"]:
+			names.append(DiceScoring.label_for(key))
+		var combo_parts: Array[String] = [", ".join(names)]
+		_add_amounts(combo_parts, float(fall["base_add"]), float(fall["mult_add"]))
+		var combo := _step(STEP_COMBO, " · ".join(combo_parts), float(fall["base_after"]), float(fall["mult_after"]), overrides)
+		combo["keys"] = fall["keys"]
+		steps.append(combo)
 
 	# Der Dreifache Boden steht als eigener Schritt direkt hinter der Kombination -
 	# im Rückblick wie in der Zeremonie, sonst springt die Zahl unerklärt.
@@ -109,13 +111,12 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 		factor["charm_indices"] = _int_list(factor_step.get("charm_indices", []))
 		steps.append(factor)
 
-	var own_row := ComboRows.row_of(String(breakdown.get("key", "")))
 	for part_step: Dictionary in breakdown.get("part_steps", []):
 		var part_parts: Array[String] = [part_name(String(part_step.get("part_id", "")), int(part_step.get("level", 1)))]
 		_add_amounts(part_parts, float(part_step.get("base_add", 0)), float(part_step.get("mult_add", 0)))
 		var part := _step(STEP_PART, " · ".join(part_parts), float(part_step.get("base_after", 0)),
 			float(part_step.get("mult_after", 1.0)), overrides)
-		_mark_parts(part, int(part_step.get("row", own_row)), [int(part_step.get("slot", -1))])
+		part["part_slots"] = _plate_of(part_step)
 		steps.append(part)
 
 	for repeat_step: Dictionary in breakdown.get("combo_repeat_steps", []):
@@ -140,7 +141,7 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 				ScoreBreakdown.format_mult(crit_x)],
 			float(crit_step.get("base_after", 0)), float(crit_step.get("mult_after", 1.0)), overrides)
 		part_crit["crit_x"] = crit_x
-		_mark_parts(part_crit, int(crit_step.get("row", own_row)), [int(crit_step.get("slot", -1))])
+		part_crit["part_slots"] = _plate_of(crit_step)
 		steps.append(part_crit)
 
 	for charm_step: Dictionary in breakdown.get("charm_steps", []):
@@ -196,9 +197,6 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 		post_step["charm_indices"] = _int_list(post.get("charm_indices", []))
 		steps.append(post_step)
 
-	for step: Dictionary in steps:
-		if not (step["part_slots"] as Array).is_empty() and int(step["part_row"]) < 0:
-			step["part_row"] = own_row
 	var total := float(breakdown.get("total", 0.0))
 	var result := _step(STEP_RESULT, "Ergebnis: %s Punkte" % ScoreBreakdown.format_points(total), final_base, final_mult, overrides)
 	result["total_after"] = total
@@ -312,10 +310,9 @@ static func rig_label(step: Dictionary) -> String:
 		return Patch.name_of(patch_id)
 	return Expansion.name_of(String(step.get("expansion", "")))
 
-## Die Steckplätze, die an einem Schritt blitzen.
-static func _mark_parts(step: Dictionary, row: int, slots: Array) -> void:
-	step["part_row"] = row
-	step["part_slots"] = _int_list(slots)
+## Der Platten-Index eines Modul-Schritts der Zerlegung, als Liste.
+static func _plate_of(step: Dictionary) -> Array[int]:
+	return [ComboRows.ORDER.find(ComboRows.key_at(int(step["row"]), int(step["slot"])))]
 
 static func part_name(id: String, level := 1) -> String:
 	var part := ComboPart.make(id)
@@ -340,7 +337,7 @@ static func _step(kind: String, label: String, base_after: float, mult_after: fl
 		"net": {},
 		"crit_x": 1.0,
 		"from_die": false,
-		"part_row": -1,
+		# Platten-Indizes der Module, die an diesem Schritt blitzen.
 		"part_slots": no_charms.duplicate(),
 	}
 

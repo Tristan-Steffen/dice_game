@@ -97,10 +97,10 @@ func test_the_light_runs_into_the_plates() -> void:
 ## Die Gesamtzahl steht mit ihrer Frage auf dem Grubenboden; ohne Karte ist sie fort.
 func test_the_total_asks_on_the_pit_floor() -> void:
 	var ts := _screen()
-	ts.ask_pit_total({"question": StageText.ASK_BAR, "tone": StageText.TONE_ASK}, 270.0)
+	ts.ask_pit_total({"question": "Frage", "tone": StageText.TONE_ASK}, 270.0)
 	assert_true(ts.pit_total.visible)
 	assert_eq(ts.pit_total.number_text(), "270 PUNKTE")
-	assert_eq(ts.pit_total.question, StageText.ASK_BAR)
+	assert_eq(ts.pit_total.question, "Frage")
 	ts.ask_pit_total({}, 0.0)
 	assert_false(ts.pit_total.visible)
 
@@ -111,7 +111,7 @@ func _table() -> TableScreen:
 	var ts: TableScreen = add_child_autofree(TableScreen.new())
 	ts._z_span = TableScreen.RESOLUTION.x / TableScreen.COMBO_NOMINAL_PPW  # das Maß des echten Tisches
 	var pit := Rect2(Vector2(1840, 1350), Vector2(1000, 460))
-	ts.place_stage_bars(pit, 1068.0)
+	ts.place_well(WELL)
 	ts.place_combo_cluster(Vector2(700, 1500))
 	ts.place_hub(Vector2(2340, 2436), Vector2(1068, 1252), true)
 	ts.place_pit_window(pit, 0.0, true)
@@ -135,7 +135,7 @@ func test_the_light_runs_into_the_pit_corners() -> void:
 				var d := path[k + 1] - path[k]
 				assert_true(is_zero_approx(d.x) or is_zero_approx(d.y), "%s, Stück %d" % [source, k])
 
-## Auch riesige Zahlen bleiben in ihrem Feld, bündig zur Ecke, und lassen den Lampen Platz.
+## Auch riesige Zahlen bleiben in ihrem Feld, bündig zur Ecke.
 func test_huge_counters_stay_in_their_corner() -> void:
 	var ts := _table()
 	ts.update_pit_score(123456789.0, 98765432.0)
@@ -155,12 +155,3 @@ func test_the_counters_leave_with_the_pit_screen() -> void:
 	ts.set_counters_shown(true)
 	assert_true(ts.base_counter.is_visible_in_tree())
 	assert_eq(ts.base_counter.value, 120.0)
-
-func test_the_bar_well_opens_and_closes_its_hole() -> void:
-	var ts := _table()
-	ts.set_bar_well(true)
-	assert_eq(ts.pit_rect(TableScreen.PIT_BAR), ts.stage_bars.well_rect())
-	ts.clear_lift_pits()
-	assert_true(ts.pit_open(TableScreen.PIT_BAR), "ein Möbel bleibt offen")
-	ts.set_bar_well(false)
-	assert_false(ts.pit_open(TableScreen.PIT_BAR))

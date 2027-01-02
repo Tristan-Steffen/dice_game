@@ -4,6 +4,8 @@ extends GutTest
 ## Eintragsgrenzen hinweg und die Kopier-Disziplin beim Aufzeichnen - eine
 ## Referenz statt einer Kopie zeigte später den GEWACHSENEN Würfel.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
+
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
 	typed.assign(values)
@@ -28,6 +30,7 @@ func _hand_built() -> Dictionary:
 		"participating": _d([0]),
 		"eye_slots": _d([0]),
 		"combo": {"base_add": 10, "mult_add": 2},
+		"combo_falls": [{"keys": [DiceScoring.TWO_KIND], "base_add": 10.0, "mult_add": 2.0, "base_after": 10.0, "mult_after": 2.0}],
 		"die_steps": [{
 			"slot": 3,
 			"die_triggers": [{
@@ -257,20 +260,20 @@ func test_values_label_nennt_nur_die_liegenden_wuerfel() -> void:
 ## Die Module stehen im Rückblick, wo die Zeremonie sie spielt: Kombi-Teile
 ## hinter der Kombination, Krit-Teile nach den Würfeln - je mit ihrem Steckplatz.
 func test_parts_are_steps_in_scoring_order() -> void:
-	var key := DiceScoring.TWO_KIND
-	var parts := {ComboRows.row_of(key): [ComboPart.series_terminal(), ComboPart.amplifier_tube(), ComboPart.solder_joint()]}
-	var materials: Array[String] = ["", ""]
-	var breakdown := ScoreBreakdown.build(key, _d([5, 5]), _ids([]), false, materials, parts)
+	var key := DiceScoring.THREE_PAIRS
+	var parts := Pyramid.layout({key: ComboPart.series_terminal(), DiceScoring.TWO_PAIR: ComboPart.amplifier_tube(), DiceScoring.TWO_KIND: ComboPart.solder_joint()})
+	var materials: Array[String] = ["", "", "", "", "", ""]
+	var breakdown := ScoreBreakdown.build(key, _d([5, 5, 4, 4, 3, 3]), _ids([]), false, materials, parts)
 	var steps := RoundLog.flatten(breakdown)
 	var kinds := _kinds(steps)
-	assert_eq(kinds[1], RoundLog.STEP_PART, "die Reihenklemme direkt hinter der Kombination")
-	assert_eq(steps[1]["part_slots"], [0])
-	assert_eq(steps[1]["part_row"], ComboRows.row_of(key))
+	assert_eq(steps.slice(0, 2).map(func(step: Dictionary) -> Array: return step["keys"]), ComboRows.falls_from(key), "je Tiefe ein Schritt")
+	assert_eq(kinds[2], RoundLog.STEP_PART, "die Reihenklemme direkt hinter der Kombination")
+	assert_eq(steps[2]["part_slots"], [ComboRows.ORDER.find(key)])
 	var firing := kinds.find(RoundLog.STEP_FIRING)
-	assert_eq(steps[firing]["part_slots"], [2], "der Lötpunkt blitzt in der Zündung")
+	assert_eq(steps[firing]["part_slots"], [ComboRows.ORDER.find(DiceScoring.TWO_KIND)], "der Lötpunkt blitzt in der Zündung")
 	var crit := kinds.find(RoundLog.STEP_CRIT, firing)
 	assert_gt(crit, firing, "die Röhre schlägt nach den Würfeln ein")
-	assert_eq(steps[crit]["part_slots"], [1])
+	assert_eq(steps[crit]["part_slots"], [ComboRows.ORDER.find(DiceScoring.TWO_PAIR)])
 	assert_almost_eq(float(steps[crit]["crit_x"]), ComboPart.AMPLIFIER_TUBE_CRIT, 0.0001)
 
 func test_levels_and_half_mult_read_german() -> void:
@@ -278,8 +281,9 @@ func test_levels_and_half_mult_read_german() -> void:
 	terminal.level = 3
 	var solder := ComboPart.solder_joint()
 	solder.level = 3
-	var materials: Array[String] = ["", ""]
-	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([5, 5]), _ids([]), false, materials, {3: [terminal, solder]})
+	var materials: Array[String] = ["", "", "", "", "", ""]
+	var breakdown := ScoreBreakdown.build(DiceScoring.THREE_PAIRS, _d([5, 5, 4, 4, 3, 3]), _ids([]), false, materials,
+		Pyramid.layout({DiceScoring.TWO_PAIR: terminal, DiceScoring.TWO_KIND: solder}))
 	var labels: Array[String] = []
 	for step in RoundLog.flatten(breakdown):
 		labels.append(String(step["label"]))

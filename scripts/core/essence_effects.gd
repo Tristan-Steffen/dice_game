@@ -88,7 +88,7 @@ const BACKGROUND_GROWTH := 5
 ## Faktor der WÜRFEL-Achse - die einzige Stelle, an der auf ihr ein Faktor
 ## entsteht. Quecksilberdampf (Charm) legt +1 auf jeden Faktor, der überhaupt
 ## einer ist: das verbannte Material lebt als Verstärker weiter.
-static func activation_factor(essence_id: String, charm_ids: Array[String] = [], at_goal: bool = false, paths: Dictionary = {}) -> int:
+static func activation_factor(essence_id: String, charm_ids: Array[String] = [], at_boss: bool = false, paths: Dictionary = {}) -> int:
 	var factor := 1
 	match essence_id:
 		Essence.ARGON:
@@ -98,7 +98,7 @@ static func activation_factor(essence_id: String, charm_ids: Array[String] = [],
 		Essence.ST_ELMOS_FIRE:
 			# Das Sturmglas hält den Sturm über der ganzen Etappe - nur für DIESEN
 			# Würfel, nie global (Klauseln und Konditionen kippten sonst mit).
-			factor = STORM_FACTOR if (at_goal or charm_ids.has(Charm.STORM_GLASS)) else 2
+			factor = STORM_FACTOR if (at_boss or charm_ids.has(Charm.STORM_GLASS)) else 2
 	if factor >= 2 and charm_ids.has(Charm.MERCURY_VAPOR):
 		factor += 1
 	return factor
@@ -544,10 +544,10 @@ static func set_at(sets: Dictionary, slot: int) -> Array[String]:
 ## Der EINZIGE Faktor der Würfel-Achse: bei geborgten Essenzen das MAXIMUM, nie
 ## das Produkt - genau ein Faktor je Achse ist der ganze Grund, warum Quecksilber
 ## als Seiten-Material gehen musste.
-static func activation_factor_of(essence_ids: Array[String], charm_ids: Array[String] = [], at_goal: bool = false, paths: Dictionary = {}) -> int:
+static func activation_factor_of(essence_ids: Array[String], charm_ids: Array[String] = [], at_boss: bool = false, paths: Dictionary = {}) -> int:
 	var best := 1
 	for essence_id in essence_ids:
-		best = maxi(best, activation_factor(essence_id, charm_ids, at_goal, paths))
+		best = maxi(best, activation_factor(essence_id, charm_ids, at_boss, paths))
 	return best
 
 ## Augen-Beitrag durch ALLE wirksamen Essenzen nacheinander (Antimaterie kehrt um -

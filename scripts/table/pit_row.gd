@@ -1,10 +1,10 @@
 class_name PitRow
 extends RefCounted
-## Die Lage der Würfelreihe in der Grube: in der Mitte oder am oberen Rand, wenn Datenblatt oder Karte den
-## Boden brauchen. EIN Schreiber (seat): erst der Zustand, dann die Fahrt; die Würfel behalten ihre Größe.
+## Die Lage der Würfelreihe in der Grube: im oberen Teil des Schachts, damit der Turm darunter zu sehen bleibt, und
+## ein Stück höher, wenn Datenblatt oder Karte den Boden brauchen. EIN Schreiber (seat): erst der Zustand, dann die Fahrt; die Würfel behalten ihre Größe.
 
-const CENTER_X := 1.5
-const RAISED_X := 3.5
+const CENTER_X := 5.9
+const RAISED_X := 6.4
 const SHIFT_TIME := 0.28
 
 var raised := false

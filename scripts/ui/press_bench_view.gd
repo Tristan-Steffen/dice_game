@@ -525,9 +525,9 @@ func block_state(k: int) -> Dictionary:
 		"pressed": exists and run.pressed_blocks.has(k), "second": exists and _second_open(k), "exists": exists}
 
 ## Die Prägelampe von Block k: 1 = nimmt noch eine Prägung, 0 = verbraucht, -1 = keine (kein
-## Block, hergegeben oder Etappe läuft).
+## Block oder Etappe läuft).
 func print_lamp(k: int) -> int:
-	if run == null or k >= run.block_count() or not run.shop_open() or run.retired_blocks.has(k):
+	if run == null or k >= run.block_count() or not run.shop_open():
 		return -1
 	return 1 if run.block_pressable(k) else 0
 

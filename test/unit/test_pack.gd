@@ -118,8 +118,7 @@ func test_every_table_knows_all_five_rarities() -> void:
 	assert_eq(Pack.RARITIES.map(Pack.rarity_name), ["gewöhnlich", "ungewöhnlich", "selten", "episch", "legendär"])
 	for table: Array in [Pack.RARITY_KEYS, Pack.RARITY_WEIGHTS, Pack.NUMBER_CHARGE_WEIGHTS, Pack.RARITY_PRICES[Pack.TYPE_NUMBER],
 			Pack.RARITY_PRICES[Pack.TYPE_MATERIAL], BossStamp.MATERIAL_RECIPES, PackGoodsBody.METALS, PackGoodsBody.EDGE_GAINS,
-			PackGoodsBody.HALO_GAINS, PackGoodsBody.SLIT_SCALES, EssenceVial.SPEEDS, EssenceVial.UNREST,
-			PotLootBody.BEAT_TIMES, PotLootBody.BEAT_HOPS, PotLootBody.BEAT_GLOWS]:
+			PackGoodsBody.HALO_GAINS, PackGoodsBody.SLIT_SCALES, EssenceVial.SPEEDS, EssenceVial.UNREST]:
 		assert_eq(table.size(), Pack.RARITIES.size())
 	for rows: Array in BossStamp.NUMBER_RECIPES.values() + CardPack.PRICES.values():
 		assert_eq(rows.size(), Pack.RARITIES.size())

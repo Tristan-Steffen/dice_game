@@ -1,64 +1,67 @@
 class_name ComboRowView
 extends Node3D
-## Eine REIHE der Kombinationen als Gerät: links die Anzeige mit drei Zeilen (Name, Punkte, Mult),
-## daneben die Steckplätze, in jeder Reihe ab derselben Kante. Je ZEILE liegen Gold der liegenden Kombination, Rampenlicht, AUS, Ansage und
-## Klick, je PLATZ Zeiger, Einbau-Ruf und Blitz. Die Zahlen kommen allein aus ComboCellView.
-## Lokal: x = Bild-rechts, z = Bild-unten, Ursprung = Mitte der Reihe auf dem Tisch.
+## Eine EBENE der Kombinations-Pyramide: nebeneinander die PLATTEN, je Kombination eine, mit Name, Würfelbild, eigenen
+## Punkten und eigenem Mult, rechts daran ihr EINER Steckplatz (Platz = Stelle von links). Das Licht schreibt allein
+## ComboFallsView (set_light), die Zahlen kommen aus ComboCellView.
+## Lokal: x = Bild-rechts, z = Bild-unten, Ursprung = Mitte der Ebene auf dem Tisch.
 
-const LINES := ComboRows.KEYS_PER_ROW
-## Teilung der Plätze (Welt); die Anzeige endet dort, wo die Plätze beginnen.
-const PITCH := 2.3
-const RACK_PAD := 0.08
-const END_PAD := 0.12
-## Fuge zwischen zwei Reihen.
-const ROW_GAP := 0.42
-## Deckelhöhe der Anzeige und des flachen Trägers unter den Plätzen.
-const TOP := 1.28
-const RACK_TOP := 0.42
-## So weit stehen die Kontakte links über das Gehäuse hinaus.
-const PIN_OUT := 0.31
+## Grundriß der Pyramide (Welt): je Ebene die Breite einer Platte und ihre Teilung, alle gleich tief.
+const WIDE: Array[float] = [7.64, 7.64, 7.64, 7.64, 6.3]
+const STEP: Array[float] = [0.0, 8.1, 8.9, 8.1, 6.66]
+const DEEP := 3.14
+## So hoch fällt das Licht von Ebene zu Ebene.
+const FALL := 1.42
+const SOCKET_WIDE := 2.24
+const SIZE := Vector2(26.28, 5.0 * DEEP + 4.0 * FALL)
+## Fast so hoch wie ein Modul: von der Grube aus schräg gesehen verdeckt es sonst den Namen daneben.
+const TOP := 1.15
+const SOCKET_TOP := 0.42
+const CORNER := 0.24
+const RIM := 0.12
 
-const LINE_MARGIN := 0.42
-const EM_SHARE := 0.86
-const TEXT_LEFT := 0.45
-const TEXT_RIGHT := 0.4
-## Spalten von rechts in Schriftgrößen: so breit ist die des Mults, so breit die der Punkte.
-const MULT_COLUMN := 2.0
-const POINTS_COLUMN := 2.4
-const TEXT_GAP := 0.3
-## Rechts in der Anzeige, vor den Plätzen: der Name der Reihe, darunter der Zuschlag des gewählten Moduls.
-const TIER_ROOM := 2.05
-const TIER_EM := 1.0
-const TIER_WORD_EM := 0.56
-const TIER_WORD_Z := -0.68
-const TIER_COLOR := Color(0.9, 0.93, 1.0)
+const TEXT_PAD := 0.3
+const NAME_EM := 0.92
+const VALUE_EM := 0.98
+const NAME_Z := -0.86
+const PICTURE_Z := 0.02
+const VALUE_Z := 0.9
+const VALUE_GAP := 0.42
+const TILE := 0.42
+const TILE_GAP := 0.07
+const GROUP_GAP := 0.2
+const FONT_SIZE := 96
+## Kurze Namen für die Platten; den vollen nennt die Auskunft.
+const SHORT_NAMES := {
+	DiceScoring.FOUR_KIND_AND_PAIR: "Vierer + Paar",
+	DiceScoring.DOUBLE_THREE_KIND: "2 × Dreier",
+	DiceScoring.THREE_PAIRS: "Drei Paare",
+}
 
 const NAME_COLOR := Color("#ff79c6")
 const NAME_LIT := Color.WHITE
 const POINTS_COLOR := Color("#00ffff")
 const MULT_COLOR := Color("#ffd319")
-const OFF_COLOR := Color(0.36, 0.36, 0.44)
-const FONT_SIZE := 96
-
-const BAND_COLOR := Color("#3f9bb5")
-const BAND_ENERGY := 0.7
 const HIGHLIGHT_COLOR := Color(1.0, 0.81, 0.07)
-const HIGHLIGHT_BAND_ENERGY := 1.2
-## Der Zeilengrund bleibt Textgrund: ein dunkles Gold.
-const HIGHLIGHT_GROUND := 0.34
-const THROTTLE_COLOR := Color("#ff5555")
-const THROTTLE_GROUND := 0.1
+const TEXT_OUTLINE := Color(0.0, 0.004, 0.012)
+
+## Ab LIT ist eine Platte getroffen, bei 1 ist sie die Quelle, darüber blitzt sie.
+const LIT := 0.6
+const BODY_REST := Color(0.035, 0.042, 0.085)
+const BODY_LIT := Color(0.27, 0.19, 0.012)
+const BODY_SOURCE := Color(0.46, 0.33, 0.015)
+const RIM_REST := Color(0.16, 0.34, 0.46)
+const RIM_LIT := Color(1.15, 0.93, 0.08)
+const RIM_SOURCE := Color(1.5, 1.3, 0.5)
+const SOCKET_REST := Color(0.02, 0.025, 0.05)
+const TILES: Array[Color] = [Color(0.80, 0.84, 0.93), Color(0.45, 0.55, 0.80), Color(0.30, 0.36, 0.50)]
+const TILES_LIT: Array[Color] = [Color(1.1, 0.9, 0.1), Color(1.0, 0.55, 0.08), Color(0.9, 0.35, 0.08)]
+## So weit tritt zurück, was das stehende Licht nicht trifft.
+const SHADE := 0.4
 const SPOTLIGHT_SPEED := 2.4
 const SPOTLIGHT_BASE := 0.1
 const SPOTLIGHT_SWING := 0.32
 
-const EPOXY_ALBEDO := Color(0.28, 0.26, 0.35)
-const EPOXY_ROUGHNESS := 0.72
-const EPOXY_EMISSION := 0.11
-const PIN_ALBEDO := Color(0.86, 0.88, 0.94)
-const SCREEN_GLASS := Color(0.04, 0.045, 0.075)
-
-## Pick-Körper: je Zeile einer (slot -1) und je Platz einer - EIN Treffer-Pfad für alles.
+## Pick-Körper: je Platte einer (slot -1) und je Platz einer - EIN Treffer-Pfad für alles.
 const PICK_LAYER := 128
 const RIM_WIDTH := 0.07
 const HOVER_COLOR := Color(1.0, 0.81, 0.07)
@@ -78,13 +81,9 @@ const TWIN_HOVER_ENERGY := 2.2
 const PLUG_RISE := 0.4   # Steckhub, in Modul-Kanten
 const PLUG_TIME := 0.22
 
-## Die ANSAGE: ein Leuchtrahmen um die Zeile, links daran ein Schild auf dem freien Brett (oben das
-## Wort, darunter der Faktor). Stehen zwei in einer Reihe, schrumpfen sie auf die Zeilenhöhe.
-const CALL_RIM := 0.07
-const CALL_PLATE := Vector2(2.3, 1.5)
-const CALL_WORD_EM := 0.5
-const CALL_FACTOR_EM := 0.76
-const CALL_PAD := 0.14
+## Die ANSAGE: ein Schild auf der Oberkante der Platte, vor dem Lichtfall.
+const CALL_DEEP := 1.1
+const CALL_EM := 0.72
 
 ## Der ZUWACHS eines feuernden Moduls: die Zahl steht erst über seinem Fenster, dann steigt sie und vergeht.
 const GAIN_EM := 1.05
@@ -97,23 +96,18 @@ const GAIN_OUTLINE := 26
 const GAIN_GROUND := 0.88
 const GAIN_GROUND_WIDTH := 1.9
 
-## Was die liegende Grube für eine Kombination bedeutet. Die Anzeige zeigt es nicht; die gewählte
-## leuchtet über ihre Hervorhebung.
+## Was die liegende Grube für eine Kombination bedeutet; die Platte zeigt es nicht, ihr Licht sagt es.
 enum Option { OFF, POSSIBLE, BEST }
 
 var row := 0
-var _length := 0.0
-var _tier_word: Label3D
-var _tier_bonus: Label3D
-var _depth := 0.0
 var _keys: Array[String] = []
-## Je Zeile {name, points, mult, state, ground, glow, spot, throttled, option, score, values, call…}.
-var _lines: Array[Dictionary] = []
+## Je Platte {name, points, mult, body, rim, socket_rim, tiles, light, shade, flash, spot, option, score, call…}.
+var _plates: Array[Dictionary] = []
 ## Je Platz {part, body, stand_in, away, twin, blank, holder, rim, rim_node, pick, flash, gains}.
 var _sockets: Array[Dictionary] = []
 var _signature := ""
 var _part_context: Dictionary = {}
-var _band: StandardMaterial3D
+var _slot_context: Array = []
 var _spot_phase := 0.0
 var _hover_slot := -1
 var _lifted_slot := -1
@@ -123,57 +117,39 @@ var _beckon_phase := 0.0
 
 static var _shared := {}
 
-# --- Maße (auch für TableScreen, das hier Zellen und Adern anlegt) ---------------------------------
+# --- Maße (auch für TableScreen und ComboFallsView) ------------------------------------------------
 
-## z der Zeile line in einer Reihe der Tiefe depth.
-static func line_z(line: int, depth: float) -> float:
-	return (float(line) - float(LINES - 1) * 0.5) * line_pitch(depth) - 0.02
+## Die ganze Platte samt Steckplatz; x ab der Mitte der Pyramide, y ab ihrer Oberkante (Welt).
+static func plate_rect(p_row: int, slot: int) -> Rect2:
+	var wide := WIDE[p_row]
+	var mid := (float(slot) - float(ComboRows.slots_of(p_row) - 1) * 0.5) * STEP[p_row]
+	return Rect2(mid - wide * 0.5, float(p_row) * (DEEP + FALL), wide, DEEP)
 
-static func line_pitch(depth: float) -> float:
-	return (depth - LINE_MARGIN) / float(LINES)
+## Der beschriftete Teil der Platte, links vom Steckplatz.
+static func text_rect(p_row: int, slot: int) -> Rect2:
+	return plate_rect(p_row, slot).grow_individual(0.0, 0.0, -SOCKET_WIDE, 0.0)
 
-## x der Naht zwischen Anzeige und Plätzen in einer Reihe der Länge length.
-static func seam_of(length: float) -> float:
-	return length * 0.5 - END_PAD - PITCH * float(ComboRows.SLOTS_PER_ROW)
+## Die Mitte einer Ebene unter der Oberkante der Pyramide.
+static func row_mid(p_row: int) -> float:
+	return float(p_row) * (DEEP + FALL) + DEEP * 0.5
 
-func setup(p_row: int, length: float, depth: float) -> void:
+func setup(p_row: int) -> void:
 	row = p_row
-	_length = length
-	_depth = depth
 	_keys = ComboRows.keys_of(row)
-	_build_case()
-	for line in _keys.size():
-		_build_line(line)
-	_build_tier()
-	for slot in ComboRows.slots_of(row):
+	for slot in _keys.size():
+		_build_plate(slot)
 		_build_slot(slot)
-	_apply_lines()
+	_apply_plates()
 	_apply_slots()
 	_sync_process()
 
-func seam_x() -> float:
-	return seam_of(_length)
-
 func slot_center(slot: int) -> Vector3:
-	return Vector3(seam_x() + RACK_PAD + PITCH * (float(slot) + 0.5), 0.0, 0.0)
+	return Vector3(plate_rect(row, slot).end.x - SOCKET_WIDE * 0.5, 0.0, 0.0)
 
-# --- Gehäuse ------------------------------------------------------------------------------------
+func plate_center(slot: int) -> Vector3:
+	return Vector3(text_rect(row, slot).get_center().x, 0.0, 0.0)
 
-func _build_case() -> void:
-	var seam := seam_x()
-	var left := -_length * 0.5
-	var end := _length * 0.5
-	var mid := (seam + left) * 0.5
-	_put("Anzeige", ComboPartBody.slab_mesh(Vector3(seam - left, TOP, _depth), 0.22, 0.1), Vector3(mid, 0, 0), _epoxy())
-	_put("Traeger", ComboPartBody.slab_mesh(Vector3(end - seam + 0.3, RACK_TOP, _depth), 0.18, 0.06),
-		Vector3((end + seam - 0.3) * 0.5, 0, 0), _epoxy())
-	_put("Glas", _box(Vector3(seam - left - 0.4, 0.03, _depth - 0.36)), Vector3(mid, TOP + 0.02, 0), _glass())
-	_band = StandardMaterial3D.new()
-	_band.emission_enabled = true
-	_put("Lichtleiste", _box(Vector3(_length - 0.5, 0.12, 0.1)), Vector3(0, 0.3, _depth * 0.5 + 0.03), _band)
-	for line in LINES:
-		_put("Kontakt%d" % line, _box(Vector3(0.34, 0.14, 0.26)),
-			Vector3(left - PIN_OUT + 0.17, 0.45, line_z(line, _depth)), _metal())
+# --- Die PLATTEN --------------------------------------------------------------------------------
 
 func _put(part_name: String, mesh: Mesh, at: Vector3, material: Material, host: Node3D = self) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -184,202 +160,138 @@ func _put(part_name: String, mesh: Mesh, at: Vector3, material: Material, host: 
 	host.add_child(node)
 	return node
 
-static func _box(size: Vector3) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	return mesh
+static func _flat() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
 
-static func _epoxy() -> StandardMaterial3D:
-	if not _shared.has("epoxy"):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = EPOXY_ALBEDO
-		material.roughness = EPOXY_ROUGHNESS
-		material.roughness_texture = _grain()
-		material.uv1_triplanar = true
-		material.uv1_scale = Vector3.ONE / 0.55
-		material.emission_enabled = true
-		material.emission = EPOXY_ALBEDO
-		material.emission_energy_multiplier = EPOXY_EMISSION
-		_shared["epoxy"] = material
-	return _shared["epoxy"]
+static func _frame_mesh(size: Vector2) -> Mesh:
+	var key := "rahmen%s" % size
+	if not _shared.has(key):
+		_shared[key] = ChipFrameView.ring_mesh(size * 0.5 - Vector2.ONE * 0.03, CORNER,
+			[Vector2(0.0, 0.0), Vector2(0.0, 0.03), Vector2(RIM, 0.03), Vector2(RIM, 0.0)])
+	return _shared[key]
 
-static func _grain() -> NoiseTexture2D:
-	var noise := FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.055
-	var texture := NoiseTexture2D.new()
-	texture.noise = noise
-	texture.width = 256
-	texture.height = 256
-	texture.seamless = true
-	return texture
+func _build_plate(slot: int) -> void:
+	var text_wide := text_rect(row, slot).size.x
+	var at := plate_center(slot)
+	var entry := {"body": _flat(), "rim": _flat(), "socket_body": _flat(), "light": 0.0, "shade": 0.0, "flash": 0.0,
+		"flash_tween": null, "spot": false, "option": Option.OFF, "score": 0.0, "points_value": "", "mult_value": "", "call": ""}
+	_put("Platte%d" % slot, ComboPartBody.slab_mesh(Vector3(text_wide, TOP, DEEP), CORNER, 0.06), at, entry["body"])
+	_put("Rahmen%d" % slot, _frame_mesh(Vector2(text_wide, DEEP)), at + Vector3.UP * TOP, entry["rim"])
+	_put("Fassung%d" % slot, ComboPartBody.slab_mesh(Vector3(SOCKET_WIDE, SOCKET_TOP, DEEP), CORNER, 0.05), slot_center(slot), entry["socket_body"])
+	_put("Fassungsrahmen%d" % slot, _frame_mesh(Vector2(SOCKET_WIDE, DEEP)), slot_center(slot) + Vector3.UP * SOCKET_TOP, entry["rim"])
+	for part_name in ["name", "points", "mult"]:
+		entry[part_name] = _label(self, "%s%d" % [String(part_name).capitalize(), slot])
+	entry["tiles"] = _build_picture(slot)
+	_plates.append(entry)
+	_pick({"combo_row": row, "socket_slot": -1, "combo_key": _keys[slot]}, Vector3(text_wide, TOP, DEEP), at + Vector3.UP * TOP * 0.5, self)
 
-static func _metal() -> StandardMaterial3D:
-	if not _shared.has("metal"):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = PIN_ALBEDO
-		material.metallic = 0.45
-		material.roughness = 0.4
-		material.emission_enabled = true
-		material.emission = PIN_ALBEDO
-		material.emission_energy_multiplier = 0.22
-		_shared["metal"] = material
-	return _shared["metal"]
-
-static func _glass() -> StandardMaterial3D:
-	if not _shared.has("glass"):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = SCREEN_GLASS
-		material.roughness = 0.15
-		material.metallic_specular = 0.0
-		material.emission_enabled = true
-		material.emission = BAND_COLOR
-		material.emission_energy_multiplier = 0.08
-		_shared["glass"] = material
-	return _shared["glass"]
-
-static func _vent() -> StandardMaterial3D:
-	if not _shared.has("vent"):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(0.012, 0.014, 0.024)
-		material.roughness = 0.9
-		_shared["vent"] = material
-	return _shared["vent"]
-
-func _build_tier() -> void:
-	var mid := seam_x() - TEXT_RIGHT * 0.5 - TIER_ROOM * 0.5
-	_tier_word = _label(self, "ReihenWort")
-	_tier_word.text = ComboRows.title_of(row).to_upper()
-	_tier_word.modulate = TIER_COLOR
-	_tier_word.pixel_size = TIER_WORD_EM / float(FONT_SIZE)
-	_tier_bonus = _label(self, "ReihenZuschlag")
-	_tier_bonus.pixel_size = TIER_EM / float(FONT_SIZE)
-	_tier_bonus.position = Vector3(mid, TOP + 0.06, 0.28)
-	_tier_word.position = Vector3(mid, TOP + 0.06, 0.0)
-	var seam := StandardMaterial3D.new()
-	seam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	seam.albedo_color = BAND_COLOR * 0.5
-	_put("ReihenNaht", _box(Vector3(0.04, 0.02, _depth - 0.8)), Vector3(mid - TIER_ROOM * 0.5, TOP + 0.045, 0.0), seam)
-
-## Der Zuschlag, den das gewählte Modul in dieser Reihe bekäme (null oder ohne Zuschlag = nur der Name).
-func show_bonus(part: ComboPart) -> void:
-	var on := part != null and ComboPart.ROW_BONUS.has(part.id)
-	_tier_bonus.text = "+" + ComboPart.number(part.bonus_at(ComboRows.tier_of(row))) if on else ""
-	_tier_bonus.modulate = part.tint() if on else TIER_COLOR
-	_tier_word.position.z = TIER_WORD_Z if on else 0.0
-
-func bonus_text() -> String:
-	return _tier_bonus.text
-
-# --- Die ZEILEN ---------------------------------------------------------------------------------
-
-func _build_line(line: int) -> void:
-	var left := -_length * 0.5
-	var seam := seam_x()
-	var z := line_z(line, _depth)
-	var ground := StandardMaterial3D.new()
-	ground.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var plate := _put("Grund%d" % line, _box(Vector3(seam - left - 0.5, 0.02, line_pitch(_depth) * 0.96)),
-		Vector3((seam + left) * 0.5, TOP + 0.035, z), ground)
-	var entry := {"ground": ground, "plate": plate, "glow": 0.0, "spot": false, "throttled": false,
-		"option": Option.OFF, "score": 0.0, "points_value": "0", "mult_value": "×1", "call": ""}
-	for part_name in ["name", "points", "mult", "state"]:
-		entry[part_name] = _label(self, "%s%d" % [String(part_name).capitalize(), line])
-	(entry["state"] as Label3D).modulate = THROTTLE_COLOR
-	_lines.append(entry)
-	_layout_line(line)
-	# Die äußeren Zeilen nehmen den Rand der Anzeige mit.
-	var reach := _depth / float(LINES)
-	_pick({"combo_row": row, "socket_slot": -1, "combo_key": _keys[line]},
-		Vector3(seam - left, TOP, reach), Vector3((seam + left) * 0.5, TOP * 0.5, (float(line) - 1.0) * reach), self)
+## Das Würfelbild: je Würfel ein Plättchen, gleiche Augen in einer Farbe; eine Straße steigt an.
+func _build_picture(slot: int) -> Array:
+	var dice: Array = DiceScoring.EXAMPLE_DICE[_keys[slot]]
+	var climbs: bool = dice[0] != dice[1] and dice[1] != dice[2]
+	var groups: Array[int] = []
+	var wide := 0.0
+	for i in dice.size():
+		var fresh: bool = i == 0 or (not climbs and dice[i] != dice[i - 1])
+		groups.append(0 if i == 0 else groups[i - 1] + int(fresh))
+		wide += TILE + (0.0 if i == 0 else (GROUP_GAP if fresh else TILE_GAP))
+	var x := plate_center(slot).x - wide * 0.5
+	var out := []
+	for i in dice.size():
+		if i > 0:
+			x += GROUP_GAP if groups[i] != groups[i - 1] else TILE_GAP
+		var tall := TILE * lerpf(0.4, 1.25, float(i) / float(dice.size() - 1)) if climbs else TILE
+		var tint := _flat()
+		_put("Bild%d_%d" % [slot, i], ComboPartBody.slab_mesh(Vector3(TILE, 0.04, tall), 0.05, 0.01),
+			Vector3(x + TILE * 0.5, TOP, PICTURE_Z + (TILE - tall) * 0.5), tint)
+		out.append([tint, groups[i]])
+		x += TILE
+	return out
 
 func _label(host: Node3D, label_name: String) -> Label3D:
 	var label := Label3D.new()
 	label.name = label_name
 	label.font_size = FONT_SIZE
-	label.outline_size = 8
+	label.outline_size = 14
+	label.outline_modulate = TEXT_OUTLINE
 	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	label.rotation.x = -PI * 0.5
 	host.add_child(label)
 	return label
 
-func line_of(key: String) -> int:
+static func _text_width(text: String, em: float) -> float:
+	return ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x * em / float(FONT_SIZE)
+
+func plate_of(key: String) -> int:
 	return _keys.find(key)
 
-## Übernimmt Name und Wertung der 2D-Zelle - die bleibt die einzige Quelle.
+static func plate_name(key: String) -> String:
+	return String(SHORT_NAMES.get(key, DiceScoring.label_for(key)))
+
+## Übernimmt die eigene Wertung der 2D-Zelle - die bleibt die einzige Quelle.
 func sync_cell(key: String, cell: ComboCellView) -> void:
-	var line := line_of(key)
-	if line < 0:
+	var slot := plate_of(key)
+	if slot < 0:
 		return
-	var entry := _lines[line]
-	var title: Label3D = entry["name"]
-	if title.text == cell.combo_name and entry["points_value"] == cell.points_text() and entry["mult_value"] == cell.mult_text():
+	var entry := _plates[slot]
+	if entry["points_value"] == cell.points_text() and entry["mult_value"] == cell.mult_text():
 		return
-	title.text = cell.combo_name
 	entry["points_value"] = cell.points_text()
 	entry["mult_value"] = cell.mult_text()
-	_layout_line(line)
+	_layout_plate(slot)
 
-## Feste Spalten: rechtsbündig Mult und Punkte (gedrosselt AUS), links der Name. Was nicht paßt, schrumpft.
-func _layout_line(line: int) -> void:
-	var entry := _lines[line]
-	var em := line_pitch(_depth) * EM_SHARE
-	var z := line_z(line, _depth)
-	var left := -_length * 0.5 + TEXT_LEFT
-	var right := seam_x() - TEXT_RIGHT - TIER_ROOM
-	var off: bool = entry["throttled"]
-	(entry["points"] as Label3D).text = "" if off else String(entry["points_value"])
-	(entry["mult"] as Label3D).text = "" if off else String(entry["mult_value"])
-	(entry["state"] as Label3D).text = "AUS" if off else ""
-	_seat_text(entry["mult"], em, right, 1.0, z, em * (MULT_COLUMN - 0.15))
-	var points_w := _seat_text(entry["points"], em, right - em * MULT_COLUMN, 1.0, z, em * POINTS_COLUMN)
-	var state_w := _seat_text(entry["state"], em, right, 1.0, z, em * POINTS_COLUMN)
-	var room := right - left - TEXT_GAP - (state_w if off else em * MULT_COLUMN + points_w)
-	_seat_text(entry["name"], em, left, -1.0, z, room)
+## Name und Zahlen mittig; was nicht paßt, schrumpft.
+func _layout_plate(slot: int) -> void:
+	var entry := _plates[slot]
+	var rect := text_rect(row, slot)
+	var mid := rect.get_center().x
+	var room := rect.size.x - TEXT_PAD * 2.0
+	(entry["name"] as Label3D).text = plate_name(_keys[slot])
+	_seat_text(entry["name"], NAME_EM * minf(1.0, room / _text_width(entry["name"].text, NAME_EM)), mid, NAME_Z)
+	(entry["points"] as Label3D).text = entry["points_value"]
+	(entry["mult"] as Label3D).text = entry["mult_value"]
+	var points_w := _text_width(entry["points_value"], VALUE_EM)
+	var mult_w := _text_width(entry["mult_value"], VALUE_EM)
+	var whole := points_w + VALUE_GAP + mult_w
+	var share := minf(1.0, room / whole)
+	_seat_text(entry["points"], VALUE_EM * share, mid + (points_w - whole) * 0.5 * share, VALUE_Z)
+	_seat_text(entry["mult"], VALUE_EM * share, mid + (whole - mult_w) * 0.5 * share, VALUE_Z)
 
-## Setzt eine Zeile an ihre Kante (side 1 = endet dort, -1 = beginnt dort); liefert ihre Breite.
-func _seat_text(label: Label3D, em: float, edge: float, side: float, z: float, room: float) -> float:
-	var width := 0.0
-	if label.text != "":
-		width = _text_width(label.text, em)
-	var shrink := minf(1.0, room / width) if width > 0.0 else 1.0
-	label.pixel_size = em * shrink / float(FONT_SIZE)
-	label.position = Vector3(edge - side * width * shrink * 0.5, TOP + 0.06, z)
-	return width * shrink
+func _seat_text(label: Label3D, em: float, x: float, z: float) -> void:
+	label.pixel_size = em / float(FONT_SIZE)
+	label.position = Vector3(x, TOP + 0.06, z)
 
 func _entry(key: String) -> Dictionary:
-	var line := line_of(key)
-	return _lines[line] if line >= 0 else {}
+	var slot := plate_of(key)
+	return _plates[slot] if slot >= 0 else {}
 
-## Hervorhebung einer Kombination (scene_root tweent den Wert); über 1 blitzt sie.
-func set_glow(key: String, value: float) -> void:
+## Das Licht der Pyramide auf einer Platte (ComboFallsView): value 0 bis 1, shade = wie weit sie zurücktritt.
+func set_light(key: String, value: float, shade := 0.0) -> void:
 	var entry := _entry(key)
-	if entry.is_empty():
+	if entry.is_empty() or (entry["light"] == value and entry["shade"] == shade):
 		return
-	entry["glow"] = value
-	_apply_lines()
+	entry["light"] = value
+	entry["shade"] = shade
+	var body := slot_body(plate_of(key))
+	if body != null:
+		_light_module(plate_of(key), body)
+	_apply_plates()
 
-func glow(key: String) -> float:
-	return float(_entry(key).get("glow", 0.0))
+func light(key: String) -> float:
+	return float(_entry(key).get("light", 0.0))
 
-## Drossel: diese Kombination wertet die Runde nicht. Die Module der Reihe wirken weiter,
-## solange noch eine Zeile lebt.
-func set_throttled(key: String, on: bool) -> void:
-	var entry := _entry(key)
-	if entry.is_empty() or entry["throttled"] == on:
-		return
-	entry["throttled"] = on
-	_layout_line(line_of(key))
-	_apply_lines()
-	_dim_slots()
+func shade(key: String) -> float:
+	return float(_entry(key).get("shade", 0.0))
 
-func throttled(key: String) -> bool:
-	return bool(_entry(key).get("throttled", false))
+## Ein getroffenes Modul leuchtet voll, eines außerhalb des Lichts ist stumpf.
+func _light_module(slot: int, body: ComboPartBody) -> void:
+	body.set_resting(float(_plates[slot]["light"]) < LIT * 0.7)
+	body.set_dimmed(float(_plates[slot]["shade"]) > 0.5)
 
-func _all_throttled() -> bool:
-	return _lines.all(func(entry: Dictionary) -> bool: return entry["throttled"])
-
-## Zustand der liegenden Grube für eine Kombination (still in der Anzeige).
+## Zustand der liegenden Grube für eine Kombination.
 func set_option(key: String, state: Option, score := 0.0) -> void:
 	var entry := _entry(key)
 	if not entry.is_empty():
@@ -392,7 +304,7 @@ func option(key: String) -> Option:
 func option_score(key: String) -> float:
 	return float(_entry(key).get("score", 0.0))
 
-## Rampenlicht: die Zeile atmet golden.
+## Rampenlicht: die Platte atmet golden.
 func set_spotlight(key: String, on: bool) -> void:
 	var entry := _entry(key)
 	if entry.is_empty() or entry["spot"] == on:
@@ -401,139 +313,113 @@ func set_spotlight(key: String, on: bool) -> void:
 	if on:
 		_spot_phase = 0.0
 	_sync_process()
-	_apply_lines()
+	_apply_plates()
 
 func spotlit(key: String) -> bool:
 	return bool(_entry(key).get("spot", false))
 
-## Licht angekommen: kurzes Aufglühen, dann zurück in die Ruhe der Zeile.
+## Ein kurzes Aufglühen über dem Licht, das gerade steht.
+func flash_plate(key: String, strength := 1.0, time := 0.5) -> void:
+	var entry := _entry(key)
+	if entry.is_empty():
+		return
+	if entry["flash_tween"] != null and (entry["flash_tween"] as Tween).is_valid():
+		(entry["flash_tween"] as Tween).kill()
+	_set_flash(entry, strength)
+	entry["flash_tween"] = create_tween()
+	(entry["flash_tween"] as Tween).tween_method(func(value: float) -> void: _set_flash(entry, value), strength, 0.0, time)
+
+func _set_flash(entry: Dictionary, value: float) -> void:
+	entry["flash"] = value
+	_apply_plates()
+
+func plate_flash(key: String) -> float:
+	return float(_entry(key).get("flash", 0.0))
+
+## Licht von außen angekommen.
 func play_arrival_flash(key: String) -> void:
-	var rest := clampf(glow(key), 0.0, 1.0)
-	create_tween().tween_method(func(value: float) -> void: set_glow(key, value), 1.8, rest, 1.2)
+	flash_plate(key, 1.4, 1.2)
 
-func _apply_lines() -> void:
-	var lit := 0.0
-	for entry in _lines:
-		var glow_value: float = entry["glow"]
-		var color := HIGHLIGHT_COLOR
-		var share := HIGHLIGHT_GROUND * glow_value
+func _apply_plates() -> void:
+	for entry in _plates:
+		var value := float(entry["light"]) + float(entry["flash"])
 		if entry["spot"]:
-			share = maxf(share, SPOTLIGHT_BASE + SPOTLIGHT_SWING * (0.5 + 0.5 * sin(_spot_phase)))
-		if entry["throttled"]:
-			color = THROTTLE_COLOR
-			share = THROTTLE_GROUND
-		(entry["plate"] as Node3D).visible = share > 0.004
-		(entry["ground"] as StandardMaterial3D).albedo_color = Color(color.r * share, color.g * share, color.b * share)
+			value = maxf(value, SPOTLIGHT_BASE + SPOTLIGHT_SWING * (0.5 + 0.5 * sin(_spot_phase)))
+		var hit := clampf(value / LIT, 0.0, 1.0)
+		var source := clampf((value - LIT) / (1.0 - LIT), 0.0, 1.0)
+		var boost := (1.0 + 0.5 * maxf(0.0, value - 1.0)) * (1.0 - SHADE * float(entry["shade"]) * (1.0 - hit))
+		(entry["body"] as StandardMaterial3D).albedo_color = _times(BODY_REST.lerp(BODY_LIT, hit).lerp(BODY_SOURCE, source), boost)
+		(entry["rim"] as StandardMaterial3D).albedo_color = _times(RIM_REST.lerp(RIM_LIT, hit).lerp(RIM_SOURCE, source), boost)
+		(entry["socket_body"] as StandardMaterial3D).albedo_color = _times(SOCKET_REST.lerp(BODY_LIT, hit), boost)
+		var calm := minf(boost, 1.0)
 		var rest := MULT_COLOR if entry["spot"] else NAME_COLOR
-		(entry["name"] as Label3D).modulate = OFF_COLOR if entry["throttled"] \
-			else rest.lerp(NAME_LIT, clampf(glow_value, 0.0, 1.0))
-		(entry["points"] as Label3D).modulate = POINTS_COLOR
-		(entry["mult"] as Label3D).modulate = MULT_COLOR
-		if not entry["throttled"]:
-			lit = maxf(lit, glow_value)
-	var band := THROTTLE_COLOR if _all_throttled() else BAND_COLOR.lerp(HIGHLIGHT_COLOR, clampf(lit, 0.0, 1.0))
-	_band.albedo_color = band
-	_band.emission = band
-	_band.emission_energy_multiplier = lerpf(BAND_ENERGY, HIGHLIGHT_BAND_ENERGY, lit)
+		(entry["name"] as Label3D).modulate = _times(rest.lerp(NAME_LIT, hit), calm)
+		(entry["points"] as Label3D).modulate = _times(POINTS_COLOR, calm)
+		(entry["mult"] as Label3D).modulate = _times(MULT_COLOR, calm)
+		for tile: Array in entry["tiles"]:
+			(tile[0] as StandardMaterial3D).albedo_color = _times(TILES[tile[1]].lerp(TILES_LIT[tile[1]], hit), calm)
 
-func band_color() -> Color:
-	return _band.emission
+static func _times(color: Color, share: float) -> Color:
+	return Color(color.r * share, color.g * share, color.b * share)
 
 func _process(delta: float) -> void:
-	if _lines.any(func(entry: Dictionary) -> bool: return entry["spot"]):
+	if _spot_on():
 		_spot_phase += delta * SPOTLIGHT_SPEED
-		_apply_lines()
+		_apply_plates()
 	if _slots_breathe():
 		_beckon_phase += delta * BECKON_SPEED
 		_apply_slots()
+
+func _spot_on() -> bool:
+	return _plates.any(func(entry: Dictionary) -> bool: return entry["spot"])
 
 func _slots_breathe() -> bool:
 	return _beckon_free or _beckon_occupied \
 		or _sockets.any(func(entry: Dictionary) -> bool: return entry["twin"])
 
 func _sync_process() -> void:
-	set_process(_slots_breathe()
-		or _lines.any(func(entry: Dictionary) -> bool: return entry["spot"]))
+	set_process(_slots_breathe() or _spot_on())
 
 # --- Die ANSAGE -------------------------------------------------------------------------------
 
-## Wort und Faktor („ANSAGE ×3“) an der Zeile; "" nimmt beides ab.
+## Wort und Faktor („ANSAGE ×3“) an der Platte; "" nimmt das Schild ab.
 func set_call(key: String, text: String, color: Color) -> void:
 	var entry := _entry(key)
 	if entry.is_empty() or (entry["call"] == text and (text == "" or entry["call_color"] == color)):
 		return
 	entry["call"] = text
 	entry["call_color"] = color
-	if text == "":
-		if entry.has("call_root"):
-			(entry["call_root"] as Node3D).visible = false
-		_seat_calls()
-		return
+	if text != "" and not entry.has("call_root"):
+		_build_call(plate_of(key), entry)
 	if not entry.has("call_root"):
-		_build_call(line_of(key), entry)
-	(entry["call_root"] as Node3D).visible = true
+		return
+	(entry["call_root"] as Node3D).visible = text != ""
+	if text == "":
+		return
 	(entry["call_rim"] as StandardMaterial3D).albedo_color = color
-	var rows := call_lines(text)
-	var room := CALL_PLATE.x - CALL_PAD * 2.0
-	for i in 2:
-		var label: Label3D = entry["call_labels"][i]
-		label.text = rows[i]
-		label.modulate = color
-		var em := CALL_FACTOR_EM if i == 1 and rows[1].begins_with("×") else CALL_WORD_EM
-		label.pixel_size = em * minf(1.0, room / maxf(_text_width(label.text, em), 0.01)) / float(FONT_SIZE)
-	_seat_calls()
-
-static func _text_width(text: String, em: float) -> float:
-	return ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x * em / float(FONT_SIZE)
-
-## „ANSAGE ×3“ steht in zwei Zeilen; zwei Ansagen auf einer Kombination je eine.
-static func call_lines(text: String) -> PackedStringArray:
-	var parts := text.split(" · ")
-	if parts.size() > 1:
-		return PackedStringArray([parts[0], parts[1]])
-	var cut := text.rfind(" ")
-	return PackedStringArray([text.substr(0, cut), text.substr(cut + 1)]) if cut > 0 else PackedStringArray([text, ""])
-
-func _seat_calls() -> void:
-	var standing := _lines.filter(func(entry: Dictionary) -> bool: return entry["call"] != "")
-	var share := 1.0 if standing.size() < 2 else line_pitch(_depth) * 0.96 / CALL_PLATE.y
-	for entry in standing:
-		(entry["call_plate"] as Node3D).scale = Vector3(share, 1.0, share)
+	var label: Label3D = entry["call_label"]
+	label.text = text
+	label.modulate = color
+	label.pixel_size = CALL_EM * minf(1.0, (text_rect(row, plate_of(key)).size.x - TEXT_PAD * 2.0) / _text_width(text, CALL_EM)) / float(FONT_SIZE)
 
 func call_text(key: String) -> String:
 	return String(_entry(key).get("call", ""))
 
-func _build_call(line: int, entry: Dictionary) -> void:
+func _build_call(slot: int, entry: Dictionary) -> void:
 	var root := Node3D.new()
-	root.name = "Ansage%d" % line
+	root.name = "Ansage%d" % slot
+	root.position = plate_center(slot) + Vector3(0.0, 0.0, -(DEEP + CALL_DEEP) * 0.5)
 	add_child(root)
 	entry["call_root"] = root
-	var rim := StandardMaterial3D.new()
-	rim.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rim.cull_mode = BaseMaterial3D.CULL_DISABLED
-	entry["call_rim"] = rim
-	var left := -_length * 0.5
-	var seam := seam_x()
-	var z := line_z(line, _depth)
-	var profile := [Vector2(0.0, 0.0), Vector2(0.0, 0.08), Vector2(CALL_RIM, 0.08), Vector2(CALL_RIM, 0.0)]
-	_put("Rahmen", ChipFrameView.ring_mesh(Vector2(seam - left - 0.3, line_pitch(_depth)) * 0.5, 0.12, profile),
-		Vector3((seam + left) * 0.5, TOP + 0.035, z), rim, root)
-	# Das Schild hängt mit seiner rechten Kante am Rahmen: von dort schrumpft es.
-	var plate := Node3D.new()
-	plate.name = "Anhang"
-	plate.position = Vector3(left + 0.15, 0.0, z)
-	root.add_child(plate)
-	entry["call_plate"] = plate
-	var at := Vector3(-CALL_PLATE.x * 0.5, 0.0, 0.0)
-	_put("Schild", ComboPartBody.slab_mesh(Vector3(CALL_PLATE.x, TOP, CALL_PLATE.y), 0.12, 0.03), at, _vent(), plate)
-	_put("Saum", ChipFrameView.ring_mesh(CALL_PLATE * 0.5, 0.12, profile), at + Vector3.UP * TOP, rim, plate)
-	var labels: Array[Label3D] = []
-	for i in 2:
-		var label := _label(plate, ["Wort", "Faktor"][i])
-		label.outline_size = 12
-		label.position = at + Vector3(0.0, TOP + 0.1, [-0.36, 0.3][i])
-		labels.append(label)
-	entry["call_labels"] = labels
+	entry["call_rim"] = _flat()
+	var size := Vector2(text_rect(row, slot).size.x, CALL_DEEP)
+	var ground := _flat()
+	ground.albedo_color = Color(0.012, 0.014, 0.024)
+	_put("Schild", ComboPartBody.slab_mesh(Vector3(size.x, TOP, size.y), 0.12, 0.03), Vector3.ZERO, ground, root)
+	_put("Saum", _frame_mesh(size), Vector3.UP * TOP, entry["call_rim"], root)
+	var label := _label(root, "Wort")
+	label.position.y = TOP + 0.08
+	entry["call_label"] = label
 
 # --- Die PLÄTZE -------------------------------------------------------------------------------
 
@@ -553,7 +439,7 @@ func _build_slot(slot: int) -> void:
 	rim.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var hull := ComboPartBody.HULL
 	var ring := _put("Rand", _rim_mesh(RIM_WIDTH), Vector3.ZERO, rim, holder)
-	var pick := _pick({"combo_row": row, "socket_slot": slot, "combo_key": ""},
+	var pick := _pick({"combo_row": row, "socket_slot": slot, "combo_key": _keys[slot]},
 		Vector3(hull.y, hull.z, hull.x), Vector3.ZERO, holder)
 	_sockets.append({"part": null, "body": null, "stand_in": null, "away": false, "twin": false,
 		"blank": blank, "holder": holder, "rim": rim, "rim_node": ring, "rim_color": Color.BLACK,
@@ -584,7 +470,7 @@ func _pick(meta: Dictionary, size: Vector3, at: Vector3, host: Node3D) -> Collis
 	host.add_child(body)
 	return shape
 
-## Wer getroffen ist: {row, slot, key} - eine Zeile hat slot -1 und ihre Kombination, ein Platz keine ({} = nichts).
+## Wer getroffen ist: {row, slot, key}; slot -1 heißt die Platte selbst ({} = nichts).
 static func pick_of(collider: Object) -> Dictionary:
 	if collider == null or not collider.has_meta("combo_row"):
 		return {}
@@ -624,25 +510,25 @@ func _spawn_module(slot: int, part: ComboPart) -> ComboPartBody:
 	(_sockets[slot]["holder"] as Node3D).add_child(body)
 	body.setup(part)
 	body.show_tier(ComboRows.tier_of(row))
-	body.set_resting(true)
-	body.set_dimmed(_all_throttled())
+	_light_module(slot, body)
 	return body
 
-## Was der Lauf den Modulen dieser Reihe meldet: {first_hand, copy} (scene_root).
-func set_part_context(context: Dictionary) -> void:
+## Was der Lauf den Modulen dieser Ebene meldet: {first_hand} und je Platz {row_parts, copy} (scene_root).
+func set_part_context(context: Dictionary, by_slot: Array = []) -> void:
 	_part_context = context
+	_slot_context = by_slot
 	_apply_part_states()
 
 func _apply_part_states() -> void:
-	var parts: Array = []
-	for entry in _sockets:
-		parts.append(entry["part"])
-	var state := _part_context.duplicate()
-	state["row_parts"] = ComboPartEffects.part_count(parts)
-	state["tier"] = ComboRows.tier_of(row)
-	for entry in _sockets:
-		if entry["body"] != null:
-			(entry["body"] as ComboPartBody).set_state(state)
+	for slot in _sockets.size():
+		var body := slot_body(slot)
+		if body == null:
+			continue
+		var state := _part_context.duplicate()
+		if slot < _slot_context.size():
+			state.merge(_slot_context[slot], true)
+		state["tier"] = ComboRows.tier_of(row)
+		body.set_state(state)
 
 func _has_slot(slot: int) -> bool:
 	return slot >= 0 and slot < _sockets.size()
@@ -660,11 +546,6 @@ func slot_world(slot: int) -> Vector3:
 ## Das Modul eines Platzes (null = leer).
 func slot_body(slot: int) -> ComboPartBody:
 	return _sockets[slot]["body"] if _has_slot(slot) else null
-
-func _dim_slots() -> void:
-	for entry in _sockets:
-		if entry["body"] != null:
-			(entry["body"] as ComboPartBody).set_dimmed(_all_throttled())
 
 ## Was auf einem Platz steht: das Modul (beim Verschmelzen noch das alte), sonst - auch gehoben oder
 ## noch unterwegs - der leere Platz. Rand und Griff folgen seiner Höhe.
@@ -714,7 +595,7 @@ func set_socket_lifted(slot: int) -> void:
 func socket_lifted() -> int:
 	return _lifted_slot
 
-## Die ZWILLINGE des gehaltenen Moduls in dieser Reihe ([] = keine).
+## Die ZWILLINGE des gehaltenen Moduls in dieser Ebene ([] = keine).
 func set_socket_twins(slots: Array) -> void:
 	var changed := false
 	for slot in _sockets.size():
@@ -893,7 +774,7 @@ func gain_text(slot: int, lane := 0) -> String:
 	var label: Variant = _sockets[slot]["gains"].get(lane) if _has_slot(slot) else null
 	return String((label as Label3D).get_meta(&"text")) if is_instance_valid(label) else ""
 
-## Die Zahlen einer Zeile springen auf: die Kombination zählt.
+## Die Zahlen einer Platte springen auf: die Kombination zählt.
 func pop_values(key: String) -> void:
 	var entry := _entry(key)
 	if entry.is_empty():
@@ -903,7 +784,7 @@ func pop_values(key: String) -> void:
 		label.create_tween().tween_property(label, "scale", Vector3.ONE, 0.45).from(Vector3.ONE * 1.3) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-## Dauerhaftes Wachstum einer Zeile: die Zahl steigt aus ihrer Spalte.
+## Dauerhaftes Wachstum einer Platte: die Zahl steigt aus der alten.
 func show_line_gain(key: String, text: String, color: Color, is_mult: bool) -> void:
 	var entry := _entry(key)
 	if entry.is_empty():

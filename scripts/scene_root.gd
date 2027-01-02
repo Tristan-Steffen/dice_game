@@ -2,7 +2,7 @@ extends Node3D
 ## Spielablauf-Koordinator: Etappe, Laden, Würfel-Vorrat und UI-Verdrahtung.
 ##
 ## Eine Hand spielt einen gewählten Block: "Nehmen" wertet die AUSGEWÄHLTEN Würfel, die
-## Punkte gehen in einen der drei Balken. Die Auswahl schützt
+## Punkte schreiben sich in den Turm der Grube. Die Auswahl schützt
 ## außerdem vor dem nächsten "Neu würfeln"; bringt ein Neuwurf keine Verbesserung, ist die
 ## Hand ein Fumble (der erste Wurf nie). Die Buchungs-Reihenfolge ist die von RoundEngine.
 
@@ -15,8 +15,6 @@ extends Node3D
 const HAND_SIZE := RoundEngine.HAND_SIZE
 
 ## Auszahlungs-Animation der Lohn-Zeilen im Hub.
-const PAYOUT_FLASH_DURATION := 0.3
-const PAYOUT_TEXT_HOLD_DURATION := 0.35
 ## Charms zahlen langsamer als Würfel - jeder Posten soll einzeln lesbar sein.
 const CHARM_PAYOUT_STEP_INTERVAL := 0.45
 ## Start-Takt der Frankiermaschinen-Salve: die Meteore starten dicht
@@ -40,11 +38,6 @@ const DIE_FLASH_RAMP_UP := 0.07
 const DIE_FLASH_RAMP_DOWN := 0.38
 const DIE_FLASH_SCALE := 1.25
 
-## Ruhefarbe der Tisch-Texte: leicht ÜBERHELLES Weiß (> 1.0), damit sie mit dem
-## Szenen-Glow dezent leuchten; beim Aufleuchten wechseln sie auf das Gold.
-const PAYOUT_LABEL_BASE_COLOR := Color(1.35, 1.35, 1.3)
-const PAYOUT_LABEL_GLOW_COLOR := Color(2.1, 1.7, 0.15)
-
 ## Der SAUM eines Hebebühnen-Lochs um das Slotraster: ein halber Platz ringsum.
 const TRAY_PIT_SEAM := DiceTrayView.SPACING * 0.5
 ## So weit ragt die Oberseite der SITZENDEN Vorrats-Würfel im Etappen-Park über die
@@ -58,7 +51,7 @@ const DICE_HOME_HUMP := 2.8
 
 ## Die POSITION der Screen-Elemente hängt an frei verschiebbaren Editor-Ankern
 ## (Marker3D unter $ScreenAnchors); nur die GRÖSSEN stehen hier als Weltmaß.
-## Fuge Balken -> Charm-Konsolen (Welt).
+## Fuge Grube -> Charm-Konsolen (Welt).
 const SCORE_CHARM_GAP_WORLD := 1.24
 ## Die ausgeworfene Diskette fällt in diesem Bogen vor ihr Laufwerk auf den Tisch.
 const CHARM_EJECT_DROP_TIME := 0.32
@@ -70,7 +63,7 @@ const CHIP_FRAME_RADIUS := 0.3  # Eckenradius der Fenster unter den Heatspreader
 const HUB_LID_IN := 0.3  # so weit greift der Deckel über Grube und Hub; dort beginnt der Schacht
 ## Der Flansch des Deckelrahmens um Grube und Hub (Welt).
 const HUB_FLANGE := 0.7
-## Die Chancentafel rechts der Grube (Welt-Breite); so hoch wie die Mulde.
+## Die Chancentafel rechts der Grube (Welt-Breite); so hoch wie die untere Hälfte der Grube.
 const ODDS_WIDTH_WORLD := 11.0
 ## Der Block-Wähler zwischen Grubenrahmen und Chancentafel (Welt-Breite) und seine Fuge zu Grube und Hub.
 const PICKER_WIDTH_WORLD := 6.1
@@ -127,7 +120,7 @@ const SCORE_ROW_SPACING := 3.6
 const SCORE_LIFT_TIME := 0.35
 const SCORE_GLOW_SIZE_FACTOR := 1.5  # Glow-Kantenlänge als Vielfaches der Würfelgröße
 const FULL_COUNTER_GLOW_FAINT := 0.32  # Vollzähler: schwacher Glow der Nicht-Kombi-Würfel
-## So lange steht die Gesamtzahl, ehe die Balken fragen, und so lange ruht sie nach einem Nach-Schritt.
+## So lange steht die Gesamtzahl, ehe sie sich in den Turm schreibt, und so lange ruht sie nach einem Nach-Schritt.
 const COUNT_READ_HOLD := 0.35
 const COUNT_TOTAL_GAP := 0.32
 ## Zum Zählen rückt die Reihe um so viele Würfelbreiten hinauf, damit die Rechnung unter ihr frei steht.
@@ -145,13 +138,13 @@ var _eye_tick_seq := 0
 var _eye_tick_applied := {}
 var _eye_planned := {}
 
-## Netz-Feld der Grube: Rand um das Netz (Zellen) und Fuge zur Erklärleiste (Welt).
+## Netz-Feld der Grube gleich unter der Würfelreihe, damit die untersten Reihen des Turms frei bleiben: Rand um das
+## Netz (Zellen) und Fuge zur Erklärleiste darunter (Welt).
 const PIT_NET_PAD_CELLS := 0.1
 const PIT_NET_HINT_GAP := 0.05
-## Die Würfel-Auskunft (DieInfoBand, EINE Zeile) IM Gruben-Screen, zwischen Netz-Feld und Grubenwand.
-const PIT_HINT_INSET_X := 3.85  # Leistenmitte, im Oval der Mulde
+## Die Würfel-Auskunft (DieInfoBand, EINE Zeile) unter dem Netz-Feld.
 const PIT_HINT_HALF_X := 0.75   # halbe Leistenhöhe (Welt-X)
-const PIT_HINT_HALF_Z := 7.2  # halbe Leistenbreite (Welt-Z), im Oval der Mulde
+const PIT_HINT_HALF_Z := 7.2  # halbe Leistenbreite (Welt-Z)
 ## Nachlauf des Netzes, nachdem die Maus den Würfel verlassen hat - die Zeit,
 ## um mit dem Cursor ins Netz-Feld zu fahren, ohne dass es sich leert.
 const NET_LINGER_TIME := 0.7
@@ -176,16 +169,16 @@ const REORDER_LIFT_HEIGHT := 0.8
 
 const SHELL_FLY_DURATION := 0.2
 
-## Reihe der geschützten Würfel am oberen Grubenrand: nah an der Mitte und eng
-## gestellt, damit eine volle 6er-Reihe nicht in der elliptischen Wand steckt.
-const PIT_TOP_ROW_X := 4.0
+## Reihe der geschützten Würfel am oberen Grubenrand.
+const PIT_TOP_ROW_X := 6.4
 const PIT_TOP_ROW_SPACING := 3.0
 
 ## Nach dem Ausrollen gleiten ALLE Würfel in die Zähl-Reihe (PitRow), über dem Netz-Feld.
 const LINEUP_DURATION := 0.35
 
-## Verschiebung des Grubenzooms Richtung Charms (+X = Screen-oben); waagerecht steht die Grube mittig.
-const PIT_ZOOM_UP := 1.9
+## Ausschnitt der Gruben-Station (Welt-X): von der Kopfzeile des Hubs bis an die Füße der Projektoren; waagerecht mittig.
+const PIT_VIEW := Vector2(-10.4, 16.4)
+const PIT_VIEW_HALF_Z := 20.0
 
 ## Mausrad-Navigation: EIN Rad-Schritt = EINE Zoomstufe, also genau die Fahrten,
 ## die auch Klick und Rechtsklick auslösen - die Zoom-Distanzen sind gerechnet
@@ -198,8 +191,7 @@ var wheel_accum := 0.0
 ## Grobe Spielphase - genau EINE zur Zeit; Eingabe-Gates prüfen gegen sie.
 ## Nebenläufige Kosmetik (Deck-Aufrücken, Drags, Bogen-Abschluss) ist bewusst
 ## KEINE Phase und darf parallel laufen.
-## ASSIGN: die genommene Hand wartet auf ihren Balken, gebucht ist noch nichts.
-enum Phase { IDLE, SHELL_ANIMATING, ROLLING, SCORING, ASSIGN, PAYOUT, SHOP, GAME_OVER }
+enum Phase { IDLE, SHELL_ANIMATING, ROLLING, SCORING, PAYOUT, SHOP, GAME_OVER }
 
 @onready var settings_menu: VBoxContainer = $UI/SettingsMenu
 @onready var settings_toggle_button: Button = $UI/SettingsToggleButton
@@ -287,7 +279,8 @@ var payout_ledger: PayoutLedgerView
 @onready var hub_anchor: Marker3D = $ScreenAnchors/Hub
 
 var combo_labels: Dictionary = {}  # DiceScoring-Key -> ComboCellView
-var combo_rows: Array[ComboRowView] = []  # die vier Reihen-Geräte, Index = ComboRows-Reihe
+var combo_rows: Array[ComboRowView] = []  # die fünf Ebenen der Pyramide, Index = ComboRows-Reihe
+var combo_falls: ComboFallsView  # ihr Licht, der einzige Schreiber
 var highlighted_combo_key: String = ""  # gerade golden hervorgehobene Kombination
 
 @onready var camera_rig: CameraRig = $Camera3D
@@ -316,13 +309,11 @@ var combos_click_zone: StaticBody3D
 var charms_click_zone: StaticBody3D
 var hub_click_zone: StaticBody3D
 var side_bets_click_zone: StaticBody3D
-var score_click_zone: StaticBody3D
 var workshop_click_zone: StaticBody3D
 var chips_click_zone: StaticBody3D
 var bank_click_zone: StaticBody3D
 var lexikon_pit: LexikonPitView
 var lexikon_pointer := Vector2.ZERO  # der Zeiger während eines Zugs, aus den Ereignissen
-var wheel_pointer := Vector2.ZERO
 var jukebox_click_zone: StaticBody3D
 var jukebox: JukeboxView
 var table_body: TableBodyView
@@ -390,16 +381,7 @@ const SHOP_PACK_SETTLE_TIME := 0.14
 var bet_sockets: Array[BetSocketBody] = []
 var _bet_flights: Dictionary = {}
 var _bet_info: PitModuleInfoView
-## Gebuchte Stücke, deren Ware den Einlauf der Grube noch nicht erreicht hat.
-var _loot_held: Array[Dictionary] = []
-## Dieselben Stücke, bis sie sich ENTHÜLLEN: so lange nennt ihr Abschnitt nur die Art.
-var _loot_secret: Array[Dictionary] = []
-## Doppel, die sich im Flug von ihrem Grundstück abspalten (Schlüssel -> Schlüssel).
-var _loot_splits := {}
-## Volle Abschnitte des gezeigten Durchgangs, deren Ware noch in der Wanne liegt.
-var _ware_due: Array[int] = []
-var bar_ware: BarWareBody
-var level_shaft: LevelShaftBody
+var boss_board: BossBoardBody
 const BET_STAKE_RISE := 0.35
 const BET_STAKE_FLIGHT := 0.65
 const BET_STAKE_STAGGER := 0.05
@@ -447,13 +429,12 @@ var _hovered_pack_uid := 0
 var phase: Phase = Phase.IDLE
 var has_rolled_current_hand: bool = false
 
-## Der Block-Wähler und die Taste unter dem Zeiger; der Balken unter dem Zeiger (-1 = keiner).
+## Der Block-Wähler und die Taste unter dem Zeiger.
 var block_picker: BlockPickerBody
 var _picker_hover := -1
-var _bar_hover := -1
 ## Die Rückfrage vor dem Beenden steht: ein zweiter Druck beendet, ein Rechtsklick nimmt sie zurück.
 var _finish_asking := false
-## Lichter sind noch unterwegs: so lange zeigen Balken und Hub diesen Stand statt des gebuchten ({} = keiner).
+## Bits und Zeichen sind noch unterwegs: so lange zeigt der Hub diesen Stand statt des gebuchten ({} = keiner).
 var _stage_held: Dictionary = {}
 
 ## Der persistente Zustand des Spiellaufs (siehe GameRun) - bei jedem Neustart
@@ -512,7 +493,7 @@ var round_combo_repeated: bool = false  # eine Sorte zweimal genommen
 var round_high_hand: bool = false       # Hand aus 3+ Würfeln mit je 6+ Augen
 var round_max_hand_dice: int = 0        # größte genommene Hand
 var round_full_combos: int = 0         # Hände mit einer Kombination aus sechs Würfeln
-var round_blind_hand: int = 0          # die Hand, nach der der erste Abschnitt stand
+var round_blind_hand: int = 0          # die Hand, nach der die erste Reihe abriß
 ## Wett-Fenster ist offen (nur vom Etappenbeginn bis zum ERSTEN Wurf platzierbar).
 var betting_open: bool = false
 
@@ -646,8 +627,7 @@ func _setup_dice() -> void:
 		faces.scale = die_scale
 		# Die Lache läuft bei jedem Würfel mit; hier endet sie zusätzlich an der
 		# Grubenwand - sonst legte sie sich als Schleier über Ziel-Leiste und Filz.
-		faces.set_pool_clip(DicePit.PIT_CENTER,
-			Vector2(DicePit.PLAY_HALF_X, DicePit.PLAY_HALF_Z), DicePit.PLAY_HALF_X * 0.8)
+		faces.set_pool_clip(DicePit.OPEN_CENTER, Vector2(DicePit.OPEN_HALF_X, DicePit.OPEN_HALF_Z), 0.0)
 		ScreenReflection.mark_reflective(die)
 		roots.append(die)
 		bodies.append(body)
@@ -721,7 +701,7 @@ func _music_mood() -> MusicDirector.Mood:
 			return MusicDirector.Mood.SHOP
 		Phase.PAYOUT:
 			return MusicDirector.Mood.PAYOUT
-		Phase.SCORING, Phase.ASSIGN:
+		Phase.SCORING:
 			return MusicDirector.Mood.SCORE
 		Phase.ROLLING, Phase.SHELL_ANIMATING:
 			return MusicDirector.Mood.ROLL
@@ -761,48 +741,42 @@ func _setup_table_screen() -> void:
 		DicePit.PIT_CENTER.x - DicePit.PIT_HALF_X, 0.0,
 		DicePit.PIT_CENTER.z + DicePit.PIT_HALF_Z))
 	var pit_rect := Rect2(pit_corner_a, Vector2.ZERO).expand(pit_corner_b)
-	# Der Cluster steht so hoch wie die Grube rechts daneben.
-	table_screen.place_combo_cluster(table_screen.world_to_pixel(combos_anchor.global_position), pit_rect)
+	table_screen.place_well(pit_rect)
+	# Die Pyramide endet unten auf der Höhe der Grube rechts daneben.
+	table_screen.place_combo_cluster(table_screen.world_to_pixel(combos_anchor.global_position),
+		_pit_band_px(DicePit.SIDE_X, DicePit.PIT_HALF_Z))
 	_setup_debug_parts()
 	_setup_combo_rows()
 	var ppw := table_screen.pixels_per_world()
-	# Die drei Balken stehen über dem Loch der Grube, der mittlere so breit wie der Hub.
-	var open_a := table_screen.world_to_pixel(DicePit.PIT_CENTER + Vector3(DicePit.OPEN_HALF_X, 0.0, -DicePit.OPEN_HALF_Z))
-	var open_b := table_screen.world_to_pixel(DicePit.PIT_CENTER + Vector3(-DicePit.OPEN_HALF_X, 0.0, DicePit.OPEN_HALF_Z))
-	var open_rect := Rect2(open_a, Vector2.ZERO).expand(open_b)
-	table_screen.place_stage_bars(open_rect, HUB_WIDTH_WORLD * ppw)
-	_setup_bar_ware()
-	_setup_score_zoom()
 	table_screen.place_hub(
 		table_screen.world_to_pixel(_hub_center()),
 		Vector2(HUB_WIDTH_WORLD * ppw, _hub_height() * ppw), true)
-	_setup_level_shaft()
+	_setup_boss_board()
 	_setup_hub_zoom()
 	_refresh_hub_info()
-	# Gruben-Fenster: der Rahmen zeichnet EXAKT die Kollisionslinie der
-	# Energiewände nach (±PIT_HALF um die Grubenmitte, Eckenrundung der Wände).
-	# Das Fenster der Grube ist die MULDE im Graphit-Rahmen; Fassung und Schacht messen am ganzen Loch.
-	table_screen.place_pit_window(open_rect, 0.0, true)
+	# Das Fenster der Grube ist die ÖFFNUNG im Graphit-Rahmen; Fassung und Schacht messen am ganzen Loch.
+	table_screen.place_pit_window(_pit_band_px(Vector2(DicePit.OPEN_CENTER.x - DicePit.OPEN_HALF_X,
+		DicePit.OPEN_CENTER.x + DicePit.OPEN_HALF_X), DicePit.OPEN_HALF_Z), 0.0, true)
 	_setup_chip_frames(pit_rect)
 	_setup_combos_zoom()  # rahmt die Auskunft in der Grube mit, braucht also deren Schacht
 	# LED-Leiste ERST jetzt verlegen: sie führt um die Grube herum, braucht also
 	# deren endgültiges Rechteck.
 	table_screen.link_hub_to_cluster()
 	# Die Laufwerks-Reihe rückt so weit herab, daß die Vorderkante ihrer Disketten
-	# SCORE_CHARM_GAP_WORLD über den Balken endet (Bild-unten = Welt -X).
+	# SCORE_CHARM_GAP_WORLD über der Grube endet (Bild-unten = Welt -X).
 	var front_px := table_screen.world_to_pixel(
 		charm_row.to_global(Vector3(CharmRowView.front_edge_x(), 0.0, 0.0))).y
-	var want_bottom := table_screen.score_rect.position.y - SCORE_CHARM_GAP_WORLD * ppw
+	var want_bottom := pit_rect.position.y - SCORE_CHARM_GAP_WORLD * ppw
 	charm_row.position.x -= (want_bottom - front_px) / ppw
 	_place_charm_readers()
-	# Wertungs-Leisten: Grube (Datenbus), Kombis und Charm-Laufwerke münden in den Score.
+	# Kombinationen und Charm-Laufwerke münden in den Rand der Grube.
 	table_screen.link_score_strips()
 	table_screen.take_action_button.pressed.connect(_on_take_button_pressed)
 	table_screen.roll_action_button.pressed.connect(_on_throw_button_pressed)
 	table_screen.log_action_button.pressed.connect(_on_log_button_pressed)
 
-	# Rechts NEBEN der Grube der Block-Wähler, die Chancentafel, dann das Chip-Tray.
-	var pit_r := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
+	# Rechts NEBEN der unteren Hälfte der Grube der Block-Wähler, die Chancentafel, dann das Chip-Tray.
+	var pit_r := _pit_band_px(DicePit.SIDE_OPEN_X, DicePit.PIT_HALF_Z)
 	var station_gap := TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE
 	if ExpansionRig.ENABLED:
 		_setup_expansion_field()
@@ -892,21 +866,22 @@ func _setup_table_screen() -> void:
 	_setup_deck_glass()
 	_setup_screen_spill_lights(corner)
 
-## Netz-Feld der Grube über der Erklärleiste: seine Zellen sind so groß wie die der
+## Ein Band der Grube in Display-Pixeln: Welt-X von bis, halbe Breite.
+func _pit_band_px(span: Vector2, half_z: float) -> Rect2:
+	var a := table_screen.world_to_pixel(Vector3(span.y, 0.0, DicePit.PIT_CENTER.z - half_z))
+	var b := table_screen.world_to_pixel(Vector3(span.x, 0.0, DicePit.PIT_CENTER.z + half_z))
+	return Rect2(a, Vector2.ZERO).expand(b)
+
+## Netz-Feld der Grube unter der Würfelreihe, darunter die Erklärleiste: seine Zellen sind so groß wie die der
 ## Netze der Prägebank; die Aktions-Knöpfe flankieren es.
 func _place_pit_net_field() -> void:
-	var hint_cx := DicePit.PIT_CENTER.x - PIT_HINT_INSET_X
-	var hint_a := table_screen.world_to_pixel(Vector3(
-		hint_cx + PIT_HINT_HALF_X, 0.0, DicePit.PIT_CENTER.z - PIT_HINT_HALF_Z))
-	var hint_b := table_screen.world_to_pixel(Vector3(
-		hint_cx - PIT_HINT_HALF_X, 0.0, DicePit.PIT_CENTER.z + PIT_HINT_HALF_Z))
-	var hint := Rect2(hint_a, Vector2.ZERO).expand(hint_b)
-	table_screen.place_pit_net_hint(hint)
+	var ppw := table_screen.pixels_per_world()
 	var cell := table_screen.press_bench.cell_size()
 	var size := DieNetView.net_size(cell) + Vector2.ONE * cell * PIT_NET_PAD_CELLS * 2.0
-	var bottom := hint.position.y - PIT_NET_HINT_GAP * table_screen.pixels_per_world()
 	var cz := table_screen.world_to_pixel(DicePit.PIT_CENTER).x
-	var frame := Rect2(Vector2(cz - size.x * 0.5, bottom - size.y), size)
+	var frame := Rect2(Vector2(cz - size.x * 0.5, _pit_row_low_px(false)), size)
+	table_screen.place_pit_net_hint(Rect2(cz - PIT_HINT_HALF_Z * ppw, frame.end.y + PIT_NET_HINT_GAP * ppw,
+		PIT_HINT_HALF_Z * 2.0 * ppw, PIT_HINT_HALF_X * 2.0 * ppw))
 	var net := TableScreen.pit_net_fit(frame, cell, _pit_row_low_px(false), PIT_NET_PAD_CELLS)
 	table_screen.place_pit_info_bar(net["field"], float(net["cell"]))
 	# Die Knöpfe flankieren den vollen Rahmen: das kleinere Netz rückt sie nicht.
@@ -928,7 +903,7 @@ func _bake_deck_soon() -> void:
 			var at := table_screen.world_to_pixel(charm_row.to_global(CharmRowView.port_position(port)))
 			row = row.expand(Vector2(at.x - row.size.y * 0.5, row.position.y))
 			row = row.expand(Vector2(at.x + row.size.y * 0.5, row.end.y))
-		reserved.append(row.expand(Vector2(row.position.x, table_screen.score_rect.position.y)))
+		reserved.append(row.expand(Vector2(row.position.x, table_screen.well_rect.position.y)))
 	var furniture: Array = [["POOL", _pool_feeder_px(), PcbDeckView.KIND_POOL]]
 	table_screen.bake_deck(furniture, reserved)
 
@@ -1041,7 +1016,6 @@ func _setup_screen_spill_lights(workshop_corner: Rect2) -> void:
 	# Kombi-Cluster heller: dort stehen echte Körper, die ohne Licht schwarz
 	# blieben (die anderen Fenster beleuchten nur flaches Glas).
 	_add_spill_light("ClusterSpill", table_screen.cluster_rect, Color("#ffd9f0"), CLUSTER_SPILL_FACTOR)
-	_add_spill_light("ScoreSpill", _score_bounds(), cyan)
 	_add_spill_light("HubSpill",
 		Rect2(table_screen.hub.position, table_screen.hub.size), cyan)
 	if table_screen.side_bet_window.visible:
@@ -1086,7 +1060,11 @@ func _setup_camera_targets() -> void:
 	camera_rig.configure_tray_targets(_pool_tray_home)
 	# Grubenziel auf Tisch-Screen-Höhe (0), etwas Richtung Charms (+X = oben)
 	# verschoben, damit die Charm-Konsolen mit im Blick sind.
-	camera_rig.configure_pit_target(Vector3(DicePit.PIT_CENTER.x + PIT_ZOOM_UP, 0.0, DicePit.PIT_CENTER.z))
+	# Links gehört die Pyramide dazu: an der Grube fällt ihr Licht, rechts endet der Block-Wähler das Bild.
+	var left := table_screen.pixel_to_world(table_screen.cluster_rect.position).z
+	var right := DicePit.PIT_CENTER.z + PIT_VIEW_HALF_Z
+	camera_rig.configure_pit_target(Vector3((PIT_VIEW.x + PIT_VIEW.y) * 0.5, 0.0, (left + right) * 0.5),
+		Vector2((right - left) * 0.5, (PIT_VIEW.y - PIT_VIEW.x) * 0.5))
 	_setup_charms_zoom()
 	_setup_lexikon()
 	_setup_jukebox()
@@ -1217,7 +1195,7 @@ func _lexikon_live() -> bool:
 
 ## Was modal steht, sperrt auch das Lexikon.
 func _lexikon_blocked() -> bool:
-	return log_open or _pot_holding or _offer_open() or not _slot_pick.is_empty() or not _charm_pick.is_empty() \
+	return log_open or _pot_holding or not _slot_pick.is_empty() or not _charm_pick.is_empty() \
 		or _pack_choice_modal() or _part_install_forced() or _install_seating or _run_choice_open()
 
 func _sync_lexikon() -> void:
@@ -1286,57 +1264,6 @@ func _try_lexikon_input(event: InputEvent) -> bool:
 			_close_lexikon()
 			return true
 	return false
-
-## Nimmt das Rad der Viertel Griffe an? Nur am Hub und nur zwischen den Händen; von fern ist ein Klick der Flug dorthin.
-func _wheel_live() -> bool:
-	return _table_operable() and camera_rig.mode == CameraRig.Mode.HUB and not camera_rig.free_camera and phase == Phase.IDLE \
-		and not _lexikon_blocked() and not _assign_running and table_screen.hub.page_free()
-
-## Je Bild: Zug und Zeiger; verläßt der Spieler den Hub, geht das Rad zu und zum laufenden Viertel zurück.
-func _sync_wheel() -> void:
-	if table_screen == null or table_screen.hub == null or table_screen.hub.home == null:
-		return
-	var wheel := table_screen.hub.home.wheel
-	var live := _wheel_live()
-	if wheel.pressing():
-		if not live:
-			wheel.release_hard()
-		else:
-			var pixel := _screen_pixel(wheel_pointer)
-			if pixel.x >= 0.0:
-				wheel.drag(table_screen.hub.wheel_point(pixel), wheel_pointer)
-			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and wheel.release():
-				_sfx(&"ui_click")
-	wheel.far = not (camera_rig.mode in [CameraRig.Mode.HUB, CameraRig.Mode.OVERVIEW])
-	if camera_rig.mode != CameraRig.Mode.HUB or not (phase in [Phase.IDLE, Phase.SHOP]):
-		wheel.send_home()
-	var pointed := _screen_pixel(_part_pointer())
-	wheel.hover(table_screen.hub.wheel_point(pointed), live and pointed.x >= 0.0)
-
-## Solange das Rad gegriffen ist, gehört ihm die Maus.
-func _handle_wheel_drag_input(event: InputEvent) -> void:
-	if event is InputEventMouse:
-		wheel_pointer = (event as InputEventMouse).position
-	var button := event as InputEventMouseButton
-	if button != null and button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
-		_sync_wheel()  # der letzte Weg zählt noch mit
-
-## Druck und Rechtsklick am Hub (true = verbraucht); der Rechtsklick schließt erst das Rad, dann führt er hinaus.
-func _try_wheel_input(event: InputEvent) -> bool:
-	var button := event as InputEventMouseButton
-	if button == null or not button.pressed or not _wheel_live():
-		return false
-	var wheel := table_screen.hub.home.wheel
-	if button.button_index == MOUSE_BUTTON_RIGHT and wheel.is_open():
-		wheel.set_open(false)
-		_sfx(&"ui_click")
-		return true
-	var pixel := _screen_pixel(button.position)
-	if button.button_index != MOUSE_BUTTON_LEFT or pixel.x < 0.0 or not table_screen.hub.get_rect().has_point(pixel) \
-			or TableScreen.interactive_under(table_screen.hub, pixel):
-		return false
-	wheel_pointer = button.position
-	return wheel.press(table_screen.hub.wheel_point(pixel), button.position)
 
 ## Der Verweis ins Lexikon unter einem Bildschirm-Punkt ("" = keiner), zugleich hervorgehoben: das INFO-DISPLAY an
 ## der Theke, an Grube und Kombinationen Auskunft und Würfel-Zeile. Was das Lexikon sperrt, sperrt auch sie.
@@ -1485,16 +1412,6 @@ func _setup_panels() -> void:
 		payout_ledger.visible = false
 		table_screen.hub.attach_panel(payout_ledger)
 		payout_ledger.layout()
-		offer_view = OfferView.new()
-		offer_view.visible = false
-		table_screen.hub.attach_panel(offer_view)
-		offer_view.picked.connect(func(index: int, block: int) -> void:
-			if _offer_open():
-				_offer_page["index"] = index
-				_offer_page["block"] = block)
-		offer_view.declined.connect(func() -> void:
-			if _offer_open():
-				_offer_page["declined"] = true)
 		# Die Seite ÖFFNUNG: ein leerer Platzhalter trägt die Eine-Seite-Regel, die Auslage
 		# (pack_choice_view) steht darüber im Hub-Rechteck.
 		opening_page = Control.new()
@@ -1517,9 +1434,8 @@ func _setup_settings_ui() -> void:
 		table_screen.hub.menu_requested.connect(_toggle_title)
 		table_screen.hub.new_game_requested.connect(_on_reset_button_pressed)
 		table_screen.hub.debug_win_round_requested.connect(_on_debug_win_stage)
-		table_screen.hub.debug_fill_bar_requested.connect(_on_debug_fill_bar)
 		table_screen.hub.debug_add_stage_requested.connect(_on_debug_add_stage)
-		table_screen.hub.debug_add_levels_requested.connect(_on_debug_add_levels)
+		table_screen.hub.debug_add_bits_requested.connect(_on_debug_add_bits)
 		table_screen.hub.debug_money_requested.connect(_on_debug_money_pressed)
 		table_screen.hub.debug_energy_requested.connect(_on_debug_energy_pressed)
 		table_screen.hub.debug_energy_cap_requested.connect(_on_debug_energy_cap_pressed)
@@ -1607,7 +1523,7 @@ func _toggle_title() -> void:
 func _can_open_title() -> bool:
 	if camera_rig.is_animating or _dice_in_motion() or _pack_choice_modal():
 		return false  # die offene Paket-Auswahl hält die Kamera an der Grube
-	return phase == Phase.IDLE or phase == Phase.ASSIGN or phase == Phase.SHOP or phase == Phase.GAME_OVER
+	return phase == Phase.IDLE or phase == Phase.SHOP or phase == Phase.GAME_OVER
 
 ## "Neues Spiel": erst blendet das Menü aus, DANN wird der Lauf aufgebaut -
 ## hinter der geschlossenen Blende und bei stehender Kamera. Umgekehrt schnitt
@@ -1643,31 +1559,31 @@ func _on_settings_changed() -> void:
 	title_view.settings.apply()
 	title_view.settings.save()
 
-## Die vier Reihen-Geräte auf dem Glas. Die Zellen darunter zeichnen nichts mehr (socket_mode) und
-## bleiben die einzige Quelle der Zahlen - nach jedem set_score zieht _sync_combo_line nach.
+## Die fünf Ebenen der Pyramide und das Licht dazwischen. Die Zellen zeichnen nichts und bleiben die einzige Quelle
+## der Zahlen - nach jedem set_score zieht _sync_combo_line nach.
 func _setup_combo_rows() -> void:
-	var rows_root := Node3D.new()
-	rows_root.name = "ComboRows"
-	add_child(rows_root)
-	var rects := table_screen.combo_row_rects()
-	for row in rects.size():
-		var a := table_screen.pixel_to_world(rects[row].position)
-		var b := table_screen.pixel_to_world(rects[row].end)
+	var root := Node3D.new()
+	root.name = "ComboRows"
+	add_child(root)
+	# Örtlich x entlang der Bildbreite (Welt +Z), z zum Spieler (-X).
+	root.rotation.y = -PI / 2.0
+	root.position = table_screen.pixel_to_world(table_screen.pyramid_top())
+	for row in ComboRows.ROWS:
 		var view := ComboRowView.new()
-		view.name = "Reihe%d" % row
-		rows_root.add_child(view)
-		# Reihen-x entlang der Bildbreite (Welt+Z), Reihen-z zum Spieler (-X).
-		view.rotation.y = -PI / 2.0
-		view.position = (a + b) * 0.5
-		view.setup(row, absf(b.z - a.z), absf(b.x - a.x))
+		view.name = "Ebene%d" % row
+		root.add_child(view)
+		view.position.z = ComboRowView.row_mid(row)
+		view.setup(row)
 		combo_rows.append(view)
+	combo_falls = ComboFallsView.new()
+	combo_falls.name = "ComboFalls"
+	root.add_child(combo_falls)
+	combo_falls.setup(combo_rows)
 	for key: String in table_screen.combo_cells:
-		var cell: ComboCellView = table_screen.combo_cells[key]
-		cell.socket_mode = true
-		_combo_row(key).sync_cell(key, cell)
-	ScreenReflection.mark_reflective(rows_root)
+		_combo_row(key).sync_cell(key, table_screen.combo_cells[key])
+	ScreenReflection.mark_reflective(root)
 
-## Das Gerät einer Kombination bzw. einer Reihe (null = keines).
+## Die Ebene einer Kombination bzw. einer Reihe (null = keine).
 func _combo_row(key: String) -> ComboRowView:
 	return _row_view(ComboRows.row_of(key))
 
@@ -1680,14 +1596,14 @@ func _set_spotlights(keys: Array) -> void:
 		for combo_key in ComboRows.keys_of(view.row):
 			view.set_spotlight(combo_key, keys.has(combo_key))
 
-## Zieht die Zeile einer Kombination auf den Stand ihrer Zelle nach.
+## Zieht die Platte einer Kombination auf den Stand ihrer Zelle nach.
 func _sync_combo_line(key: String) -> void:
 	var view := _combo_row(key)
 	if view != null and combo_labels.has(key):
 		view.sync_cell(key, combo_labels[key])
 
 ## Schreibt den sicheren Wert einer Kombination (Grundwert plus feste Kombi-
-## Teile) in die Zelle und spiegelt ihn auf ihre Zeile.
+## Teile) in die Zelle und spiegelt ihn auf ihre Platte.
 func _refresh_combo_display(key: String) -> void:
 	if not combo_labels.has(key):
 		return
@@ -1698,19 +1614,49 @@ func _refresh_combo_display(key: String) -> void:
 	_sync_combo_line(key)
 	_sync_combo_sockets(ComboRows.row_of(key))
 
-## Blendet das Glühen einer Zeile weich auf target (0 = Ruhe, 1 = aktiv).
-func _glow_combo_line(key: String, target: float) -> void:
-	var view := _combo_row(key)
-	if view == null:
-		return
-	create_tween().tween_method(func(value: float) -> void: view.set_glow(key, value), view.glow(key), target, 0.35)
+## Woher das Licht der liegenden Hand fällt ("" = keine); gesetzt von _refresh_ui.
+var _shown_light := ""
+## Das Licht der Zählung: seine Quelle und wie viele Ebenen tief es gefallen ist (-1 = noch nicht los).
+var _take_light := ""
+var _take_depth := -1
 
-## Sammelt die Kombinationszellen des Displays ein und versetzt sie in die
-## leuchtende Ruhefarbe.
+## Die beste Kombination ALLER liegenden Würfel, gleich was gewählt ist (wie RoundEngine).
+func _lying_light() -> String:
+	var slots := _visible_pit_slots()
+	var values: Array[int] = []
+	var essences := {}
+	var sets := _slot_essences()
+	for k in slots.size():
+		values.append(dice.values[slots[k]])
+		if sets.has(slots[k]):
+			essences[k] = sets[slots[k]]
+	var ctx := run.charm_score_ctx()
+	ctx[DiceScoring.CTX_ESSENCES] = essences
+	return DiceScoring.best_key(values, run.charm_ids(), ctx)
+
+## Was alles Getroffene zusammen sicher bringt, [Punkte, Mult].
+func _light_score(light: String) -> PackedFloat64Array:
+	if light == "" or light == DiceScoring.NO_HAND:
+		return PackedFloat64Array([0.0, 0.0])
+	return ComboPartEffects.light_score(run.scoring_parts(), light, run.scoring_combo_growth())
+
+## Je Bild: die Zählung läßt das Licht fallen; sonst zeigt es weich, was die Platte unter dem Zeiger oder die liegende
+## Hand träfe.
+func _sync_pyramid_light() -> void:
+	if combo_falls == null or run == null or log_open:
+		return  # im Rückblick stellt es _log_light_pyramid
+	if _take_light != "" and _take_depth >= 0:
+		combo_falls.seat(_take_light, _take_depth)
+		return
+	var source := _hovered_plate() if phase != Phase.SCORING else ""
+	combo_falls.seat(source if source != "" else _shown_light, ComboFallsView.ALL, ComboFallsView.SOFT)
+
+## Die Kombination unter dem Zeiger ("" = keine, auch solange ein Modul in der Hand ist).
+func _hovered_plate() -> String:
+	return "" if part_dragging or _install_seating or _part_install_forced() else _part_hover_key
+
 func _collect_combo_labels() -> void:
 	combo_labels = table_screen.combo_cells
-	for key: String in combo_labels:
-		combo_labels[key].modulate = PAYOUT_LABEL_BASE_COLOR
 
 ## Kombinationen, deren Licht gerade unterwegs ist: ihre Zellen zeigen bis zur
 ## Ankunft die ALTEN Werte.
@@ -1722,11 +1668,11 @@ var _part_growth_held: Array[String] = []
 var _part_money_shown := 0
 const PART_CRIT_FLASH := 2.2
 
-## Steckplätze geändert: die Module gelten der ganzen Reihe, also frischen alle auf.
+## Steckplätze geändert: das Licht verbindet die Ebenen, also frischen alle auf.
 func _on_combo_parts_changed(_row: int) -> void:
 	_refresh_combo_label_texts()
 
-## Rampenlicht eingelöst: ihre Zeile erlischt, eine zweite pulst weiter. Licht reist über die Leiterbahn zu ihr, die
+## Rampenlicht eingelöst: ihre Platte erlischt, eine zweite pulst weiter. Licht reist über die Leiterbahn zu ihr, die
 ## Zelle zeigt ihr gewachsenes Grundwert-Paar erst bei der Ankunft.
 func _play_spotlight_gift(charm_index: int, combo_key: String) -> void:
 	_flash_charm_and_pad(charm_index)
@@ -1749,25 +1695,9 @@ func _refresh_combo_label_texts() -> void:
 			continue
 		_refresh_combo_display(key)
 
-## Hebt genau die Kombination der gewürfelten Hand golden hervor ("" = keine).
+## Merkt die Kombination der gewählten Hand ("" = keine); die Pyramide zeigt sie als Licht.
 func _refresh_combos(active_key: String) -> void:
-	if active_key == highlighted_combo_key:
-		return
-	var previous := highlighted_combo_key
 	highlighted_combo_key = active_key
-	if previous != "" and combo_labels.has(previous):
-		_tween_combo_label(combo_labels[previous], PAYOUT_LABEL_BASE_COLOR, 1.0)
-		_glow_combo_line(previous, 0.0)
-	if active_key != "" and combo_labels.has(active_key):
-		_tween_combo_label(combo_labels[active_key], PAYOUT_LABEL_GLOW_COLOR, 1.18)
-		_glow_combo_line(active_key, 1.0)
-
-## Blendet eine Kombinationszelle weich in Farbe/Größe (um die Zellenmitte).
-func _tween_combo_label(row: ComboCellView, color: Color, target_scale: float) -> void:
-	var tween := create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(row, "modulate", color, PAYOUT_FLASH_DURATION)
-	tween.tween_property(row, "scale", row.base_scale * target_scale, PAYOUT_FLASH_DURATION)
 
 func _on_charms_changed() -> void:
 	if phase == Phase.SHOP and run.owned_charms.size() > _sfx_charm_count:
@@ -1833,8 +1763,8 @@ func _update_charm_badges() -> void:
 			Charm.PROTECTION_MONEY:
 				texts[slot] = _switch_word(slot)
 			Charm.ALTIMETER:
-				if run.run_level() > 0:
-					texts[slot] = "+%d" % (run.run_level() * CharmEffects.ALTIMETER_MULT)
+				if run.lamps() > 0:
+					texts[slot] = "+%d" % (run.lamps() * CharmEffects.ALTIMETER_MULT)
 	charm_row.set_badges(texts)
 	_show_pendulum_swing(ids, ctx)
 
@@ -2003,11 +1933,8 @@ func _on_side_bet_placed(index: int) -> void:
 	var panel := _side_bet_panel()
 	if panel == null or index < 0 or index >= panel.offers.size():
 		return
-	var bodies: Array[Node3D] = []
-	if pot_loot != null:
-		bodies = pot_loot.release_item(panel.offers[index].stake_item)
-	_pot_shown = _pot_view()
-	_fly_bet_stake(index, bodies)
+	_pot_shown = run.pot_state()
+	_fly_bet_stake(index, [] as Array[Node3D])
 
 ## Der Einsatz ist da: der Gewinn fährt herauf.
 func _bet_stake_arrived(index: int) -> void:
@@ -2021,7 +1948,7 @@ func _bet_stake_arrived(index: int) -> void:
 func _pot_bet_light(index: int, to_bet: bool, tint: Color) -> float:
 	if pot_floor == null or index < 0 or index >= bet_sockets.size():
 		return 0.0
-	return table_screen.pot_bet_comet(table_screen.world_to_pixel(pot_floor.to_global(pot_floor.inlet_point())),
+	return table_screen.pot_bet_comet(table_screen.world_to_pixel(pot_floor.global_position),
 		table_screen.world_to_pixel(bet_sockets[index].port()), to_bet, tint)
 
 ## ⚡-Salve aus der Grube auf die bestehende ⚡-Route (Dynamo, Trostpreis, Module).
@@ -2056,7 +1983,7 @@ func _play_hub_energy_volley(count: int) -> void:
 func _refresh_hub_info() -> void:
 	if run == null or table_screen == null or table_screen.hub == null:
 		return
-	table_screen.hub.set_money(run.money, run.credit_limit())
+	table_screen.hub.set_money(_shown_money if _pot_money_held else run.money, run.credit_limit())
 
 func _physics_process(delta: float) -> void:
 	if phase != Phase.ROLLING:
@@ -2088,11 +2015,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_count_skip = true
 	if phase == Phase.GAME_OVER and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_lost_skip = true
-	if phase == Phase.PAYOUT and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-			and table_screen.hub.quarter_turning():
-		table_screen.hub.settle_quarter()
-		_sync_level_shaft(true)
-
 	if tray_drag_index != -1:
 		_handle_tray_drag_input(event)
 		return
@@ -2113,10 +2035,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_lexikon_drag_input(event)
 		return
 
-	if table_screen != null and table_screen.hub != null and table_screen.hub.home != null and table_screen.hub.home.wheel.pressing():
-		_handle_wheel_drag_input(event)
-		return
-
 	if _store_grab != null:
 		_handle_store_drag_input(event)
 		return
@@ -2125,15 +2043,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_shell_drag_input(event)
 		return
 
-	# Modal: die Wahl der weichenden Kachel oder des weichenden Charms, das Angebot, die Wahl nach der Etappe.
+	# Modal: die Wahl der weichenden Kachel oder des weichenden Charms, die Wahl nach der Etappe.
 	if not _slot_pick.is_empty():
 		_handle_slot_pick_input(event)
 		return
 	if not _charm_pick.is_empty():
 		_handle_charm_pick_input(event)
-		return
-	if _offer_open():
-		_handle_offer_input(event)
 		return
 	if _run_choice_open():
 		_handle_run_choice_input(event)
@@ -2183,10 +2098,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _try_lexikon_input(event):
 		return
 
-	# Am Hub nimmt das Rad der Viertel Druck und Rechtsklick zuerst.
-	if _try_wheel_input(event):
-		return
-
 	# Mausrad: hoch = heranfahren, runter = eine Stufe zurück. Steht hinter den
 	# Zieh-Gesten (dort ist das Rad taub) und vor jeder Weiterleitung.
 	if event is InputEventMouseButton and event.pressed \
@@ -2221,9 +2132,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			and (_try_pit_key_click(event.position) or _try_link_click(event.position)):
 		return
 
-	# Balken und Block-Wähler nehmen ihren Klick überall, wo sie zu sehen sind.
+	# Der Block-Wähler nimmt seinen Klick überall, wo er zu sehen ist.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-			and (_try_bar_click(event.position) or _try_picker_click(event.position)):
+			and (_try_tower_click(event.position) or _try_picker_click(event.position)):
 		return
 
 	# Die Rückfrage vor dem Beenden nimmt ein Rechtsklick überall zurück.
@@ -2313,25 +2224,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Physik-Raycast aus der Kamera durch screen_pos auf mask; leeres Dictionary
 ## = kein Treffer (oder keine Kamera).
-## Prozessor-Fassungen: Heatspreader um Hub und Wertung, Sockel-Rahmen um die Grube.
+## Prozessor-Fassung: EIN Heatspreader um Hub und Grube, darin der Schacht der Grube mit Turm, Tasten und Wänden.
 func _setup_chip_frames(pit_rect: Rect2) -> void:
 	var ppw := table_screen.pixels_per_world()
 	var hub_rect := Rect2(table_screen.hub.position, table_screen.hub.size)
-	# Je Fenster: Gravur, Lippe über dem Rand, Flansch.
 	# Grube und Hub tragen EINEN Deckelrahmen; die Grube ist darin nur eine Vertiefung.
-	var frames: Array = [[hub_rect.merge(pit_rect), "FUMBLE  FX-6  HUB  ·  L0420B117", HUB_LID_IN, HUB_FLANGE]]
-	for bar: Rect2 in table_screen.stage_frames():
-		frames.append([bar, "FUMBLE  FX-2  ·  B117", 0.14, TableScreen.SCORE_FLANGE_WORLD])
-	for entry: Array in frames:
-		var rect: Rect2 = entry[0]
-		var frame := ChipFrameView.new()
-		frame.name = "ChipFrame"
-		add_child(frame)
-		frame.global_position = table_screen.pixel_to_world(rect.get_center())
-		frame.setup_spreader(Vector2(rect.size.y, rect.size.x) * 0.5 / ppw,
-			CHIP_FRAME_RADIUS, entry[1], entry[2], entry[3])
-	# Der Schacht der Grube: links, oben, rechts die Innenkante des Deckelrahmens, unten der Sims.
 	var merged := hub_rect.merge(pit_rect)
+	var frame := ChipFrameView.new()
+	frame.name = "ChipFrame"
+	add_child(frame)
+	frame.global_position = table_screen.pixel_to_world(merged.get_center())
+	frame.setup_spreader(Vector2(merged.size.y, merged.size.x) * 0.5 / ppw, CHIP_FRAME_RADIUS,
+		"FUMBLE  FX-6  HUB  ·  L0420B117", HUB_LID_IN, HUB_FLANGE)
+	# Der Schacht der Grube: links, oben, rechts die Innenkante des Deckelrahmens, unten der Sims.
 	var lid_in := HUB_LID_IN * ppw
 	var well := Rect2(merged.position.x + lid_in, merged.position.y + lid_in, merged.size.x - lid_in * 2.0,
 		pit_rect.end.y - ChipFrameView.SILL_WIDE * 0.5 * ppw - merged.position.y - lid_in)
@@ -2343,12 +2248,11 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 		DicePit.FLOOR_DROP)
 	# Das Loch endet unter Deckel und Sims, der Boden darunter trägt das Bild der Grube.
 	table_screen.set_sunk_pit(well.grow(0.04 * ppw), 0.0, DicePit.FLOOR_DROP)
-	# Der Boden ist Glas, darunter liegt die Beute.
+	# Der Boden ist Glas, darunter steht der Turm.
 	if pot_floor == null:
 		pot_floor = PotFloorBody.new()
 		pot_floor.name = "PotFloor"
 		add_child(pot_floor)
-	# Mulde = Schacht ohne den Rahmen, ringsum gleich breit.
 	var well_half := Vector2(well.size.y, well.size.x) * 0.5 / ppw
 	if dice != null:
 		for faces: DieFaceDisplay in dice.face_displays:
@@ -2357,22 +2261,33 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 	camera_rig.configure_pit_close(socket.global_position, Vector2(well_half.y, well_half.x))
 	table_screen.set_pit_backing(well)
 	table_screen.place_pit_counters(well)
-	pot_floor.global_position = socket.global_position + Vector3.UP * DicePit.FLOOR_TOP
-	pot_floor.setup(well_half - Vector2.ONE * DicePit.RAIL, table_screen.sunk_floor_skin(),
-		Rect2(-well_half, well_half * 2.0))
+	pot_floor.global_position = DicePit.OPEN_CENTER + Vector3.UP * DicePit.FLOOR_TOP
+	var mid := pot_floor.to_local(socket.global_position)
+	pot_floor.setup(Vector2(DicePit.OPEN_HALF_X, DicePit.OPEN_HALF_Z), table_screen.sunk_floor_skin(),
+		Rect2(Vector2(mid.x, mid.z) - well_half, well_half * 2.0))
+	if tower == null:
+		tower = TowerBody.new()
+		tower.name = "Tower"
+		add_child(tower)
+		tower.row_torn.connect(_on_row_torn)
+		tower.boss_beaten.connect(_on_boss_beaten)
+		bit_flight = BitFlight.new()
+		bit_flight.name = "BitFlight"
+		add_child(bit_flight)
+		bit_flight.landed.connect(_on_bit_landed)
+		bit_flight.icon_landed.connect(_on_icon_landed)
+	tower.global_position = pot_floor.global_position
+	tower.setup(pot_floor.half)
 	if pot_loot == null:
 		pot_loot = PotLootBody.new()
 		pot_loot.name = "PotLoot"
 		add_child(pot_loot)
-		pot_loot.revealed.connect(_on_loot_revealed)
-		pot_loot.split.connect(_on_loot_split)
-		pot_loot.climbed.connect(_on_loot_climbed)
 	pot_loot.global_position = pot_floor.global_position
 	if pit_rail == null:
 		pit_rail = PitRailBody.new()
 		pit_rail.name = "PitRail"
 		add_child(pit_rail)
-	pit_rail.global_position = socket.global_position + Vector3(well_half.x - DicePit.RAIL * 0.5,
+	pit_rail.global_position = socket.global_position + Vector3(well_half.x - DicePit.RAIL_TOP * 0.5,
 		PotFloorBody.RAIL_LIFT, 0.0)
 	# NEHMEN links, WÜRFELN rechts auf den unteren Ecken des Rahmens.
 	for side: float in [-1.0, 1.0]:
@@ -2391,10 +2306,8 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 	table_screen.place_pit_rule(Rect2(well.get_center().x - rule_half, well.end.y - DicePit.RAIL * ppw,
 		rule_half * 2.0, DicePit.RAIL * ppw))
 	pit_rail.setup()
-	# Die Würfel rollen bis an die Metallkante des Schachts; Lampen und Tasten auf dem Rahmen weisen sie ab.
+	# Die Würfel rollen bis an die Metallkante des Schachts; die Tasten auf dem Rahmen weisen sie ab.
 	var blocks: Array[AABB] = []
-	var lamps := Vector3(PitRailBody.LAMP_RADIUS * 2.0, 0.0, PitRailBody.LAMP_PITCH * PitRailBody.LAMPS)
-	blocks.append(AABB(dice_pit.to_local(pit_rail.global_position) - lamps * 0.5, lamps))
 	for key: PitKeyBody in pit_keys:
 		var foot := Vector3(PitKeyBody.HALF.x, 0.0, PitKeyBody.HALF.y) * 2.0
 		blocks.append(AABB(dice_pit.to_local(key.global_position) - foot * 0.5, foot))
@@ -2403,7 +2316,7 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 ## Die Höhe der Fläche unter einem Punkt: in der Wurfgrube ihr versenkter Boden.
 func _table_y_at(at: Vector3) -> float:
 	var d := Vector2(at.x - DicePit.PIT_CENTER.x, at.z - DicePit.PIT_CENTER.z).abs()
-	return DicePit.FLOOR_TOP if d.x < DicePit.PLAY_HALF_X and d.y < DicePit.PLAY_HALF_Z else 0.0
+	return DicePit.FLOOR_TOP if d.x < DicePit.PIT_HALF_X - 0.5 and d.y < DicePit.PIT_HALF_Z - 0.5 else 0.0
 
 func _ray_pick(screen_pos: Vector2, mask: int) -> Dictionary:
 	var camera := get_viewport().get_camera_3d()
@@ -4093,9 +4006,8 @@ func _sync_pool_feeder(hard := false) -> void:
 	pool_feeder_sled.set_travel((pool_tray_view.global_position.x - _pool_tray_home.x)
 		/ DiceTrayView.SPACING.x, front)
 	var lamps: Array = (state["lamps"] as Array).duplicate()
-	# Dunkel stehen hergegebene Blöcke immer, im Laden auch geprägte ohne freien Zweiten Druck.
-	var dark: Array[int] = run.retired_blocks.duplicate() if run != null else ([] as Array[int])
-	pool_tray_view.set_dark_rows(dark)
+	# Dunkel stehen im Laden geprägte Blöcke ohne freien Zweiten Druck.
+	var dark: Array[int] = []
 	if run != null and run.shop_open():
 		dark.append_array(run.pressed_blocks.filter(func(k: int) -> bool: return not run.block_pressable(k)))
 	for row in dark:
@@ -4105,7 +4017,7 @@ func _sync_pool_feeder(hard := false) -> void:
 	if chosen < 0:
 		marked = _block_shown_rows()
 	for row in marked:
-		if row >= 0 and row < lamps.size() and not run.retired_blocks.has(row):
+		if row >= 0 and row < lamps.size():
 			lamps[row] = PoolFeederSled.GEWAEHLT
 	# Überspannung: der aussetzende Block steht rot; Treffer neben der Bank blitzen.
 	var out_row := _sitting_out_row()
@@ -4215,7 +4127,6 @@ func _sync_bet_sockets() -> void:
 func _bets_hard() -> void:
 	for spot: int in _bet_flights.keys():
 		_drop_bet_flight(spot)
-	_loot_held.clear()
 	var panel := _side_bet_panel()
 	if panel != null:
 		panel.clear()
@@ -4333,19 +4244,12 @@ func _play_bet_prizes(won: Array[SideBet]) -> void:
 		await get_tree().create_timer(travel).timeout
 		if not alive.call():
 			return
-	var shown := 0.0
-	for item in _loot_held:
-		shown = maxf(shown, PotLootBody.reveal_time(item))
 	_release_bet_loot()
 	_sfx(&"pack_confirm")
-	await get_tree().create_timer(shown).timeout
 
 ## Die gewonnenen Stücke gehören ab jetzt dem Haufen (idempotent).
 func _release_bet_loot() -> void:
-	if _loot_held.is_empty():
-		return
-	_loot_held.clear()
-	_pot_shown = _pot_view()
+	_pot_shown = run.pot_state() if run != null else {}
 
 # --- Griff und Beschriftung in der Auslage -------------------------------------
 
@@ -6444,7 +6348,7 @@ func _handle_charm_drag_input(event: InputEvent) -> void:
 		charm_drag_index = -1
 		charm_is_dragging = false
 
-## Ein Tipp auf einen schaltbaren Charm: aus oder ein. Solange eine genommene Hand zählt oder ihren Balken sucht, steht er fest.
+## Ein Tipp auf einen schaltbaren Charm: aus oder ein. Solange eine genommene Hand zählt, steht er fest.
 func _toggle_charm(index: int) -> void:
 	if _hand_taken() or log_open or not run.toggle_charm(index):
 		_sfx(&"ui_denied")
@@ -6978,19 +6882,7 @@ func _place_combos_click_zone() -> void:
 	var box := (combos_click_zone.get_child(0) as CollisionShape3D).shape as BoxShape3D
 	box.size = Vector3(absf(a.x - b.x), 4.0, absf(a.z - b.z))
 
-## Zoom-Ziel + Klickzone der drei Balken (gleiche Mechanik wie der Kombi-Cluster).
-func _setup_score_zoom() -> void:
-	score_click_zone = _screen_zoom_zone("ScoreClickZone",
-		_score_bounds(), camera_rig.configure_score_target)
-
-## Das Band aller drei Balken in Display-Pixeln.
-func _score_bounds() -> Rect2:
-	var band := table_screen.score_rect
-	for frame in table_screen.stage_frames():
-		band = band.merge(frame)
-	return band
-
-## Die EXPANSIONS (geparkt) links und rechts der Balken; noch leer je ein dunkles Bett.
+## Die EXPANSIONS (geparkt) links und rechts der Grube; noch leer je ein dunkles Bett.
 ## Sie gehören zur GRUBEN-Station: ein Klick aus der Übersicht fährt dorthin.
 var expansion_field: ExpansionFieldBody
 var expansions_click_zone: StaticBody3D
@@ -7003,11 +6895,9 @@ func _setup_expansion_field() -> void:
 		expansion_field.name = "ExpansionField"
 		add_child(expansion_field)
 		expansion_field.set_sources(Patch.glyph_lines, Patch.rarity_color)
-	var score := table_screen.score_rect
-	var a := table_screen.pixel_to_world(score.position)
-	var b := table_screen.pixel_to_world(score.end)
 	expansion_field.position = Vector3.ZERO
-	expansion_field.arrange(ExpansionFieldBody.flank(minf(a.z, b.z), maxf(a.z, b.z), (a.x + b.x) * 0.5))
+	expansion_field.arrange(ExpansionFieldBody.flank(DicePit.PIT_CENTER.z - DicePit.PIT_HALF_Z,
+		DicePit.PIT_CENTER.z + DicePit.PIT_HALF_Z, (DicePit.SIDE_X.y + DicePit.PIT_CENTER.x + DicePit.PIT_HALF_X) * 0.5))
 	expansion_field.seat(_expansion_field_state(), true)
 	var rects: Array[Rect2] = []
 	var zone := Rect2()
@@ -7264,8 +7154,6 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 		return false
 	if not _slot_pick.is_empty() or not _charm_pick.is_empty():
 		return false
-	if _offer_open():
-		return hub != null and hub.get_rect().has_point(pixel)
 	var flying := camera_rig.is_animating
 	# Die GLAS-ANSICHT wird VOR dieser Kette bedient (_forward_screen_mouse reicht sie
 	# in ihren eigenen Viewport) - hier taucht sie darum nicht mehr auf.
@@ -7384,8 +7272,6 @@ func _zone_mode_at(screen_pos: Vector2) -> int:
 		station = RIG_STATION
 	elif collider == workshop_click_zone:
 		station = CameraRig.Mode.WORKSHOP
-	elif collider == score_click_zone:
-		station = CameraRig.Mode.SCORE
 	elif collider == chips_click_zone:
 		station = CameraRig.Mode.CHIPS
 	elif collider == bank_click_zone:
@@ -7483,8 +7369,8 @@ func _free_camera_allowed() -> bool:
 	# Werkstatt-Kamera bewegt sich wie die Übersicht).
 	if camera_rig.mode == CameraRig.Mode.TITLE:
 		return false
-	if _part_install_forced() or _install_seating or _pack_choice_modal() or _offer_open() or _run_choice_open():
-		return false  # der Einbau hält die Kamera an den Reihen, Öffnung und Angebot am Hub, die Wahlen an der Grube
+	if _part_install_forced() or _install_seating or _pack_choice_modal() or _run_choice_open():
+		return false  # der Einbau hält die Kamera an den Reihen, die Öffnung am Hub, die Wahlen an der Grube
 	return part_drag_row < 0 and tray_drag_index == -1 and pit_drag_index == -1 \
 		and charm_drag_index == -1 and not shell_drag_active
 
@@ -7528,18 +7414,17 @@ func _process(delta: float) -> void:
 	_sync_run_choice()  # und die Wahlen nach dem Lauf
 	_sync_rig_marks()  # Ansage-Marken, ZURÜCK-Taste, Schulden-Schild, Tooltip des Felds
 	_sync_pit_row()  # und die Würfelreihe weicht dem Blatt bzw. der Karte nach oben
-	_sync_stage()  # Balken, Hub-Seite, Vorschau und Block-Wähler
-	_sync_bar_ware()  # und die Rohlinge in der Wanne unter der Mitte
+	_sync_stage()  # Hub-Seite, Vorschau und Block-Wähler
 	_sync_pit_keys(delta)
 	_sync_pot()  # und die Beute unter dem Glas samt Chancentafel
 	_sync_lexikon()  # und das Band des Lexikons folgt Zug und Zeiger
-	_sync_wheel()  # und das Rad der Viertel im Hub
-	_sync_level_shaft()  # samt den Level-Blöcken und ihrem Schacht
+	_sync_boss_board()  # und Boss-Kette und Register auf der Hub-Seite
 	_sync_jukebox()
 	_sync_bench_dice()  # die Würfel der Prägebank fliegen und klappen auf
 	_sync_bench_stamps()  # und die Stempel liegen in der Hand, auf dem Brett oder im Dock
 	_sync_store_stamps()  # und die übrigen auf ihren Plätzen im Lager
 	_sync_part_hover()  # und der Steckplatz unter dem Zeiger erklärt sich
+	_sync_pyramid_light()  # und das Licht der Pyramide folgt Hand, Zählung und Zeiger
 	_sync_part_twins()  # und die Zwillinge des gehaltenen Moduls leuchten grün
 	_sync_deck_glass_hint()  # und die Hinweis-Zeile des Rasters, was der Zeiger trifft
 	_sync_pool_die_effects()  # und die versenkten Würfel schweigen unter dem Raster
@@ -7842,13 +7727,13 @@ const PIT_TAKE_ACCENT := Color("dfe6ee")
 const PIT_TAKE_DARK := Color("8d99a8")
 const PIT_RULE_COLOR := Color("f6efdd")
 
-## Was die Kombination selbst bringt: Grundwert × Mult wie an der Zeile (Module und Stufe, ohne Augen,
-## Charms, Materialien und Expansions); 0 ohne Zeile.
+## Was das Licht der liegenden Hand sicher bringt: Punkte × Mult alles Getroffenen (ohne Augen, Charms und Materialien);
+## 0 ohne Kombination.
 func _combo_value(key: String) -> float:
-	var cell: ComboCellView = combo_labels.get(key)
-	return cell.points * cell.mult if cell != null else 0.0
+	var values := _light_score(_shown_light) if key != "" and key != DiceScoring.NO_HAND else PackedFloat64Array([0.0, 0.0])
+	return values[0] * values[1]
 
-## „Nehmen · 112“: der Wert der Kombination, nie die genaue Punktzahl der Hand. Ohne Namen, denn ab
+## „Nehmen · 112“: der Wert des Lichts, nie die genaue Punktzahl der Hand. Ohne Namen, denn ab
 ## „Drilling“ ragte der Knopf über die Grube (gemessen, tools/godot_pit_decision_probe.gd).
 func _take_text() -> String:
 	var value := _combo_value(_take_preview_key)
@@ -8024,9 +7909,9 @@ func _shell_drag_target(screen_pos: Vector2) -> Variant:
 	if camera == null or ground == null:
 		return null
 	var g: Vector3 = ground
-	var lim_x := DicePit.PLAY_HALF_X - DiceShell.SHAKE_MARGIN
-	var lim_z := DicePit.PLAY_HALF_Z - DiceShell.SHAKE_MARGIN
-	g.x = clampf(g.x, DicePit.PIT_CENTER.x - lim_x, DicePit.PIT_CENTER.x + lim_x)
+	var lim_x := DicePit.OPEN_HALF_X - DiceShell.SHAKE_MARGIN
+	var lim_z := DicePit.OPEN_HALF_Z - DiceShell.SHAKE_MARGIN
+	g.x = clampf(g.x, DicePit.OPEN_CENTER.x - lim_x, DicePit.OPEN_CENTER.x + lim_x)
 	g.z = clampf(g.z, DicePit.PIT_CENTER.z - lim_z, DicePit.PIT_CENTER.z + lim_z)
 	var c := camera.global_position
 	if c.y <= DiceShell.SHAKE_HEIGHT + 0.1:
@@ -8192,7 +8077,7 @@ func _score_ctx() -> Dictionary:
 		DiceScoring.CTX_ESSENCES: _slot_essences(),  # Essenz je Würfel
 		DiceScoring.CTX_EQUAL_FACES: MaterialEffects.equal_face_info(dice.slot_defs, dice.face_indices),  # Gleichschliff
 		CharmEffects.CTX_ALL_EYES: RoundEngine.all_eyes(active_kinds),  # Vorreiter
-		DiceScoring.CTX_AT_GOAL: false,  # setzt erst der gewählte Balken (run.bar_score_ctx)
+		DiceScoring.CTX_AT_BOSS: false,  # setzt erst das NEHMEN (run.take_score_ctx)
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),  # Speicherlicht
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),  # Speicherlicht + Leuchtstoffröhre
 		# Zähler desselben Blocks in der Etappe.
@@ -8282,6 +8167,7 @@ func _score_ctx_for_slots(slots: Array[int]) -> Dictionary:
 	for s in _visible_pit_slots():
 		pit.append(shown[s])
 	ctx[DiceScoring.CTX_PIT_VALUES] = pit
+	ctx[DiceScoring.CTX_LIGHT] = _lying_light()
 	return ctx
 
 ## Bodensatz: die Slots im letzten Einsatz des Blocks.
@@ -8528,10 +8414,10 @@ func _on_throw_button_pressed() -> void:
 ## Rückfall ohne Bahn-Stand: das alte 3x2-Raster am Wirbel-Zentrum.
 func _throw_start_positions(burst: Array[Dictionary]) -> Array[Vector3]:
 	var mouth := dice_shell.mouth_position()
-	var lim_x := DicePit.PLAY_HALF_X - 2.0
-	var lim_z := DicePit.PLAY_HALF_Z - 2.0
+	var lim_x := DicePit.OPEN_HALF_X - 2.0
+	var lim_z := DicePit.OPEN_HALF_Z - 2.0
 	var center := mouth
-	center.x = clampf(center.x, DicePit.PIT_CENTER.x - lim_x - 2.3, DicePit.PIT_CENTER.x + lim_x - 2.3)
+	center.x = clampf(center.x, DicePit.OPEN_CENTER.x - lim_x - 2.3, DicePit.OPEN_CENTER.x + lim_x - 2.3)
 	center.z = clampf(center.z, DicePit.PIT_CENTER.z - lim_z - 2.3, DicePit.PIT_CENTER.z + lim_z - 2.3)
 	var dir := DicePit.PIT_CENTER - center
 	dir.y = 0.0
@@ -8547,7 +8433,7 @@ func _throw_start_positions(burst: Array[Dictionary]) -> Array[Vector3]:
 			var row := float(int(i / 3.0))
 			p = center + right * col * 2.3 + Vector3.UP * row * 2.3 \
 				+ dir * randf_range(-0.3, 0.3)
-		p.x = clampf(p.x, DicePit.PIT_CENTER.x - lim_x, DicePit.PIT_CENTER.x + lim_x)
+		p.x = clampf(p.x, DicePit.OPEN_CENTER.x - lim_x, DicePit.OPEN_CENTER.x + lim_x)
 		p.z = clampf(p.z, DicePit.PIT_CENTER.z - lim_z, DicePit.PIT_CENTER.z + lim_z)
 		positions.append(p)
 	# Die Taumel-Würfel sind gleich groß wie die echten und kollidieren im
@@ -8567,7 +8453,7 @@ func _pit_top_row_position(slot_number: int, count: int, y: float) -> Vector3:
 	var z := -span * 0.5 + PIT_TOP_ROW_SPACING * float(slot_number)
 	return Vector3(DicePit.PIT_CENTER.x + PIT_TOP_ROW_X, y, DicePit.PIT_CENTER.z + z)
 
-## Rückt die ausgerollten Würfel in eine zentrierte Reihe in der Grubenmitte -
+## Rückt die ausgerollten Würfel in eine zentrierte Reihe im oberen Teil der Grube -
 ## GENAU in der Zählreihenfolge (DiceScoring.trigger_order, Auswahl = Kombination):
 ## Reihe und Zählung sind dasselbe Ding, also darf es hier keinen zweiten
 ## Vergleicher geben. Die unbeteiligten Würfel hängen sich dahinter. Der
@@ -8642,7 +8528,7 @@ func _seat_pit_row(raised: bool, hard := false) -> void:
 			lying.append(dice.bodies[i])
 	pit_row.seat(raised, lying, self, hard)
 
-## Harter Weg (Laufwechsel, neue Hand): die Reihe steht wieder in der Mitte.
+## Harter Weg (Laufwechsel, neue Hand): die Reihe steht wieder an ihrem Platz.
 func _pit_row_hard() -> void:
 	if dice != null:
 		_seat_pit_row(false, true)
@@ -8652,7 +8538,7 @@ func _skip_pit_row(event: InputEvent) -> void:
 	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
 		pit_row.finish()
 
-## Unterkante der Würfelreihe in Display-Pixeln (oben bzw. in der Mitte), samt Fuge.
+## Unterkante der Würfelreihe in Display-Pixeln (raised = ausgewichen), samt Fuge.
 func _pit_row_low_px(raised: bool) -> float:
 	var die_half := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
 	var x := PitRow.x_of(raised) - die_half * SHEET_DICE_CLEAR
@@ -8870,7 +8756,7 @@ func _on_farkle() -> void:
 	var booking := run.resolve_failed_reroll(_volcanic_in_pit(),
 		{"dice": active_kinds, "faces": dice.face_indices, "thrown_eyes": thrown_eyes})
 	var win: Dictionary = booking.get("win", {})
-	if win.is_empty() and (booking.get("eased", []) as Array).is_empty():
+	if win.is_empty():
 		_release_pot_money()
 	if String(booking["kind"]) != "fumble":
 		_restore_before_reroll()
@@ -8901,22 +8787,13 @@ func _on_farkle() -> void:
 	momentum_streak = 0
 	_update_charm_badges()
 	first_hand_after_farkle = true
-	# Galgenfrist: füllt die Balken, an der Mitte auch über Abschnitte.
-	var eased: Array[Dictionary] = []
-	eased.assign(booking["eased"])
-	if not eased.is_empty():
+	if float(booking["after"]) > 0.0:
 		_flash_charm_and_pad(ids.find(Charm.GALLOWS_REPRIEVE))
-	_withhold_booked(eased)
-	var before := _stage_seen
-	_play_pot_fumble(booking)
+	_play_pot_fumble()
 	_discard_pit()
 	_log_finish_entry()
 	_start_new_hand()
-	if eased.is_empty():
-		_finish_hand(win, String(booking["lost"]))
-	else:
-		_stage_held = before
-		_play_assignments(eased, win, String(booking["lost"]), false)
+	_finish_hand(win, String(booking["lost"]))
 
 ## Ein Charm oder der Freiwurf hat den Fumble abgefangen (gebucht): die Würfel bleiben liegen, die Hand läuft weiter.
 func _continue_forgiven(by: String, ids: Array[String]) -> void:
@@ -8933,18 +8810,14 @@ const FORGIVEN_NOTES := {
 	Charm.PATCHWORK_RUG: "Flickenteppich: Der Fumble ist vergeben.",
 }
 
-## Der Balken, unter dem gezählt wird: an den Seiten gilt nie etwas Eigenes, nur die Mitte zahlt am Ziel anders.
-const COUNT_BAR := Stage.AMOUNT
-
-## Die genommene Hand, je Balken unter seinen Regeln gewertet (_score_take), eingefroren vor der ersten Buchung; leer =
-## nichts genommen.
-var _takes: Array[Dictionary] = []
+## Die genommene Hand (_score_take), eingefroren vor der ersten Buchung; {} = nichts genommen.
+var _taken: Dictionary = {}
 
 ## Gezählt oder gerade in der Zählung: die Hand steht fest.
 func _hand_taken() -> bool:
-	return phase == Phase.SCORING or phase == Phase.ASSIGN
+	return phase == Phase.SCORING
 
-## NEHMEN ist endgültig: erst jetzt wird gerechnet und gezählt, danach fragt die Grube nach dem Balken. Ohne liegende
+## NEHMEN ist endgültig: erst jetzt wird gerechnet und gezählt, dann schreibt sich die Zahl in den Turm. Ohne liegende
 ## Hand ist die Taste BEENDEN.
 func _on_take_button_pressed() -> void:
 	if _can_finish():
@@ -8952,41 +8825,17 @@ func _on_take_button_pressed() -> void:
 		return
 	if phase != Phase.IDLE or not has_rolled_current_hand or not _hand_scores():
 		return
-	_takes = _score_takes()
+	_taken = _score_take()
+	if _taken.is_empty():
+		_sfx(&"ui_denied")
+		return
 	_count_hand()
 
-## Je Balken die Wertung der Auswahl; wo dasselbe gilt, wird nur einmal gerechnet und gewürfelt.
-func _score_takes() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var known := {}
-	var plans := {}
-	for bar in Stage.BAR_COUNT:
-		var same := [run.at_goal(bar), run.first_hand(bar), (run.stage.bars[bar]["rules"] as Array).is_empty()]
-		if not known.has(same) or not same[2]:
-			known[same] = _score_take(bar, plans)
-		var take: Dictionary = (known[same] as Dictionary).duplicate()
-		take["bar"] = bar
-		out.append(take)
-	return out
-
-## {facts, broken, hidden (Slots, die hier nicht zählen), free (Punkte ohne Regeln), key ("" = wertet hier nicht), total,
-## mult}, dazu alles, was das Nehmen bucht. plans: der Wurf von Threading, Rekursion und Domino je Kombination.
-func _score_take(bar: int, plans: Dictionary) -> Dictionary:
+## Die Wertung der Auswahl: {key, total, mult, slots, values, shape, breakdown, parts, usage}; {} = sie wertet nicht.
+func _score_take() -> Dictionary:
 	var slots := _hand_slots()
-	var facts := run.hand_facts(_scoring_slots().size())
-	var ruled := not (run.stage.bars[bar]["rules"] as Array).is_empty()
-	var broken: Array[String] = []
-	for rule in run.stage.broken(bar, facts):
-		broken.append(rule.id)
-	var legal := DiceScoring.legal_indices(_shown_pit_values(), run.bar_score_ctx(bar))
-	var visible_slots := _visible_pit_slots()
-	var take := {"facts": facts, "broken": broken, "key": "", "total": 0.0, "mult": 0.0,
-		"hidden": visible_slots.filter(func(slot: int) -> bool: return not legal.has(slot)),
-		"free": _free_score(slots, bar) if ruled else 0.0}
-	if not broken.is_empty():
-		return take
 	var ids := run.charm_ids()
-	var first := run.first_hand(bar)
+	var first := run.first_hand()
 	var materials := _rolled_materials()
 	var sel_values: Array[int] = []
 	var sel_materials: Array[String] = []
@@ -8994,14 +8843,13 @@ func _score_take(bar: int, plans: Dictionary) -> Dictionary:
 		sel_values.append(dice.values[s])
 		sel_materials.append(materials[s])
 	var ctx := _score_ctx_for_slots(slots)
-	ctx.merge(run.bar_score_ctx(bar), true)
+	ctx.merge(run.take_score_ctx(), true)
 	var key := String(DiceScoring.best_hand(sel_values, ids, first, sel_materials, run.scoring_parts(), ctx)["key"])
 	if key == DiceScoring.NO_HAND:
-		return take
-	if not plans.has(key):
-		plans[key] = run.roll_hand_chance(key, sel_values, sel_materials, ctx)
-	if not (plans[key] as Dictionary).is_empty():
-		ctx[DiceScoring.CTX_RIG_PLAN] = plans[key]
+		return {}
+	var luck := run.roll_hand_chance(key, sel_values, sel_materials, ctx)
+	if not luck.is_empty():
+		ctx[DiceScoring.CTX_RIG_PLAN] = luck
 	# EINE Quelle wie in der Wertung - sonst nähme der Zug einen anderen Echo-Kopf als die Punkte.
 	var shape := DiceScoring.hand_shape(key, sel_values, ids, ctx)
 	var participating: Array[int] = shape["participating"]
@@ -9012,52 +8860,40 @@ func _score_take(bar: int, plans: Dictionary) -> Dictionary:
 	ScoreBreakdown.attach_activation_money(breakdown, MaterialEffects.plan_activation_money(
 		_selected_defs(slots), _selected_faces(slots), sel_materials, scored, ids,
 		int(shape["echo_slot"]), DiceScoring.counted_essences(ctx, order, ids), order,
-		run.at_goal(bar), run.block_mark(GameRun.MARK_HANDS), participating,
-		run.scoring_chip(key), breakdown.get("rig", {}), 0, run.paths, key))
+		run.at_boss(), run.block_mark(GameRun.MARK_HANDS), participating,
+		run.scoring_chip(breakdown["light"]), breakdown.get("rig", {}), 0, run.paths, key))
 	RoundEngine.remap_breakdown_to_slots(breakdown, slots)
 	var usage := UsageMeter.new()
 	run.measure_hand(key, sel_values, sel_materials, ctx, float(breakdown["total"]), usage)
-	take.merge({"key": key, "total": float(breakdown["total"]), "mult": float(breakdown["mult"]), "slots": slots,
-		"values": sel_values, "shape": shape, "breakdown": breakdown, "parts": run.scoring_chip(key), "usage": usage}, true)
-	if not ruled:
-		take["free"] = take["total"]
-	return take
+	return {"key": key, "total": float(breakdown["total"]), "mult": float(breakdown["mult"]), "slots": slots,
+		"values": sel_values, "shape": shape, "breakdown": breakdown, "parts": run.scoring_chip(breakdown["light"]), "usage": usage}
 
-## Zählt die genommene Hand zusammen; ihre Gesamtzahl bleibt liegen, bis ein Balken gewählt ist.
+## Zählt die genommene Hand zusammen und bucht sie, sobald die Gesamtzahl gelesen ist.
 func _count_hand() -> void:
 	phase = Phase.SCORING
 	_sfx(&"dice_take")
-	var take := _takes[COUNT_BAR]
-	var key := String(take["key"])
-	var breakdown: Dictionary = take["breakdown"]
+	var key := String(_taken["key"])
+	var breakdown: Dictionary = _taken["breakdown"]
 	# Die Chronik hält den Zug fest, BEVOR irgendetwas gebucht wird.
 	_log_begin_take(breakdown, key, run.charm_ids())
-	# Module der Reihe: Zählwerk wächst, Münzprüfer zahlt, Stromabnehmer lädt - alles vor dem Licht.
-	_hold_part_growth(ComboRows.row_of(key))
+	# Getroffene Module: Zählwerk wächst, Münzprüfer zahlt, Stromabnehmer lädt - alles vor der Zeremonie.
+	var light := String(breakdown["light"])
+	_hold_part_growth(light)
 	_suppress_money_light = true
-	_part_money_shown = run.book_combo_scored(key)
-	_part_energy_shown = run.book_part_energy(key)
+	_part_money_shown = run.book_combo_scored(light)
+	_part_energy_shown = run.book_part_energy(light)
 	_suppress_money_light = false
 	var launched := run
-	await _play_take_animation(breakdown, _takes.any(func(own: Dictionary) -> bool:
-		return _hand_clears(float(own["total"]), int(own["bar"]))))
+	await _play_take_animation(breakdown, _hand_tears(float(_taken["total"])))
 	if phase != Phase.SCORING or run != launched:
 		return  # Reset während der Animation - nichts mehr anwenden
-	phase = Phase.ASSIGN
-	_refresh_bar_values()
+	_take_hand()
 
-## Gibt die gezählte Hand Balken bar, gewertet unter dessen Regeln. Reihenfolge wie RoundEngine.take: alles Übrige
-## zuerst, run.book_hand zuletzt.
-func _take_hand(bar: int) -> void:
-	phase = Phase.SCORING
-	var take := _takes[bar]
-	var counted := _takes[COUNT_BAR]
-	_takes = []
-	var facts: Dictionary = take["facts"]
-	if String(take["key"]) == "":
-		_take_nothing(bar, facts)
-		return
-	var at_goal := run.at_goal(bar)
+## Bucht die gezählte Hand. Reihenfolge wie RoundEngine.take: alles Übrige zuerst, run.book_hand zuletzt.
+func _take_hand() -> void:
+	var take := _taken
+	_taken = {}
+	var at_boss := run.at_boss()
 	var ids := run.charm_ids()
 	var materials := _rolled_materials()
 	var taken_key := String(take["key"])
@@ -9070,8 +8906,6 @@ func _take_hand(bar: int) -> void:
 	var take_parts: Array = take["parts"]
 	var total := float(take["total"])
 	run.usage.absorb(take["usage"])
-	if not is_same(breakdown, counted["breakdown"]):
-		_log_retake(breakdown, taken_key, ids)
 	# Die gewerteten Slots, in ECHTEN Slots.
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
@@ -9099,7 +8933,7 @@ func _take_hand(bar: int) -> void:
 	var report := MaterialEffects.apply_take_effects(active_kinds, dice.face_indices, materials, participating,
 		ids, echo_slot, EssenceEffects.effective_sets(_slot_essences(), take_order,
 			EssenceEffects.borrows_whole_hand(ids)), take_order,
-		at_goal, _visible_pit_slots(),
+		at_boss, _visible_pit_slots(),
 		run.block_mark(GameRun.MARK_HANDS), run.block_mark(GameRun.MARK_BARE), discarded_dice, combination,
 		0, take_parts, breakdown.get("rig", {}), run.paths, taken_key)
 	# Trinkgeldglas: nur die Bilanz - die Zeremonie hat jedes Paket längst an
@@ -9132,10 +8966,6 @@ func _take_hand(bar: int) -> void:
 	# Nur der REST des Zug-Geldes: was an einer Zündung hing (Goldseiten,
 	# Essenz-Geld), ist längst gebucht - Paket für Paket in seinem Moment.
 	var take_money := report.money
-	# Zahlt der Balken mehr, als die Zählung zeigte (die Mitte am Ziel), kommt der Rest hier nach.
-	if not is_same(breakdown, counted["breakdown"]):
-		take_money += maxi(0, RoundEngine.ceremony_money(breakdown, ids, run.paths)
-			- RoundEngine.ceremony_money(counted["breakdown"], ids, run.paths))
 	if not report.grown.is_empty() or not report.shrunk.is_empty() \
 			or report.discard_grown:
 		# Knochen/Glas haben Pool-Würfel verändert - die in der Grube
@@ -9179,28 +9009,14 @@ func _take_hand(bar: int) -> void:
 	_update_charm_badges()
 	_refresh_side_bet_panel()  # Live-Fortschritt der Nebenwetten (alle Stats final)
 	_discard_pit()
-	facts["mult"] = breakdown["mult"]
-	_book_hand(total, taken_key, bar, facts)
+	_book_hand(total, taken_key, {"mult": breakdown["mult"]})
 
-## Die Hand wertet an diesem Balken nicht: sie ist verbraucht und bringt ihm 0.
-func _take_nothing(bar: int, facts: Dictionary) -> void:
-	var launched := run
-	_sfx(&"ui_denied")
-	table_screen.ask_pit_total(StageText.worthless_card(), 0.0)
-	await get_tree().create_timer(WORTHLESS_HOLD).timeout
-	if phase != Phase.SCORING or run != launched:
-		return
-	_discard_pit()
-	_book_hand(0.0, "", bar, facts)
-
-const WORTHLESS_HOLD := 1.1
-
-## Die LETZTE Buchung des Nehmens; danach fährt das Licht in den Balken.
-func _book_hand(total: float, key: String, bar: int, facts := {}) -> void:
+## Die LETZTE Buchung des Nehmens; danach schreibt sich die Zahl in den Turm.
+func _book_hand(total: float, key: String, facts := {}) -> void:
 	var before := run.stage_state()
 	var ids := run.charm_ids()
 	_hold_receipt()
-	var booking := run.book_hand(total, key, bar, facts)
+	var booking := run.book_hand(total, key, facts)
 	if booking.is_empty():
 		_release_pot_money()
 		_sfx(&"ui_denied")
@@ -9211,12 +9027,11 @@ func _book_hand(total: float, key: String, bar: int, facts := {}) -> void:
 	if refunded_by != "":
 		_flash_charm_and_pad(ids.find(refunded_by))
 		hand_note = "%s: Der Block behält seinen Einsatz." % ("Bumerang" if refunded_by == Charm.RECYCLING else "Perpetuum mobile")
+	# Den Stand des Hubs hält die Tafel selbst zurück, sie läßt Bit für Bit herein.
+	before["hub"] = run.stage_state()["hub"]
 	_stage_held = before
 	_start_new_hand()
-	var receipts: Array[Dictionary] = [booking["assignment"]]
-	receipts.append_array(booking["flows"])
-	_play_assignments(receipts, booking["win"] if booking["won"] else {},
-		String(booking["lost"]), total > 0.0)
+	_play_pours(booking["pours"], booking["win"] if booking["won"] else {}, String(booking["lost"]))
 
 ## Die Zählung einer Hand: CountPlan macht aus der Zerlegung einen Zeitplan, EINE Uhr spielt ihn. Gebucht ist nichts, was
 ## hier steht, außer dem Geld der Pakete und dem Geschenk des Rampenlichts. Ein Klick läßt den Rest als einen Schlag
@@ -9229,6 +9044,8 @@ func _play_take_animation(breakdown: Dictionary, clears_goal: bool) -> void:
 	_cancel_lineup()
 	score_audio.begin_hand()
 	_take_combo_key = String(breakdown["key"])
+	_take_light = String(breakdown["light"])
+	_take_depth = -1
 	_seat_count_dice(breakdown)
 	var steps := CountPlan.steps_of(breakdown, run.charm_ids())
 	_mark_last_steps(steps)
@@ -9252,7 +9069,11 @@ func _play_take_animation(breakdown: Dictionary, clears_goal: bool) -> void:
 			return
 	if not await _score_step_wait(COUNT_READ_HOLD):
 		return
-	# Die Gesamtzahl und ihre Marken bleiben liegen, bis ein Balken sie bekommt (_play_assignments).
+	# Wer eine Krit-Marke liest, hält die Zahl so lange fest.
+	while table_screen.count_view.hovered >= 0 and not _count_skip:
+		if not await _score_step_wait(0.05):
+			return
+	# Die Gesamtzahl bleibt liegen, bis der Turm sie bekommt (_play_pours).
 	_cleanup_take_animation(true)
 
 ## Die zählenden Würfel zuerst, unbeteiligte rechts daneben, unter jedem zählenden ein Podest in der Farbe seiner Gruppe.
@@ -9306,7 +9127,7 @@ func _mark_last_steps(steps: Array[Dictionary]) -> void:
 func _run_count(steps: Array[Dictionary], breakdown: Dictionary) -> bool:
 	var launched := run
 	var total := float(breakdown["merge_total"])
-	var cost := float(run.stage.bars[Stage.CENTER]["goal"])
+	var cost := _row_points()
 	var plan := CountPlan.lay(steps, total, cost)
 	var clock := 0.0
 	var skips := 0
@@ -9411,15 +9232,15 @@ func _flash_count_source(step: Dictionary, quiet: bool) -> Dictionary:
 	var out := {"px": Vector2.ZERO, "lane": "charm", "base": float(step["base_add"]), "mult": float(step["mult_add"])}
 	match String(step["kind"]):
 		CountPlan.COMBO:
-			out.merge({"px": _combo_line_px(_take_combo_key), "lane": "combos", "base": 0.0, "mult": 0.0}, true)
-			if combo_labels.has(_take_combo_key):
-				_tween_combo_label(combo_labels[_take_combo_key], PAYOUT_LABEL_GLOW_COLOR, 1.3)
-				_glow_combo_line(_take_combo_key, 1.0)
-				if _combo_row(_take_combo_key) != null:
-					_combo_row(_take_combo_key).pop_values(_take_combo_key)
+			# Das Licht fällt eine Ebene tiefer, jede getroffene Platte zählt.
+			var plates: Array = src["keys"]
+			_take_depth += 1
+			for plate: String in plates:
+				_combo_row(plate).pop_values(plate)
+			out.merge({"px": _combo_line_px(plates[plates.size() / 2]), "lane": "combos", "base": 0.0, "mult": 0.0}, true)
 		CountPlan.ROW:
-			_glow_combo_line(_take_combo_key, 1.0)
-			out.merge({"px": _combo_line_px(_take_combo_key), "lane": "combos"}, true)
+			_combo_row(_take_light).flash_plate(_take_light)
+			out.merge({"px": _combo_line_px(_take_light), "lane": "combos"}, true)
 		CountPlan.PART:
 			var row := int(src["row"])
 			var socket := int(src["slot"])
@@ -9446,12 +9267,11 @@ func _flash_count_source(step: Dictionary, quiet: bool) -> Dictionary:
 			for charm_index: int in indices:
 				_flash_charm_and_pad(charm_index)
 			# Module zeigen ihren Anteil am eigenen Platz, der Rest gehört den Charms.
-			var part_row := ComboRows.row_of(_take_combo_key)
-			var part_slots: Array = src.get("part_slots", [])
-			var by_parts := _play_firing_parts(part_row, part_slots)
+			var part_plates: Array = src.get("part_slots", [])
+			var by_parts := _play_firing_parts(part_plates)
 			out["base"] = _rest_of(out["base"], by_parts[0])
 			out["mult"] = _rest_of(out["mult"], by_parts[1])
-			out["px"] = _part_socket_px(part_row, int(part_slots[0])) if indices.is_empty() and not part_slots.is_empty() \
+			out["px"] = _plate_socket_px(int(part_plates[0])) if indices.is_empty() and not part_plates.is_empty() \
 				else _charm_trail_source_px(indices)
 		CountPlan.RIG:
 			out.merge({"px": _rig_flash(String(src.get("expansion", "")), String(src.get("patch", ""))), "lane": RIG_SOURCE}, true)
@@ -9497,9 +9317,9 @@ func _play_count_cue(cue: Dictionary, quiet: bool, breakdown: Dictionary) -> voi
 			if not quiet and slot < active_kinds.size():
 				_show_pit_net(active_kinds[slot], int(cue["face"]))
 		CountPlan.CUE_SCORED:
-			_play_part_scored_beat(int(breakdown.get("row", -1)))
+			_play_part_scored_beat()
 		CountPlan.CUE_RELEASE:
-			_release_crit_parts(int(breakdown.get("row", -1)))
+			_release_crit_parts()
 		CountPlan.CUE_SPOTLIGHT:
 			# Erst jetzt gebucht: bricht ein Reset die Zählung ab, bleibt alles unverändert.
 			if run.claim_spotlight(_take_combo_key):
@@ -9519,13 +9339,13 @@ func _settle_eye_pips(pulse: Dictionary, slot: int) -> void:
 			var value := _planned_die_value(other) + int(pulse.get(kind + "_amount", 0))
 			_tick_die_value(other, value, _plan_eye_tick(other, value), run)
 
-## Die Auskunft einer Krit-Marke, solange die Gesamtzahl auf ihren Balken wartet: ihr Lichtweg leuchtet, ihre Quelle blitzt.
+## Die Auskunft einer Krit-Marke, solange die Gesamtzahl steht: ihr Lichtweg leuchtet, ihre Quelle blitzt.
 func _sync_count_hover(live: bool) -> void:
 	var view := table_screen.count_view
 	view.marks_shown = not table_screen.pit_info_bar.visible
 	if not view.running():
 		return
-	var i := view.mark_at(_pit_floor_pixel(_part_pointer())) if live and phase == Phase.ASSIGN else -1
+	var i := view.mark_at(_pit_floor_pixel(_part_pointer())) if live and phase == Phase.SCORING else -1
 	if i == view.hovered:
 		return
 	var trace := PackedVector2Array()
@@ -9772,49 +9592,50 @@ func _show_die_value_progress(slot: int, value: int) -> void:
 
 ## Was beim Nehmen längst gebucht ist, zeigt sich hier: das Zählwerk wächst sichtbar am Modul (der
 ## Schwingkreis erst nach seinem Schlag), Münzprüfer und Stromabnehmer zahlen aus ihrem Platz.
-func _play_part_scored_beat(row: int) -> void:
-	var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
-	var tier := ComboRows.tier_of(row)
-	for slot in sockets.size():
-		var part: ComboPart = sockets[slot]
+func _play_part_scored_beat() -> void:
+	var lit := run.lit_parts(_take_light)
+	for plate in lit.size():
+		var part: ComboPart = lit[plate]
 		if part == null:
 			continue
-		var weight := ComboPartEffects.weight(sockets, part) * run.combo_rounds()
+		var at := ComboRows.home_at(plate)
+		var weight := ComboPartEffects.weight(lit, plate) * run.combo_rounds()
 		if part.id == ComboPart.COUNTER:
-			_flash_part_socket(row, slot)
-			_show_part_gain(row, slot, "+%d" % (ComboPartEffects.growth_of(part, tier) * weight), TableScreen.TRAIL_MULT_COLOR, 1)
-			_row_view(row).slot_body(slot).release_state()
+			_flash_part_socket(at.x, at.y)
+			_show_part_gain(at.x, at.y, "+%d" % (ComboPartEffects.growth_of(part) * weight), TableScreen.TRAIL_MULT_COLOR, 1)
+			_row_view(at.x).slot_body(at.y).release_state()
 		elif part.id == ComboPart.COIN_VALIDATOR and _part_money_shown > 0:
-			_flash_part_socket(row, slot)
-			var amount := ComboPartEffects.whole(part, tier) * weight
-			_show_part_gain(row, slot, "+$%d" % amount, TableScreen.SIDE_MONEY_COLOR)
-			_play_part_money(_part_socket_px(row, slot), amount, false)
+			_flash_part_socket(at.x, at.y)
+			var amount := ComboPartEffects.whole(part, part.tier) * weight
+			_show_part_gain(at.x, at.y, "+$%d" % amount, TableScreen.SIDE_MONEY_COLOR)
+			_play_part_money(_part_socket_px(at.x, at.y), amount, false)
 		elif part.id == ComboPart.POWER_PICKUP and _part_energy_shown > 0:
-			_flash_part_socket(row, slot)
-			var energy := mini(ComboPartEffects.whole(part, tier) * weight, _part_energy_shown)
+			_flash_part_socket(at.x, at.y)
+			var energy := mini(ComboPartEffects.whole(part, part.tier) * weight, _part_energy_shown)
 			_part_energy_shown -= energy
-			_show_part_gain(row, slot, "+%d⚡" % energy, CasinoStyle.ENERGY)
-			_play_pit_energy_volley(energy, _part_socket_px(row, slot))
+			_show_part_gain(at.x, at.y, "+%d⚡" % energy, CasinoStyle.ENERGY)
+			_play_pit_energy_volley(energy, _part_socket_px(at.x, at.y))
 	_part_money_shown = 0
 	_play_pit_energy_volley(_part_energy_shown)
 	_part_energy_shown = 0
 	_release_part_growth()
 
-## Zeigt den Anteil jedes Moduls an einer Zündung an seinem Platz; liefert die Summe [Punkte, Mult].
-func _play_firing_parts(row: int, slots: Array) -> PackedFloat64Array:
+## Zeigt den Anteil jedes Moduls an einer Zündung an seiner Platte (plates nennt eine je Zählung); liefert die Summe
+## [Punkte, Mult].
+func _play_firing_parts(plates: Array) -> PackedFloat64Array:
 	var sum := PackedFloat64Array([0.0, 0.0])
 	var shares := {}
-	var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
-	for slot: int in slots:
-		var fired := ComboPartEffects.merged_chip([sockets[slot]], ComboRows.tier_of(row))
-		var share := ComboPartEffects.firing_share(fired, true)
-		var before: PackedFloat64Array = shares.get(slot, PackedFloat64Array([0.0, 0.0]))
-		shares[slot] = PackedFloat64Array([before[0] + share[0], before[1] + share[1]])
+	var lit := run.lit_parts(_take_light)
+	for plate: int in plates:
+		var share := ComboPartEffects.firing_share([lit[plate]], true)
+		var before: PackedFloat64Array = shares.get(plate, PackedFloat64Array([0.0, 0.0]))
+		shares[plate] = PackedFloat64Array([before[0] + share[0], before[1] + share[1]])
 		sum[0] += share[0]
 		sum[1] += share[1]
-	for slot: int in shares:
-		_flash_part_socket(row, slot)
-		_show_part_gains(row, slot, shares[slot][0], shares[slot][1])
+	for plate: int in shares:
+		var at := ComboRows.home_at(plate)
+		_flash_part_socket(at.x, at.y)
+		_show_part_gains(at.x, at.y, shares[plate][0], shares[plate][1])
 	return sum
 
 ## Was nach Abzug der Module den Charms bleibt; ein Rest aus Rundung ist keiner.
@@ -9831,34 +9652,32 @@ func _flash_retrigger_parts(breakdown: Dictionary, step_index: int) -> void:
 	combination.assign(breakdown.get("participating", []))
 	var ends := ComboPartEffects.combo_ends(order, combination)
 	var die := order[step_index]
-	var row := int(breakdown.get("row", -1))
-	var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
-	for slot in sockets.size():
-		var fired := ComboPartEffects.merged_chip([sockets[slot]], ComboRows.tier_of(row))
-		var extra := ComboPartEffects.die_retriggers(fired, die, ends.x, ends.y, combination.has(die))
+	var lit := run.lit_parts(_take_light)
+	for plate in lit.size():
+		var extra := ComboPartEffects.die_retriggers([lit[plate]], die, ends.x, ends.y, combination.has(die))
 		if extra > 0:
-			_flash_part_socket(row, slot)
-			_show_part_gain(row, slot, "+%d×" % (extra * ComboPartEffects.weight(sockets, sockets[slot])), ComboPart.RETRIGGER_TINT)
+			var at := ComboRows.home_at(plate)
+			_flash_part_socket(at.x, at.y)
+			_show_part_gain(at.x, at.y, "+%d×" % (extra * ComboPartEffects.weight(lit, plate)), ComboPart.RETRIGGER_TINT)
 
 ## Nach den Krit-Schlägen: der Schwingkreis wächst sichtbar, der Nachbrenner ist verbraucht.
-func _release_crit_parts(row: int) -> void:
-	var view := _row_view(row)
-	var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
-	for slot in view.socket_count() if view != null else 0:
-		var body := view.slot_body(slot)
+func _release_crit_parts() -> void:
+	var lit := run.lit_parts(_take_light)
+	for plate in lit.size():
+		var at := ComboRows.home_at(plate)
+		var body := _row_view(at.x).slot_body(at.y)
 		if body == null or not body.holds_state():
 			continue
 		body.release_state()
 		if body.part.id == ComboPart.RESONATOR:
-			_flash_part_socket(row, slot)
-			var tenths := ComboPartEffects.growth_of(body.part, ComboRows.tier_of(row)) * ComboPartEffects.weight(sockets, body.part)
-			_show_part_gain(row, slot, "×+" + ComboPart.number(tenths * 0.1), TableScreen.CRIT_COLOR, 1)
+			_flash_part_socket(at.x, at.y)
+			var tenths := ComboPartEffects.growth_of(body.part) * ComboPartEffects.weight(lit, plate)
+			_show_part_gain(at.x, at.y, "×+" + ComboPart.number(tenths * 0.1), TableScreen.CRIT_COLOR, 1)
 
 func _show_part_gain(row: int, slot: int, text: String, color: Color, lane := 0) -> void:
-	var home := run.socket_home(row, slot)
-	var view := _row_view(home.x)
+	var view := _row_view(row)
 	if view != null:
-		view.show_gain(home.y, text, color, lane)
+		view.show_gain(slot, text, color, lane)
 
 ## Punkte und Mult eines Moduls; bringt es beides, stehen sie übereinander.
 func _show_part_gains(row: int, slot: int, base_add: float, mult_add: float) -> void:
@@ -9869,7 +9688,7 @@ func _show_part_gains(row: int, slot: int, base_add: float, mult_add: float) -> 
 		_show_part_gain(row, slot, "+" + ScoreBreakdown.format_add(mult_add), table_screen.TRAIL_MULT_COLOR)
 
 ## Überflieger und Jackpotglocke (gebucht mit der Zuteilung): je Exemplar ein Geld-Komet vom Charm zum Chip-Tray.
-func _play_bar_charm_payouts(payouts: Array[Dictionary]) -> void:
+func _play_tower_charm_payouts(payouts: Array[Dictionary]) -> void:
 	for entry in payouts:
 		var index := int(entry["charm_index"])
 		_flash_charm_and_pad(index)
@@ -9889,19 +9708,19 @@ func _play_part_money(from_px: Vector2, amount: int, number := true) -> void:
 		table_screen.treasure_window.glint()
 		table_screen.treasure_window.flash_entry(rank, chip_color))
 
-## Wächst ein Zählwerk, zeigen es selbst und die Kombinationen seiner Reihe bis zu seinem Schlag den ALTEN Wert.
-func _hold_part_growth(row: int) -> void:
+## Getroffene Zähler zeigen bis zu ihrem Schlag den ALTEN Stand, die Platte eines Zählwerks ebenso.
+func _hold_part_growth(light: String) -> void:
 	_release_part_growth()
-	var view := _row_view(row)
-	for slot in view.socket_count() if view != null else 0:
-		var part := view.socket_part(slot)
-		if part != null and part.id in [ComboPart.COUNTER, ComboPart.RESONATOR, ComboPart.AFTERBURNER]:
-			view.slot_body(slot).hold_state()
-	if not ComboPartEffects.has_part(ComboPartEffects.row_sockets(run.scoring_parts(), row), ComboPart.COUNTER):
-		return
-	for key in ComboRows.keys_of(row):
-		_part_growth_held.append(key)
-		_pulsing_combos[key] = true
+	var lit := run.lit_parts(light)
+	for plate in lit.size():
+		var part: ComboPart = lit[plate]
+		if part == null or not part.id in [ComboPart.COUNTER, ComboPart.RESONATOR, ComboPart.AFTERBURNER]:
+			continue
+		var at := ComboRows.home_at(plate)
+		_row_view(at.x).slot_body(at.y).hold_state()
+		if part.id == ComboPart.COUNTER:
+			_part_growth_held.append(ComboRows.ORDER[plate])
+			_pulsing_combos[ComboRows.ORDER[plate]] = true
 
 ## Der EINE Ausgang des Halts - Schlag wie Abbruch.
 func _release_part_growth() -> void:
@@ -9912,25 +9731,26 @@ func _release_part_growth() -> void:
 	for key in held:
 		_refresh_combo_display(key)
 
-## Wo ein Steckplatz im Display liegt; ohne Platz die Mitte der Grube. Ein Gast der Nachbarreihe leuchtet an
-## seinem echten Platz.
+## Wo ein Steckplatz im Display liegt; ohne Platz die Mitte der Grube.
 func _part_socket_px(row: int, slot: int) -> Vector2:
-	var home := run.socket_home(row, slot)
-	var view := _row_view(home.x)
-	if view != null and home.y >= 0 and home.y < view.socket_count():
-		return table_screen.world_to_pixel(view.slot_world(home.y))
+	var view := _row_view(row)
+	if view != null and slot >= 0 and slot < view.socket_count():
+		return table_screen.world_to_pixel(view.slot_world(slot))
 	return table_screen.world_to_pixel(DicePit.PIT_CENTER)
 
-## Wo die Zeile einer Kombination im Display liegt.
+func _plate_socket_px(plate: int) -> Vector2:
+	var at := ComboRows.home_at(plate)
+	return _part_socket_px(at.x, at.y)
+
+## Wo die Platte einer Kombination im Display liegt.
 func _combo_line_px(key: String) -> Vector2:
 	var cell: Control = combo_labels.get(key)
 	return cell.position + cell.size / 2.0 if cell != null else table_screen.world_to_pixel(DicePit.PIT_CENTER)
 
 func _flash_part_socket(row: int, slot: int, strength := 1.0) -> void:
-	var home := run.socket_home(row, slot)
-	var view := _row_view(home.x)
+	var view := _row_view(row)
 	if view != null:
-		view.flash_socket(home.y, strength)
+		view.flash_socket(slot, strength)
 
 ## Ein Licht in die Gesamtzahl; bei Ankunft steht total_after. false = Abbruch.
 func _light_to_total(from_px: Vector2, source: String, total_after: float, color := Color(0, 0, 0, 0)) -> bool:
@@ -10009,6 +9829,8 @@ func _cleanup_take_animation(keep_total := false) -> void:
 				view.slot_body(slot).release_state()
 	_part_money_shown = 0
 	_take_combo_key = ""
+	_take_light = ""
+	_take_depth = -1
 	if not keep_total:
 		table_screen.reset_pit_score()
 
@@ -10069,7 +9891,7 @@ func _pit_options() -> Array[Dictionary]:
 		option["participating"] = real
 	return options
 
-## Der EINE Abgleich der Ansage: je Zeile, ob ihre Kombination liegt (samt Punkten) oder gewählt
+## Der EINE Abgleich der Ansage: je Platte, ob ihre Kombination liegt (samt Punkten) oder gewählt
 ## ist - und die Zeile, was ein Neuwurf schlagen muß.
 func _sync_combo_options() -> void:
 	_pit_option_cache = _pit_options()
@@ -10114,7 +9936,7 @@ func _sync_reroll_panel() -> void:
 ## Die Neuwurf-Regel des liegenden Wurfs, gezeigt in der Grube unter den Knöpfen.
 var _pit_rule_text := ""
 
-## Ein Klick auf eine Zeile, deren Kombination liegt, SAGT sie AN: die Auswahl wird ihre
+## Ein Klick auf eine Platte, deren Kombination liegt, SAGT sie AN: die Auswahl wird ihre
 ## beteiligten Würfel. Gilt an Gruben- und Kombinationen-Station.
 func _try_declare_combo(screen_pos: Vector2) -> bool:
 	if not _can_toggle_selection() or camera_rig.free_camera or camera_rig.is_animating:
@@ -10193,7 +10015,7 @@ func _hand_scores() -> bool:
 		run.scoring_parts(), _score_ctx_for_slots(slots))
 	return String(hand["key"]) != DiceScoring.NO_HAND
 
-## Trägt die Kette der gewählten Hand einen Nebenschluss? Dann zählt die ganze Grube.
+## Trifft das Licht der gewählten Hand einen Nebenschluss? Dann zählt die ganze Grube.
 func _shunt_widens(slots: Array[int]) -> bool:
 	if run == null or slots.is_empty():
 		return false
@@ -10208,7 +10030,7 @@ func _shunt_widens(slots: Array[int]) -> bool:
 		chosen.append(materials[s])
 	var hand := DiceScoring.best_hand(values, run.charm_ids(), run.first_hand(), chosen,
 		run.scoring_parts(), _score_ctx_for_slots(slots))
-	return shunted.has(String(hand["key"]))
+	return String(hand["key"]) != DiceScoring.NO_HAND and shunted.has(_lying_light())
 
 ## Beteiligte Slots der besten Hand über ALLE liegenden Würfel (Vollzähler-Glow:
 ## diese leuchten hell, der Rest der Grube nur schwach).
@@ -10416,7 +10238,6 @@ func _reset_game() -> void:
 	_charm_pick = {}
 	charm_row.set_offers({})
 	charm_row.set_sale(-1, "")
-	_offer_hard()
 	_rig_hard()
 	_pit_row_hard()
 	if log_open:
@@ -10607,7 +10428,7 @@ func _on_pit_bet_place(index: int) -> void:
 
 func _start_new_hand() -> void:
 	has_rolled_current_hand = false
-	_takes = []
+	_taken = {}
 	active_kinds = []
 	smother_used_this_hand = false
 	run.begin_hand()
@@ -10642,9 +10463,6 @@ func _resolve_side_bets(cleared: bool) -> Array[SideBet]:
 	result["cleared"] = cleared
 	var placed := run.active_side_bets.size()
 	var won := run.resolve_side_bets(result)
-	# Gebucht ist alles; gezeigt wird es erst, wenn die Gewinne aus dem Einlauf fallen.
-	for bet in won:
-		_loot_held.append_array(bet.awarded)
 	var panel := _side_bet_panel()
 	if panel != null:
 		panel.settle(won)
@@ -10665,16 +10483,12 @@ func _open_side_bet_betting() -> void:
 		return
 	betting_open = true
 	if table_screen != null and table_screen.side_bet_window != null:
-		# Ziele frieren HIER ein: das Balken-Ziel. Ohne Beute gibt es keine Wette.
+		# Ziele frieren HIER ein: die Punkte einer Reihe. Ohne Beute gibt es keine Wette.
 		var open := run.side_bets_open()
 		var offers: Array[SideBet] = []
 		if open:
-			offers = SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.progress_tier(), _center_goal(), run)
+			offers = SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.progress_tier(), _row_points(), run)
 		table_screen.side_bet_window.open_betting(offers)
-
-## Kosten des sichtbaren Durchgangs der Mitte.
-func _center_goal() -> float:
-	return float(run.stage.bars[Stage.CENTER]["goal"]) if run.stage != null else Stage.cost_of(Stage.CENTER, 0)
 
 ## Schließt die Wettannahme (erster Wurf) - ab jetzt zeigt das Fenster Fortschritt.
 func _close_side_bet_betting() -> void:
@@ -10701,7 +10515,7 @@ func _side_bet_stats() -> Dictionary:
 		"first_hand_score": round_first_hand_score,
 		"dice_scored": round_scored_dice,
 		"farkled": round_farkled,
-		"stages_cleared": run.stage.sections_filled() if run.stage != null else 0,
+		"stages_cleared": run.stage.tower.torn if run.stage != null and run.stage.tower != null else 0,
 		"distinct_combos": round_combo_keys.size(),
 		"combo_counts": round_combo_keys.duplicate(),
 		"hands_taken": run.hands_taken,
@@ -11105,7 +10919,7 @@ func _show_game_over(state: Dictionary, best_hand: float) -> void:
 	if not bool(_run_receipt.get("won", false)):
 		_sfx(&"game_over")
 	if title_view == null:
-		game_over_label.text = "%s\n%s" % [StageText.LOST_WORD, StageText.lost_text(String(state["lost_reason"]), state)]
+		game_over_label.text = "%s\n%s" % [StageText.LOST_WORD, StageText.lost_text(state)]
 		game_over_panel.visible = true
 		return
 	title_view.show_game_over(state, best_hand, _run_receipt)
@@ -11115,22 +10929,29 @@ func _show_game_over(state: Dictionary, best_hand: float) -> void:
 	camera_rig.show_title()
 
 #region DIE ETAPPE
-# GameRun bucht, hier fährt nur das Licht. Solange es unterwegs ist, zeigen Balken und Hub _stage_held.
+# GameRun bucht, hier fährt nur das Licht: der Turm spielt den Beleg ab, abgerissene Lampen fliegen als Bits ins Register,
+# Zeichen an ihren Platz im Hub. Solange sie unterwegs sind, zeigt der Hub _stage_held.
 
+var tower: TowerBody
+var bit_flight: BitFlight
 ## Der Block der letzten Hand: von ihm aus wird der nächste vorgewählt.
 var _last_block := -1
-## Der zuletzt gemalte Stand samt Vorschau; ein leerer malt neu.
+## Der zuletzt gezeigte Stand des Hubs; ein leerer malt neu.
 var _stage_seen: Dictionary = {}
-var _offer_seen: Array = []
-var _stage_previews: Array[Dictionary] = []
-var _hub_seen: Array = []
-## Was die liegende Auswahl an jedem Balken brächte (StageText-Vorschau; leer = keine wertende Hand) und welche Würfel
-## dort nicht zählen.
-var _bar_values: Array[Dictionary] = []
-var _bar_dimmed: Array[Array] = []
-## Eine Zuteilung fährt; ein Klick springt ans Ende.
+## Was die liegende Auswahl ohne Krits in den Turm schriebe (Beleg von GameRun.preview_hand); {} = keine wertende Hand.
+var _hand_preview: Dictionary = {}
+## Was am Turm unter dem Zeiger liegt (TowerBody.hit).
+var _tower_hover: Dictionary = {}
+## Der Turm spielt Belege ab; ein Klick springt ans Ende.
 var _assign_running := false
 var _assign_skip := false
+## Der Beleg, den er gerade spielt, und was davon noch nicht im Hub angekommen ist.
+var _pour: Dictionary = {}
+var _bits_sent := 0
+var _bits_due := 0
+var _icons_due := 0
+## So viele hält die Tafel noch zurück.
+var _bits_held := 0
 const LOST_HOLD := 1.4
 
 func _setup_block_picker(dock: Rect2) -> void:
@@ -11141,100 +10962,81 @@ func _setup_block_picker(dock: Rect2) -> void:
 	var a := table_screen.pixel_to_world(dock.position)
 	var b := table_screen.pixel_to_world(dock.end)
 	block_picker.setup((a + b) * 0.5, Vector2(absf(a.x - b.x), absf(a.z - b.z)))
-	if not table_screen.stage_bars.bar_chosen.is_connected(_on_bar_chosen):
-		table_screen.stage_bars.bar_chosen.connect(_on_bar_chosen)
 
-## Der Stand, den die Ansichten zeigen: der gebuchte, solange kein Licht unterwegs ist.
+## Der Stand, den der Hub zeigt: der gebuchte, solange nichts unterwegs ist.
 func _shown_stage() -> Dictionary:
 	if run == null:
 		return {}
-	return _stage_held if not _stage_held.is_empty() else run.stage_state(phase != Phase.SHOP and _quarter_due())
+	return _stage_held if not _stage_held.is_empty() else run.stage_state()
 
-## So viele geschlossene Viertel hat der Tisch schon gezeigt; bis zum Halt nach dem Kassieren steht das alte.
-var _quarter_shown := 0
-
-func _quarter_due() -> bool:
-	return run.quarter_levels.size() > _quarter_shown
-
-## Je Bild: Balken, Vorschau, Gruben-Karte, Hub-Seite und Block-Wähler; geschrieben wird nur der Wechsel.
+## Je Bild: Turm, Hub-Seite, Gruben-Karte und Block-Wähler; geschrieben wird nur der Wechsel.
 func _sync_stage() -> void:
-	if run == null or table_screen == null or table_screen.stage_bars == null or log_open:
+	if run == null or table_screen == null or log_open:
 		return
 	if _finish_asking and not _can_finish():
 		_finish_asking = false
 	var state := _shown_stage()
-	var changed := state != _stage_seen
-	var bars := table_screen.stage_bars
-	if changed:
-		bars.seat(state, _stage_seen.is_empty())
-		_stage_seen = state
-	var asks := phase == Phase.ASSIGN and _stage_held.is_empty()
-	var offer := [asks, _bar_values]
-	if changed or offer != _offer_seen:
-		_offer_seen = offer.duplicate()
-		_stage_previews = _bar_values.duplicate() if asks else ([] as Array[Dictionary])
-		bars.offer(_stage_previews)
 	var live := _stage_pointer_live()
-	var mouse := _screen_pixel(_part_pointer())
-	_bar_hover = bars.hit_at(mouse) if bars.offers() and live else -1
-	bars.set_hovered(_bar_hover)
-	table_screen.hub.point_at(mouse)
+	_sync_tower(live)
+	table_screen.hub.point_at(_screen_pixel(_part_pointer()))
 	_sync_count_hover(live)
 	_sync_odds(state)
-	var dimmed: Array[int] = []
-	if _bar_hover >= 0:
-		dimmed.assign(_bar_dimmed[_bar_hover])
-	dice.set_dimmed(dimmed)
-	var spot := bars.part_at(mouse) if _bar_hover < 0 and live and run.stage_running() else StageBarsView.NOTHING
-	var hub_state := [_bar_hover, _stage_previews, spot]
-	# Der Hub verrät das Ergebnis erst, wenn alles enthüllt ist.
-	if _assign_running:
-		_hub_seen = []
-	elif changed or hub_state != _hub_seen:
-		_hub_seen = hub_state
-		table_screen.hub.set_stage_state(state, bars.preview_of(_bar_hover), _bar_hover,
-			StageText.peek(state, spot.x, spot.y, _loot_secret))
-	_sync_pit_card(state, asks)
+	if state != _stage_seen:
+		_stage_seen = state
+		table_screen.hub.set_stage_state(state)
+	_sync_pit_card(state)
 	if block_picker != null:
 		_picker_hover = _picker_key_at(_part_pointer()) if live else -1
 		block_picker.seat(state, false, _picker_hover)
 
-## Die Chancentafel: der gezeigte Stand; zeigt die liegende Hand auf SELTENHEIT, daneben der Stand nach ihr.
-func _sync_odds(state: Dictionary, hard := false) -> void:
-	if table_screen == null or table_screen.odds_window == null or not state.has("odds"):
+## Der Turm zeigt immer den GEBUCHTEN Stand; während er Belege abspielt, führt er sich selbst, beim Kassieren steht er still.
+func _sync_tower(live: bool, hard := false) -> void:
+	if tower == null or run == null or ((_assign_running or phase == Phase.PAYOUT) and not hard):
 		return
-	var preview := {}
-	if _bar_hover == Stage.RARITY and not hard:
-		var receipt: Dictionary = table_screen.stage_bars.preview_of(_bar_hover).get("receipt", {})
-		if bool(receipt.get("completed", false)):
-			preview = {"odds": receipt["odds"], "rise": receipt["rise_chance"]}
-	table_screen.odds_window.seat(state["odds"], float(state["rise_chance"]), preview, hard)
+	_tower_hover = {}
+	if live and not _pit_screen_covered() and not camera_rig.is_animating:
+		var camera := get_viewport().get_camera_3d()
+		var mouse := _part_pointer()
+		_tower_hover = tower.hit(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
+		if _tower_hover.has("prize"):
+			_tower_hover["name"] = StageText.piece_title(run.stage.tower.rows[_tower_hover["row"]]["prizes"][_tower_hover["prize"]])
+	var state := run.stage_state()
+	tower.seat({"tower": state["tower"], "chain": state["chain"], "offer": state["offer"], "choice": state["choice"],
+		"measure": state["measure"], "preview": _hand_preview, "hover": _tower_hover}, hard)
 
-## Die Karte auf dem Grubenboden: an welchen Balken mit der Hand, wirklich beenden?
-func _sync_pit_card(state: Dictionary, asks: bool) -> void:
+## Klick auf eine angebotene Breite (true = verbraucht).
+func _try_tower_click(screen_pos: Vector2) -> bool:
+	if tower == null or run == null or run.width_offer().size() < 2 or not camera_rig.takes_input() or not _stage_pointer_live():
+		return false
+	var camera := get_viewport().get_camera_3d()
+	var spot := tower.hit(camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos))
+	if not spot.has("offer"):
+		return false
+	_sfx(&"ui_click" if run.choose_width(int(spot["offer"])) else &"ui_denied")
+	return true
+
+## Die Chancentafel: der gezeigte Stand.
+func _sync_odds(state: Dictionary, hard := false) -> void:
+	if table_screen != null and table_screen.odds_window != null and state.has("odds"):
+		table_screen.odds_window.seat(state["odds"], hard)
+
+## Die Karte auf dem Grubenboden: wirklich beenden?
+func _sync_pit_card(state: Dictionary) -> void:
 	if phase == Phase.SCORING:
 		return  # die Zählung führt die Gesamtzahl
-	var card := {}
-	var value := 0.0
-	if asks and not _takes.is_empty() and not _bar_values.is_empty():
-		var preview: Dictionary = _bar_values[_bar_hover] if _bar_hover >= 0 else {}
-		value = StageText.hand_points(preview) if not preview.is_empty() else float(_takes[COUNT_BAR]["free"])
-		card = StageText.pit_card(state, _bar_hover, preview)
-	elif _finish_asking:
-		card = StageText.finish_card(state)
+	var card := StageText.finish_card(state) if _finish_asking else {}
 	var total := table_screen.pit_total
 	if card.is_empty():
 		if total.visible:
 			table_screen.ask_pit_total({}, 0.0)
 		return
-	if not total.visible or total.value != value or total.question != String(card["question"]) or total.tone != String(card["tone"]):
-		table_screen.ask_pit_total(card, value)
+	if not total.visible or total.question != String(card["question"]) or total.tone != String(card["tone"]):
+		table_screen.ask_pit_total(card, 0.0)
 
-## Dürfen Balken und Block-Wähler den Zeiger lesen?
+## Darf der Block-Wähler den Zeiger lesen?
 func _stage_pointer_live() -> bool:
 	return camera_rig != null and camera_rig.mode != CameraRig.Mode.TITLE and not log_open \
-		and not _part_install_forced() and not _pack_choice_modal() and not _pot_holding and not _pit_choice_open() \
-		and not _offer_open()
+		and not _part_install_forced() and not _pack_choice_modal() and not _pot_holding and not _pit_choice_open()
 
 func _picker_key_at(screen_pos: Vector2) -> int:
 	if block_picker == null:
@@ -11279,18 +11081,6 @@ func _preselect_block() -> void:
 			_last_block = block
 			return
 
-## Klick auf einen Balken, der die Hand nehmen kann (true = verbraucht).
-func _try_bar_click(screen_pos: Vector2) -> bool:
-	if table_screen == null or not _stage_pointer_live() or _assign_running:
-		return false
-	return table_screen.stage_bars.click_at(_screen_pixel(screen_pos))
-
-## Die gezählte Hand geht an diesen Balken, endgültig.
-func _on_bar_chosen(i: int) -> void:
-	if run != null and phase == Phase.ASSIGN and not _takes.is_empty() and run.stage.can_take(i):
-		_sfx(&"pack_confirm")
-		_take_hand(i)
-
 func _cancel_finish_question() -> bool:
 	if not _finish_asking:
 		return false
@@ -11304,16 +11094,6 @@ func _can_finish() -> bool:
 ## Früher zählt der zweite Druck auf BEENDEN nicht: ein Doppelklick soll keine Etappe kosten.
 const FINISH_ARM_MS := 450
 var _finish_asked_ms := 0
-
-## Der Wechsel des Viertels im Hub, zwischen Kassieren und Angebot; ein Klick springt ans Ende.
-func _quarter_hold(launched: GameRun) -> void:
-	if not _quarter_due():
-		return
-	_quarter_shown = run.quarter_levels.size()
-	_sync_stage()
-	_sfx(&"round_commit")
-	while _payout_alive(launched) and table_screen.hub.quarter_turning():
-		await get_tree().process_frame
 
 ## BEENDEN: sind noch Hände übrig, beendet erst der zweite Druck.
 func _press_finish() -> void:
@@ -11337,40 +11117,26 @@ func _finish_now() -> void:
 	_sfx(&"round_commit")
 	_on_stage_won(win)
 
-## Was die GEZÄHLTE Hand an jedem Balken brächte (vor dem NEHMEN nichts); die Punkte stehen in _takes fest.
-func _refresh_bar_values() -> void:
-	_bar_values = []
-	_bar_dimmed = []
-	if run == null or not run.stage_running():
+## Was die liegende Auswahl in den Turm schriebe: nur der Wert ihres Lichts, die Krits verrät erst die Zählung.
+func _refresh_preview() -> void:
+	_hand_preview = {}
+	if run == null or not run.stage_running() or not has_rolled_current_hand or _hand_taken() or _take_preview_key == "" \
+			or _take_preview_key == DiceScoring.NO_HAND:
 		return
-	for take in _takes:
-		var facts: Dictionary = (take["facts"] as Dictionary).duplicate()
-		facts["combo"] = take["key"]
-		if run.boot_mutes():
-			facts["boot_mult"] = take["mult"]
-		var preview := run.preview_assign(int(take["bar"]), float(take["total"]), facts)
-		if not preview.is_empty():
-			preview.merge({"free": take["free"], "broken": take["broken"], "hidden": (take["hidden"] as Array).size(),
-				"facts": facts, "key": take["key"]})
-		_bar_values.append(preview)
-		_bar_dimmed.append(take["hidden"] if String(take["key"]) != "" else _visible_pit_slots())
+	_hand_preview = run.preview_hand(_combo_value(_take_preview_key)).get("receipt", {})
 
-## Punkte einer Auswahl an Balken bar ohne seine Regeln.
-func _free_score(slots: Array[int], bar: int) -> float:
-	var materials := _rolled_materials()
-	var values: Array[int] = []
-	var chosen: Array[String] = []
-	for s in slots:
-		values.append(dice.values[s])
-		chosen.append(materials[s])
-	var ctx := _score_ctx_for_slots(slots)
-	ctx.merge(run.bar_score_ctx(bar, false), true)
-	return float(DiceScoring.best_hand(values, run.charm_ids(), run.first_hand(bar), chosen, run.scoring_parts(), ctx)["score"])
+## Reißt diese Hand eine Reihe ab oder besiegt sie den Boss? Dann verschmilzt sie überheiß.
+func _hand_tears(total: float) -> bool:
+	var receipt: Dictionary = run.preview_hand(total).get("receipt", {})
+	return int(receipt.get("torn", 0)) > 0 or bool(receipt.get("beaten", false))
 
-## Füllt diese Hand an Balken bar etwas? Dann verschmilzt sie überheiß.
-func _hand_clears(total: float, bar: int) -> bool:
-	var receipt: Dictionary = run.preview_assign(bar, total).get("receipt", {})
-	return int(receipt.get("sections", 0)) > 0
+## So viele Punkte reißen eine leere Reihe der laufenden oder nächsten Etappe ab.
+func _row_points() -> float:
+	if run.at_boss():
+		return pow(2.0, run.stage.chain.length - run.stage.chain.gold - 1)
+	if run.stage_running():
+		return pow(2.0, run.stage.tower.width - 1)
+	return pow(2.0, int(Stage.WIDTHS[run.current_quarter() - 1][0]) - 1)
 
 ## Hält gebuchtes Geld zurück, bis sein Licht ankommt.
 func _hold_receipt() -> void:
@@ -11387,231 +11153,145 @@ func _assign_wait(seconds: float, launched: GameRun) -> bool:
 		left -= get_process_delta_time()
 	return _assign_alive(launched)
 
-## Zuteilungen (gebucht): die Gesamtzahl fährt als Licht in ihren Balken, dann läuft der Zeitplan ihrer Schritte
-## (AssignTimeline): Füllen, Rutschen, Enthüllen, je Level schneller. from_pit = false: kein Licht aus der Grube (0
-## Punkte, Galgenfrist).
-func _play_assignments(receipts: Array[Dictionary], win: Dictionary, lost: String, from_pit: bool) -> void:
+## Gebuchte Belege einer Hand: der Turm spielt einen nach dem anderen, dann endet die Hand.
+func _play_pours(pours: Array, win: Dictionary, lost: String) -> void:
 	phase = Phase.SCORING
 	_assign_running = true
 	_assign_skip = false
 	var launched := run
-	_withhold_booked(receipts)
-	if from_pit:
-		var travel := table_screen.assign_comet(int(receipts[0]["bar"]))
-		# Was Charms weiterleiten, fährt zugleich in seinen Balken.
-		for receipt in receipts:
-			for id: String in receipt.get("by", []):
-				_flash_charm_and_pad(run.charm_ids().find(id))
-			if receipt.has("by"):
-				travel = maxf(travel, table_screen.assign_comet(int(receipt["bar"])))
-		if not await _assign_wait(travel, launched):
+	_hold_arrivals(pours)
+	# Die Zahl verläßt das Glas und schreibt sich in die unterste Reihe.
+	table_screen.ask_pit_total({}, 0.0)
+	table_screen.reset_pit_score()
+	for receipt: Dictionary in pours:
+		if String(receipt.get("by", "")) != "":
+			_flash_charm_and_pad(run.charm_ids().find(receipt["by"]))
+		_pour = receipt
+		var time := tower.play(receipt) if tower != null else 0.0
+		if not await _assign_wait(time, launched):
 			return
-	else:
-		table_screen.ask_pit_total({}, 0.0)
-	if round_blind_hand == 0 and run.stage.sections_filled() > 0:
-		round_blind_hand = run.hands_taken
-	var plan := AssignTimeline.plan(receipts)
-	var events: Array[Dictionary] = plan["events"]
-	var clock := 0.0
-	var next := 0
-	while clock < float(plan["end"]) and not _assign_skip:
-		while next < events.size() and clock >= float(events[next]["at"]):
-			_play_assign_event(events[next])
-			next += 1
-		await get_tree().process_frame
-		if not _assign_alive(launched):
-			return
-		clock += get_process_delta_time()
-	# Was ein Ruckler übersprang, kommt nach; vom Klick bleibt nur der Ruf.
-	for event in events.slice(next):
-		if not _assign_skip:
-			_play_assign_event(event)
-		elif event["do"] == AssignTimeline.GOAL:
-			_shout_goal()
-	for receipt in receipts:
+		if _assign_skip:
+			tower.settle_hard()
+		if round_blind_hand == 0 and int(receipt["torn"]) > 0:
+			round_blind_hand = run.hands_taken
 		var flyers: Array[Dictionary] = []
 		flyers.assign(receipt["flyer"])
-		_play_bar_charm_payouts(flyers)
+		_play_tower_charm_payouts(flyers)
 	if win.is_empty():
-		_release_pot_money()
-	_ware_due.clear()
-	_stage_held = {}
-	_assign_pace(1.0)
-	_sync_stage()
-	table_screen.stage_bars.settle_hard()
-	if _assign_skip:
-		_loot_show_hard()
-		_sync_bar_ware(true)
-	_loot_held.clear()
-	_loot_secret.clear()
-	_loot_splits.clear()
-	_assign_running = false
+		_release_pot_money(table_screen.world_to_pixel(tower.global_position))
+	while _assign_alive(launched) and not _assign_skip and bit_flight != null and bit_flight.animating():
+		await get_tree().process_frame
+	if not _assign_alive(launched):
+		return
+	_arrivals_hard()
 	_finish_hand(win, lost)
 
-## Ein Ereignis des Zeitplans.
-func _play_assign_event(event: Dictionary) -> void:
-	match String(event["do"]):
-		AssignTimeline.FILL:
-			_assign_pace(float(event["pace"]))
-			if int(event["bar"]) == Stage.CENTER:
-				_ware_due.assign(event["due"])
-			table_screen.stage_bars.play_step(int(event["bar"]), event["view"], float(event["time"]))
-			_sync_bar_ware()
-			if bool(event["full"]) or not (event["due"] as Array).is_empty():
-				score_audio.on_level(int(event["nth"]))
-		AssignTimeline.GOAL:
-			_shout_goal()
-		AssignTimeline.RAISE:
-			table_screen.stage_bars.flash_bar(Stage.AMOUNT)
-			_sfx(&"round_commit")
-		AssignTimeline.SEND:
-			_assign_pace(float(event["pace"]))
-			_send_ware(int(event["section"]))
-		AssignTimeline.DROP:
-			if pot_loot != null:
-				pot_loot.pace = float(event["pace"])
-			_drop_held_loot(event["items"], event["splits"])
-		AssignTimeline.KNOWN:
-			_loot_secret = _without(_loot_secret, event["items"])
-		AssignTimeline.BOOK:
-			_stage_held = {}
+## Was die Belege bringen, fehlt dem Hub, bis es dort landet.
+func _hold_arrivals(pours: Array) -> void:
+	_bits_sent = 0
+	_bits_due = 0
+	_icons_due = 0
+	for receipt: Dictionary in pours:
+		_bits_due += int(receipt["bits"])
+		_icons_due += (receipt["items"] as Array).size()
+	_bits_held = _bits_due
+	_pot_shown = run.pot_state()
+	if boss_board != null:
+		boss_board.hold(_bits_due)
 
-## Tempo der Wanne; bei 1 auch das der Grube.
-func _assign_pace(pace: float) -> void:
-	if bar_ware != null:
-		bar_ware.pace = pace
-	if pot_loot != null and pace >= 1.0:
-		pot_loot.pace = 1.0
+## Alles Verdiente ist im Hub, der Stand ist der gebuchte.
+func _arrivals_hard() -> void:
+	_pour = {}
+	_icons_due = 0
+	_bits_due = 0
+	if bit_flight != null:
+		bit_flight.settle_hard()
+	if boss_board != null:
+		boss_board.arrive(_bits_held)
+	_bits_held = 0
+	_stage_held = {}
+	_assign_running = false
+	_sync_stage()
 
-static func _without(list: Array[Dictionary], items: Array) -> Array[Dictionary]:
-	var gone := {}
-	for item: Dictionary in items:
-		gone[PotLootBody.key_of(item)] = true
-	return list.filter(func(item: Dictionary) -> bool: return not gone.has(PotLootBody.key_of(item)))
+## Eine Reihe (oder der Boss) ist ab: ihre Lampen fliegen ins Register, ihre Zeichen in die Beute der Etappe.
+func _on_row_torn(step: int, lamps: PackedVector3Array, _lit: PackedByteArray, prizes: PackedVector3Array) -> void:
+	if _pour.is_empty():
+		return
+	var torn: Dictionary = _pour if step == TowerBody.BOSS_STEP else _pour["steps"][step]
+	_sfx(&"round_commit")
+	score_audio.on_level(maxi(0, step))
+	_send_bits(lamps, int(torn["bits"]))
+	_send_icons(torn["items"], prizes)
+	# Ihr Geld kommt mit ihr, was sonst noch gebucht ist, am Ende (_release_pot_money).
+	if _pot_money_held and int(torn["money"]) > 0 and not lamps.is_empty():
+		_money_comet_origin = table_screen.world_to_pixel(lamps[lamps.size() / 2])
+		_show_money(_shown_money + int(torn["money"]))
+		_money_comet_origin = Vector2.INF
 
-## Gebuchte Beute bleibt ungesehen, bis ihr Licht sie bringt.
-func _withhold_booked(receipts: Array[Dictionary]) -> void:
-	_loot_held.clear()
-	for receipt in receipts:
-		for piece: Dictionary in receipt["pieces"]:
-			_loot_held.append(piece["item"])
-	_loot_secret = _loot_held.duplicate()
-
-## Das Ziel ist erreicht (gebucht): ein Wort über der Grube, die Fuge glüht golden.
-func _shout_goal() -> void:
+func _on_boss_beaten() -> void:
 	table_screen.spawn_word(table_screen.pit_window.position + table_screen.pit_window.size * Vector2(0.5, 0.45),
-		StageText.GOAL_WORD, CasinoStyle.GOLD_INTENSE, GOAL_WORD_SCALE, AssignTimeline.GOAL_HOLD)
+		StageText.BOSS_WON_WORD, CasinoStyle.GOLD_INTENSE, BOSS_WORD_SCALE, BOSS_WORD_HOLD)
 	table_screen.hub.flash_frame(CasinoStyle.GOLD_INTENSE)
 	if table_body != null:
 		table_body.celebrate(1.0)
 	_sfx(&"round_won")
 
-const GOAL_WORD_SCALE := 1.7
-const RARITY_WORD_SCALE := 0.9
-const RARITY_WORD_HOLD := 0.75
-const RARITY_WORD_LIFT := 1.3
+const BOSS_WORD_SCALE := 1.7
+const BOSS_WORD_HOLD := 1.3
 
-## Aus einem Rohling wird einer mehr: die Menge links hat gezahlt.
-func _on_loot_split(_item: Dictionary, _at: Vector3) -> void:
-	table_screen.stage_bars.flash_bar(Stage.AMOUNT)
-	_sfx(&"round_commit")
-
-func _on_loot_climbed(_item: Dictionary, tier: int, _at: Vector3) -> void:
-	score_audio.on_rarity_step(tier)
-
-## Ein Stück hat sich verwandelt: erst jetzt steht seine Seltenheit da, über ihm und an der Chancentafel.
-func _on_loot_revealed(item: Dictionary, at: Vector3) -> void:
-	if table_screen == null or run == null or phase == Phase.PAYOUT:
+func _send_bits(from: PackedVector3Array, count: int) -> void:
+	if bit_flight == null or boss_board == null or from.is_empty():
 		return
-	_loot_secret = _without(_loot_secret, [item])
-	var tier := int(item.get("tier", Pack.RARITY_COMMON))
-	# Im Eiltempo fallen zu viele: nur die besonderen bekommen ihr Wort.
-	if pot_loot.pace >= 0.5 or tier >= Pack.RARITY_RARE:
-		table_screen.spawn_word(table_screen.world_to_pixel(at + Vector3(RARITY_WORD_LIFT, 0.0, 0.0)),
-			Pack.rarity_name(tier).to_upper(), Pack.rarity_color(tier), RARITY_WORD_SCALE, RARITY_WORD_HOLD)
-	if table_screen.odds_window != null:
-		table_screen.odds_window.flash(tier)
+	var base := run.register() - _bits_due + _bits_sent
+	var start := PackedVector3Array()
+	var goal := PackedVector3Array()
+	for i in count:
+		start.append(from[i % from.size()])
+		goal.append(boss_board.bit_target(posmod(base + i, GameRun.BITS_PER_LAMP)))
+	_bits_sent += count
+	bit_flight.launch(start, goal, TableScreen.TRAIL_BASE_COLOR)
 
-## Die Ware von Abschnitt k verläßt die Wanne.
-func _send_ware(k: int) -> void:
+func _send_icons(items: Array, from: PackedVector3Array) -> void:
+	if bit_flight == null or items.is_empty() or from.is_empty():
+		return
+	var start := PackedVector3Array()
+	var goal := PackedVector3Array()
+	var first := run.pot.loot.size() - _icons_due
+	for i in items.size():
+		start.append(from[i % from.size()])
+		goal.append(table_screen.pixel_to_world(table_screen.hub.loot_target(first + i)))
+	bit_flight.launch_icons(items, start, goal)
+
+func _on_bit_landed(_index: int) -> void:
+	_bits_held = maxi(0, _bits_held - 1)
+	if boss_board != null:
+		boss_board.arrive(1)
+
+func _on_icon_landed(_index: int) -> void:
+	_icons_due = maxi(0, _icons_due - 1)
 	_sfx(&"pack_confirm")
-	_ware_due.erase(k)
-	if bar_ware != null:
-		bar_ware.send(k)
 
-## Die Stücke sind am Einlauf: ab jetzt liegen sie (gebucht) in der Grube.
-func _drop_held_loot(items: Array, splits: Dictionary) -> void:
-	_loot_held = _without(_loot_held, items)
-	_loot_splits.merge(splits)
-	_pot_shown = _pot_view()
+func _setup_boss_board() -> void:
+	if boss_board == null:
+		boss_board = BossBoardBody.new()
+		boss_board.name = "BossBoard"
+		add_child(boss_board)
+	_sync_boss_board(true)
 
-## Die Zeremonie ist aus oder übersprungen: alles Verdiente liegt fertig da, die Wanne zeigt den gebuchten Stand.
-func _loot_show_hard() -> void:
-	_loot_held.clear()
-	_loot_secret.clear()
-	_loot_splits.clear()
-	_pot_shown = _pot_view()
-	if pot_loot != null and pot_floor != null:
-		pot_loot.seat(_pot_loot_state(), true)
-
-func _setup_bar_ware() -> void:
-	if bar_ware == null:
-		bar_ware = BarWareBody.new()
-		bar_ware.name = "BarWare"
-		add_child(bar_ware)
-	var rect := table_screen.stage_bars.well_rect()
-	bar_ware.setup(_world_rect(rect), table_screen.pixel_to_world(rect.position).y)
-
-func _setup_level_shaft() -> void:
-	if level_shaft == null:
-		level_shaft = LevelShaftBody.new()
-		level_shaft.name = "LevelShaft"
-		add_child(level_shaft)
-	var place := table_screen.hub.shaft_place()
-	level_shaft.setup(table_screen.pixel_to_world(place["center"]), float(place["unit"]) / table_screen.pixels_per_world(), table_screen.display_skin())
-
-## Der EINE Abgleich des Level-Schachts je Bild: Blöcke, Deckel und Loch nach dem, was die Hub-Seite zeigt.
-func _sync_level_shaft(hard := false) -> void:
-	if level_shaft == null or table_screen == null or table_screen.hub == null:
+## Der EINE Abgleich von Boss-Kette und Register je Bild: Platz, Stand und Loch nach dem, was die Hub-Seite zeigt; sie nennt
+## dafür die Zahlen, die gerade daliegen.
+func _sync_boss_board(hard := false) -> void:
+	if boss_board == null or table_screen == null or table_screen.hub == null or table_screen.hub.home == null:
 		return
-	level_shaft.seat(table_screen.hub.shaft_state(), hard)
-	if level_shaft.hole_open():
-		var place := table_screen.hub.shaft_place()
-		var radius: float = place["radius"]
-		table_screen.set_pit(TableScreen.PIT_LEVELS, Rect2((place["center"] as Vector2) - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), radius)
+	var hub := table_screen.hub
+	hub.home.far = not (camera_rig.mode in [CameraRig.Mode.HUB, CameraRig.Mode.OVERVIEW])
+	boss_board.setup(hub.board_place(), table_screen.pixel_to_world)
+	boss_board.seat(hub.board_state(), hard)
+	hub.home.set_board(boss_board.shown())
+	if boss_board.hole_open():
+		table_screen.set_pit(TableScreen.PIT_REGISTER, boss_board.hole(), 0.0)
 	else:
-		table_screen.clear_pit(TableScreen.PIT_LEVELS)
-
-## Ein Display-Rechteck in Welt (x = Bild-hoch, y = Bild-breit).
-func _world_rect(rect: Rect2) -> Rect2:
-	var a := table_screen.pixel_to_world(rect.position)
-	var b := table_screen.pixel_to_world(rect.end)
-	return Rect2(Vector2(a.x, a.z), Vector2.ZERO).expand(Vector2(b.x, b.z))
-
-## Der EINE Abgleich der Wanne je Bild: Loch und Ware nach dem Durchgang, den der Balken zeigt.
-func _sync_bar_ware(hard := false) -> void:
-	if bar_ware == null or run == null or not table_screen.stage_bars_placed():
-		return
-	var bars := table_screen.stage_bars
-	var state := bars.well_state()
-	var open := bars.well_open()
-	if open != table_screen.pit_open(TableScreen.PIT_BAR):
-		table_screen.set_bar_well(open)
-	if not open:
-		bar_ware.seat({"open": false}, hard)
-		return
-	var bar: Dictionary = state["bars"][Stage.CENTER]
-	var wares: Array = []
-	for k in (bar["kinds"] as Array).size():
-		var slot: Dictionary = bar["kinds"][k]
-		var here := not slot.is_empty() and (_ware_due.has(k) or not bool(slot["paid"]))
-		# Ohne die Etappe im Schlüssel: die Ware gehört dem Durchgang, und der überlebt sie.
-		wares.append({"key": "%d:%d:%d" % [run.get_instance_id(), int(bar["runs"]), k],
-			"kind": slot["kind"], "count": int(slot["count"])} if here else {})
-	var cells: Array[Rect2] = []
-	for cell in bars.well_cells(int(bar["sections"])):
-		cells.append(_world_rect(cell))
-	bar_ware.seat({"open": true, "cells": cells, "wares": wares}, hard)
+		table_screen.clear_pit(TableScreen.PIT_REGISTER)
 
 ## Das Ende jeder Hand: verloren, gewonnen oder die nächste.
 func _finish_hand(win: Dictionary, lost: String) -> void:
@@ -11629,7 +11309,7 @@ func _finish_hand(win: Dictionary, lost: String) -> void:
 
 var _lost_skip := false
 
-## Die Niederlage steht erst am Balken, dann übernehmen Wahlen oder Ende-Karte.
+## Die Niederlage steht erst an der Kette, dann übernehmen Wahlen oder Ende-Karte.
 func _on_run_lost() -> void:
 	phase = Phase.GAME_OVER
 	_book_run_end(false)
@@ -11649,47 +11329,38 @@ func _end_hold(left: float) -> void:
 ## Der harte Weg der Etappe (Laufwechsel): kein Licht, keine Frage, alles auf dem gebuchten Stand.
 func _stage_hard() -> void:
 	_stage_held = {}
-	_quarter_shown = run.quarter_levels.size() if run != null else 0
 	_stage_seen = {}
-	_offer_seen = []
-	_hub_seen = []
-	_takes = []
-	_bar_values = []
-	_bar_dimmed = []
+	_taken = {}
+	_hand_preview = {}
 	_finish_asking = false
-	if dice != null:
-		dice.set_dimmed([] as Array[int])
-	_assign_running = false
 	_assign_skip = true
-	_ware_due.clear()
-	_assign_pace(1.0)
 	_last_block = -1
-	if table_screen != null and table_screen.stage_bars != null:
-		table_screen.stage_bars.offer([])
-		table_screen.stage_bars.settle_hard()
-		_sync_bar_ware(true)
+	_pour = {}
+	_icons_due = 0
+	_bits_due = 0
+	_assign_running = false
+	if bit_flight != null:
+		bit_flight.settle_hard()
+	_bits_held = 0
+	if tower != null:
+		_sync_tower(false, true)
+		tower.settle_hard()
 	if block_picker != null:
 		block_picker.settle_hard()
 
 const WON_HOLD := 2.6
 
-## Das letzte Viertel ist geschafft: gebucht wird sofort, der Tisch feiert, am Hub ziehen die letzten Level in den Schacht, dann
-## kommt die Ende-Karte. Nichts zahlt mehr.
+## Der letzte Boss ist besiegt: gebucht wird sofort, der Tisch feiert am Hub, dann kommt die Ende-Karte. Nichts zahlt mehr.
 func _on_run_won() -> void:
 	phase = Phase.GAME_OVER
 	_book_run_end(false)
 	_sync_editing_lock()
 	_sfx(&"round_won")
+	_release_pot_money()
 	if table_body != null:
 		table_body.celebrate(1.0)
-	var launched := run
 	camera_rig.zoom_to(CameraRig.Mode.HUB)
-	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
-	if run != launched or phase != Phase.GAME_OVER:
-		return
-	_quarter_shown = run.quarter_levels.size()
-	_sync_stage()
-	await _end_hold(WON_HOLD + table_screen.hub.quarter_time())
+	await _end_hold(CameraRig.ZOOM_DURATION + WON_HOLD)
 
 ## Die Etappe ist gewonnen (gebucht): erst zahlen die Charms, dann wird die Beute genommen und kassiert. Reihenfolge wie RoundEngine.finish.
 func _on_stage_won(win: Dictionary) -> void:
@@ -11715,7 +11386,7 @@ func _on_stage_won(win: Dictionary) -> void:
 			return
 	var ids := run.charm_ids()
 	if table_body != null:
-		table_body.celebrate(1.0 if bool(win["goal_stage"]) else 0.6)
+		table_body.celebrate(1.0 if bool(win["boss"]) else 0.6)
 	camera_rig.zoom_out()
 	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
 	if not _payout_alive(launched):
@@ -11747,14 +11418,10 @@ func _on_stage_won(win: Dictionary) -> void:
 	await _cash_out(launched)
 	if not _payout_alive(launched):
 		return
-	await _quarter_hold(launched)
-	if not _payout_alive(launched):
-		return
 	if ExpansionRig.ENABLED:
 		await _stage_choice_hold()
 		if not _payout_alive(launched):
 			return
-	await _offer_hold(launched)
 	if _payout_alive(launched):
 		_open_shop()
 
@@ -11793,114 +11460,6 @@ func _cash_out(launched: GameRun) -> void:
 	payout_ledger.visible = false
 	payout_ledger.modulate.a = 1.0
 
-# --- Das ANGEBOT nach dem Kassieren ---
-
-var offer_view: OfferView
-## Was der Spieler auf der Seite gedrückt hat: {index (−1 = nichts), block, declined}, dazu booked nach der Buchung;
-## {} = kein Angebot steht offen.
-var _offer_page: Dictionary = {}
-## So lange steht der Tisch nach der Buchung: Essenz, Stempel oder Geld reisen noch.
-const OFFER_LINGER := 1.0
-
-func _offer_open() -> bool:
-	return not _offer_page.is_empty()
-
-func _offer_alive(launched: GameRun) -> bool:
-	return _payout_alive(launched) and _offer_open()
-
-## Die Seite steht modal, bis eine Karte gebucht oder abgelehnt ist; gepollt wie _cash_out.
-func _offer_hold(launched: GameRun) -> void:
-	if run.offer.is_empty():
-		return
-	if offer_view == null:
-		run.decline_offer()
-		return
-	_offer_page = {"index": -1, "block": -1, "declined": false}
-	offer_view.set_offer(run.offer, {"blocks": range(run.block_count()).map(run.block_givable)})
-	table_screen.hub.fade_page_in(offer_view)
-	if camera_rig.mode != CameraRig.Mode.HUB or camera_rig.free_camera:
-		camera_rig.zoom_to(CameraRig.Mode.HUB)
-	while _offer_alive(launched):
-		if bool(_offer_page["declined"]):
-			_sfx(&"ui_click")
-			run.decline_offer()
-			break
-		var index := int(_offer_page["index"])
-		if index < 0:
-			await get_tree().process_frame
-			continue
-		_offer_page["index"] = -1
-		if await _take_offer(index, int(_offer_page["block"]), launched):
-			break
-	if not _offer_alive(launched):
-		return
-	table_screen.hub.fade_page_out(offer_view)
-	await get_tree().create_timer(HubView.PAGE_FADE + 0.05).timeout
-	if _payout_alive(launched):
-		_offer_hard()
-
-## Nimmt eine Karte; false = Abbruch, gebucht ist nichts und die Seite steht noch.
-func _take_offer(index: int, block: int, launched: GameRun) -> bool:
-	var card: Dictionary = run.offer["cards"][index]
-	var leaves := -1
-	if RunOffer.needs_charm(run, String(card["id"])):
-		var worth := func(i: int) -> String: return "+$%d" % run.charm_sell_value(i)
-		leaves = await _pick_leaving_charm(worth, func(i: int) -> String: return "HERGEBEN " + worth.call(i),
-			func(_i: int) -> bool: return true)
-		if not _offer_alive(launched):
-			return true
-		if leaves < 0:
-			_end_charm_pick(CameraRig.Mode.HUB)
-			return false
-	var disk := charm_row.release_disk(leaves) if leaves >= 0 else null
-	if leaves >= 0:
-		_money_comet_origin = _charm_anchor_px(leaves)
-	var receipt := run.book_offer(index, leaves, block)
-	_money_comet_origin = Vector2.INF
-	if receipt.is_empty():
-		_sfx(&"ui_denied")
-		if disk != null:
-			disk.queue_free()
-			_on_charms_changed()  # die Reihe baut sie wieder auf
-		_end_charm_pick(CameraRig.Mode.HUB)
-		return false
-	_sfx(&"pack_confirm")
-	# Die Heimseite zeigt, was sich ändert; modal bleibt es, bis alles angekommen ist.
-	_offer_page["booked"] = true
-	table_screen.hub.fade_page_out(offer_view)
-	if disk != null:
-		_eject_charm_disk(disk)
-	var uid := int(receipt["uid"])
-	var pack := run.pack_by_uid(uid) if uid >= 0 else null
-	if pack != null:
-		_fly_pack_to_store(table_screen.workshop_window, uid, table_screen.world_to_pixel(_hub_center()), StampStick.tint_of(pack))
-	# Ein Projektor kommt oder geht: das sieht man an der Reihe.
-	var moved := int(receipt["projector"]) != 0
-	if moved and camera_rig.mode != CameraRig.Mode.CHARMS:
-		camera_rig.zoom_to(CameraRig.Mode.CHARMS)
-	await get_tree().create_timer(CHARM_SWAP_HOLD if moved else OFFER_LINGER).timeout
-	if run == launched:
-		_charm_pick = {}
-	return true
-
-## Der harte Weg: die Seite ist zu, keine Wahl steht mehr offen.
-func _offer_hard() -> void:
-	_offer_page = {}
-	if offer_view != null:
-		offer_view.clear()
-		offer_view.visible = false
-		offer_view.modulate.a = 1.0
-
-## Modal: Zeiger und Linksklick gehen an die Seite, der Rechtsklick nur von der Block-Wahl zurück.
-func _handle_offer_input(event: InputEvent) -> void:
-	if _offer_page.has("booked"):
-		return
-	if event is InputEventMouse and _forward_screen_mouse(event):
-		return
-	var button := event as InputEventMouseButton
-	if event.is_action_pressed("ui_cancel") or (button != null and button.pressed and button.button_index == MOUSE_BUTTON_RIGHT):
-		offer_view.back()
-
 ## Der Laden öffnet: vor Etappe 1 und nach jeder gewonnenen.
 func _open_shop(travel := CameraRig.ZOOM_DURATION, ease_mode := Tween.EASE_IN_OUT) -> void:
 	phase = Phase.SHOP
@@ -11909,7 +11468,6 @@ func _open_shop(travel := CameraRig.ZOOM_DURATION, ease_mode := Tween.EASE_IN_OU
 	# Sind alle Würfel daheim, hebt die Plattform den Träger heraus.
 	_play_tray_return()
 	camera_rig.zoom_to(CameraRig.Mode.SHOP, travel, ease_mode)
-	_quarter_shown = run.quarter_levels.size()
 	_open_side_bet_betting()
 	charm_shop.open()
 
@@ -11984,26 +11542,15 @@ func _reset_stage_tally() -> void:
 	discarded_faces = []
 	hand_note = ""
 
-## Debug: eine Hand füllt den Balken mit den wenigsten Durchgängen bis zum Rand.
-func _on_debug_fill_bar() -> void:
-	if run == null or phase != Phase.IDLE or has_rolled_current_hand or not run.stage_running():
-		_sfx(&"ui_denied")
-		return
-	_preselect_block()
-	var bar := Stage.CENTER
-	for i: int in [Stage.AMOUNT, Stage.RARITY]:
-		if int(run.stage.bars[i]["runs"]) < int(run.stage.bars[bar]["runs"]):
-			bar = i
-	_book_hand(float(run.stage.bars[bar]["goal"]) - float(run.stage.bars[bar]["points"]), "", bar)
-
-const DEBUG_LEVELS := 5
-
 ## Die Debug-Tasten am Stand des Laufs antworten im Laden und zwischen den Händen.
 func _debug_stage_live() -> bool:
 	var live := run != null and (phase == Phase.SHOP or (phase == Phase.IDLE and not has_rolled_current_hand))
 	if not live:
 		_sfx(&"ui_denied")
 	return live
+
+func _tower_value() -> float:
+	return run.stage.chain.value if run.at_boss() else run.stage.tower.value
 
 func _on_debug_add_stage() -> void:
 	if not _debug_stage_live():
@@ -12013,36 +11560,31 @@ func _on_debug_add_stage() -> void:
 		_save_prestige()
 	run.debug_add_stage()
 
-func _on_debug_add_levels() -> void:
+func _on_debug_add_bits() -> void:
 	if _debug_stage_live():
-		run.debug_add_levels(DEBUG_LEVELS)
+		run.debug_add_bits(HubView.DEBUG_BITS)
 
-## Debug: beendet die Etappe; in der Ziel-Etappe füllt vorher eine Hand die Mitte bis zum Ziel.
+## Debug: beendet die Etappe; einen Boss besiegt vorher eine Hand.
 func _on_debug_win_stage() -> void:
 	if run == null or phase != Phase.IDLE or has_rolled_current_hand or not run.stage_running():
 		_sfx(&"ui_denied")
 		return
-	while run.stage_running() and not run.stage.secured():
-		_hold_receipt()
+	if run.at_boss():
 		_preselect_block()
-		if run.book_hand(run.stage.points_needed(), "", Stage.CENTER).is_empty():
-			break
-	if run.can_finish_stage():
-		_finish_now()
-	elif run.stage.phase == Stage.Phase.WON:
-		_on_stage_won(run.last_win)
+		_book_hand(maxf(0.0, _row_points() - _tower_value()), "")
 	else:
-		_finish_hand({}, run.stage.lost_reason(run.hands_left()))
+		_finish_now()
+
 #endregion
 
-# --- Die BEUTE unter dem Glasboden der Grube --------------------------------------
-# GameRun bucht; der Körper zeigt _pot_shown, den Stand bis zur nächsten Zeremonie: Neues fällt mit seinem Licht,
-# Fortes rutscht in den Abfluß (Fumble); am Etappenende bucht das Nehmen alles, die Zeremonie zeigt es nur.
+# --- Der Schacht der Grube und das KASSIEREN der Beute -----------------------------
+# GameRun bucht; während der Etappe bleibt die Beute ein Lichtzeichen, in der Grube liegt nichts. Am Etappenende bucht das
+# Nehmen alles, die Zeremonie zeigt es nur: die Zeichen steigen übers Glas und werden dort zu Körpern.
 
 var pot_floor: PotFloorBody
-## Die Beute auf dem Boden der Grube und beim Nehmen als Reihen auf dem Glas.
+## Die Beute beim Nehmen als Reihen auf dem Glas.
 var pot_loot: PotLootBody
-## Stand der Zeremonie des Nehmens ({} = keine): {loot, shelf, plan}; der Körper liest ihn.
+## Stand der Zeremonie des Nehmens ({} = keine): {shelf, plan}; der Körper liest ihn.
 var _pot_take: Dictionary = {}
 ## Gebuchte Stempel des Nehmens, die noch nicht ins Lager geflogen sind.
 var _pot_withheld: Array[int] = []
@@ -12054,16 +11596,16 @@ var pit_keys: Array[PitKeyBody] = []
 ## Der ganze Schacht der Grube in Display-Pixeln: das Glas darüber ist ein Bildschirm bis an den Rahmen.
 var _pit_screen_px := Rect2()
 
-## Die Fläche für Karten auf dem Grubenboden: der ganze eckige Schacht, nicht nur die Mulde.
+## Die Fläche für Karten auf dem Glas: der ganze Schacht.
 func _pit_screen_rect() -> Rect2:
 	if _pit_screen_px.has_area():
 		return _pit_screen_px
 	return Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
 
-## Liegt eine Karte über dem ganzen Schacht? Dann weichen Lampen, Zähler und Tasten.
+## Liegt eine Karte über dem ganzen Schacht? Dann weichen Zähler und Tasten.
 func _pit_screen_covered() -> bool:
 	return _pit_choice_open()
-## Die Fumble-Lampen auf dem oberen Rahmen.
+## Die Lampen der Wahlen nach dem Lauf auf dem oberen Rahmen (geparkt).
 var pit_rail: PitRailBody
 var _pot_shown: Dictionary = {}
 ## Neue Projektoren der Beute, die noch nicht an ihren Port geflogen sind.
@@ -12073,7 +11615,8 @@ var _pot_skip := false
 var _pot_holding := false
 const POT_ENERGY_LIGHTS := 6
 const POT_LIGHT_GAP := 0.08
-const POT_DIM_DICE := 1.0
+const POT_DIM_DICE := 0.17
+const POT_DIM_COUNT := 1.0
 ## Nach dem Nehmen bleibt die Kamera so lange an der Grube.
 const POT_TAKE_HOLD := 1.6
 ## So lange steht eine Gruppe auf dem Glas, bevor sie geht.
@@ -12123,35 +11666,30 @@ func _try_pit_key_click(screen_pos: Vector2) -> bool:
 		_pit_key_buttons()[i].pressed.emit()
 	return true
 
-## Der EINE Abgleich je Bild: Boden und Beute unter dem Glas, Lampen auf dem Rahmen.
+## Der EINE Abgleich je Bild: Glas, Schacht und die Beute beim Nehmen.
 func _sync_pot() -> void:
 	if run == null or pot_floor == null or pit_rail == null:
 		return
 	var dice_lie := has_rolled_current_hand or phase == Phase.ROLLING or phase == Phase.SCORING
-	pot_floor.set_dim(POT_DIM_DICE if dice_lie and not _assign_running else 0.0)
+	var counts := table_screen.count_view.running() or (table_screen.pit_total.visible and not _assign_running)
+	pot_floor.set_dim(POT_DIM_COUNT if counts else (POT_DIM_DICE if dice_lie and not _assign_running else 0.0))
 	pot_floor.set_dice(_dice_over_pit())
-	# Liegt eine Karte oder Wahl auf dem Boden, deckt das Glas ganz: sonst liest sie sich über der Beute nicht.
-	var covered := _pit_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit() or table_screen.pit_total.visible or table_screen.count_view.running() \
+	# Liegt eine Karte oder Wahl auf dem Glas, deckt es ganz: sonst liest sie sich über dem Turm nicht. Gezählt wird ÜBER dem
+	# Turm: die Zahl läuft danach in ihn hinein.
+	var covered := _pit_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit() or table_screen.pit_total.question != "" \
 		or _pit_info_on_glass()
 	pot_floor.set_cover(covered or _part_install_forced())
 	pit_rail.seat(_rail_state())
-	pit_rail.visible = not _rig_choice_open()  # die Wahlen nach dem Lauf zählt er selbst
-	table_screen.set_counters_shown(not _pit_screen_covered() and not log_open and not table_screen.count_view.running())
-	# Der Hub nennt nur, was in der Grube schon enthüllt liegt.
-	table_screen.hub.set_loot((_pot_shown.get("loot", []) as Array).filter(func(item: Dictionary) -> bool: return item not in _loot_secret),
-		_fumble_price(_pot_shown.get("next_fumble", {})))
+	table_screen.set_counters_shown(not _pit_screen_covered() and not _pot_holding and not log_open and not table_screen.count_view.running())
+	table_screen.hub.set_loot(_pot_shown.get("loot", []), _icons_due)
 	if pot_loot != null:
 		pot_loot.seat(_pot_loot_state())
 		pot_loot.visible = not covered and not _part_install_forced()  # ihre hellen Ziffern stächen sonst durch die Karten
 
-func _rail_state() -> Dictionary:
-	if _run_choice_open():
-		return {"choices": RunChoiceView.lamps_of(prestige)}
-	return {"fumbles": _pot_shown.get("fumbles", 0), "free": run.free_throws_left() if run.stage_running() else -1,
-		"threat": has_rolled_current_hand and phase == Phase.IDLE and not log_open and not _reroll_slots().is_empty() \
-			and run.fumble_shield() == ""}
+func _rail_state() -> Array:
+	return RunChoiceView.lamps_of(prestige) if _run_choice_open() else []
 
-## Die sichtbaren Würfel über der Mulde (Welt): sie werfen Schatten in den Schacht.
+## Die sichtbaren Würfel über dem Schacht (Welt): sie werfen Schatten in den Schacht.
 func _dice_over_pit() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	if dice == null:
@@ -12163,38 +11701,15 @@ func _dice_over_pit() -> Array[Vector3]:
 func _pit_dice_lie() -> bool:
 	return dice != null and not dice.visible_slot_defs().is_empty()
 
-## Die gebuchte Beute ohne die Stücke, die noch nicht am Einlauf sind.
-func _pot_view() -> Dictionary:
-	if run == null:
-		return {}
-	var view := run.pot_state()
-	if not _loot_held.is_empty():
-		var held := {}
-		for item in _loot_held:
-			held[PotLootBody.key_of(item)] = true
-		view["loot"] = (view["loot"] as Array).filter(func(item: Dictionary) -> bool:
-			return not held.has(PotLootBody.key_of(item)))
-	return view
-
-## Was die Beute zeigt: am Boden der Stand unter dem Glas, beim Nehmen der Stand der Zeremonie.
+## Was die Beute zeigt: nur beim Nehmen etwas.
 func _pot_loot_state() -> Dictionary:
-	var state := {"half": pot_floor.half, "inlet": pot_floor.inlet_point(), "splits": _loot_splits}
-	if _pot_take.is_empty():
-		state["loot"] = _pot_shown.get("loot", [])
-		return state
-	state["loot"] = _pot_take["loot"]
-	state["shelf"] = _pot_take["shelf"]
-	state["plan"] = _pot_take["plan"]
-	return state
+	return {"half": pot_floor.half, "shelf": _pot_take.get("shelf", []), "plan": _pot_take.get("plan", [])}
 
 ## Der harte Weg (Laufwechsel): der Körper steht auf dem gebuchten Stand, nichts wartet.
 func _pot_hard() -> void:
 	_pot_skip = false
 	_pot_holding = false
-	_loot_held.clear()
-	_loot_secret.clear()
-	_loot_splits.clear()
-	_pot_shown = _pot_view()
+	_pot_shown = run.pot_state() if run != null else {}
 	# Laufwechsel: zurückgehaltene Stempel gehörten dem alten Lauf.
 	_pot_withheld.clear()
 	_pot_money_held = false
@@ -12207,11 +11722,11 @@ func _pot_hard() -> void:
 	if run != null:
 		_sync_odds(run.stage_state(), true)
 
-## Fumble (gebucht): die verlorenen Stücke fallen durch den Abfluß (die Beute läßt sie selbst los).
-func _play_pot_fumble(booking: Dictionary) -> void:
-	_pot_shown = _pot_view()
-	if pot_floor != null and not (booking.get("loot_lost", []) as Array).is_empty():
-		pot_floor.drain()
+## Fumble (gebucht): der Rand des Schachts glüht rot.
+func _play_pot_fumble() -> void:
+	_pot_shown = run.pot_state()
+	if pot_floor != null:
+		pot_floor.alarm()
 
 func _pot_alive(launched: GameRun) -> bool:
 	return run == launched and phase == Phase.PAYOUT and _pot_holding
@@ -12244,14 +11759,14 @@ func _pot_payout_hold() -> void:
 	camera_rig.zoom_to(CameraRig.Mode.PIT)
 	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
 	var settle := 2.0
-	while settle > 0.0 and pot_loot.animating() and _pot_alive(launched) and not _pot_skip:
+	while settle > 0.0 and tower.animating() and _pot_alive(launched) and not _pot_skip:
 		await get_tree().process_frame
 		settle -= get_process_delta_time()
 	if not _pot_alive(launched):
 		_pot_ceremony_hard()
 		return
 	var receipt := _book_pot_take()
-	_pot_take = {"loot": (receipt["loot"] as Array).duplicate(), "shelf": [], "plan": []}
+	_pot_take = {"shelf": [], "plan": []}
 	pot_loot.seat(_pot_loot_state(), true)
 	if not await _pot_take_show(receipt, launched):
 		return
@@ -12281,16 +11796,10 @@ func _pot_take_show(receipt: Dictionary, launched: GameRun) -> bool:
 				return false
 	return true
 
-## Diese Stücke steigen vom Boden aufs offene Glas; gesammeltes Geld nimmt seine Quellen mit.
+## Diese Zeichen steigen durchs offene Glas und werden darüber zu ihren Körpern.
 func _pot_raise(risen: Array, pace: float, launched: GameRun) -> bool:
-	var rise := (PotLootBody.RISE_TIME + PotLootBody.RISE_STAGGER * float(risen.size())) * pace
+	var rise := PotLootBody.rise_time(risen.size()) * pace
 	pot_floor.open_glass(rise + 0.2)
-	var gone := {}
-	for item: Dictionary in risen:
-		for source: Dictionary in item.get("from", [item]):
-			gone[PotLootBody.key_of(source)] = true
-	_pot_take["loot"] = (_pot_take["loot"] as Array).filter(func(item: Dictionary) -> bool:
-		return not gone.has(PotLootBody.key_of(item)))
 	_pot_take["shelf"] = risen.duplicate()
 	_sfx(&"part_move")
 	return await _pot_step(rise, launched)
@@ -12411,7 +11920,7 @@ func _pot_ceremony_hard() -> void:
 	_pot_holding = false
 	_pot_skip = false
 	if run != null:
-		_pot_shown = _pot_view()
+		_pot_shown = run.pot_state()
 	if pot_floor != null:
 		pot_floor.settle_hard()
 	_pot_take_hard()
@@ -12472,11 +11981,10 @@ func _book_pot_take() -> Dictionary:
 			_pot_withheld.append(int(uid))
 	return receipt
 
-## Die Etappe ist gewonnen (gebucht): Grundeinkommen und Wartungsvertrag bekommen ihre Zeilen.
+## Die Etappe ist gewonnen (gebucht): der Wartungsvertrag bekommt seine Zeile.
 func _play_round_cleared_income(receipt: Dictionary) -> void:
 	if receipt.is_empty():
 		return
-	_ledger_money("stage_income", "Etappe geschafft", int(receipt["base"]))
 	_ledger_money("pot_keep", "Wartungsvertrag", int(receipt["keep"]))
 	_sfx(&"energy_gain")
 
@@ -13147,7 +12655,7 @@ func _sync_expansion_sheet() -> void:
 	var key := ""
 	if expansion_field != null and table_screen.pit_window != null and not _pit_choice_open() \
 			and not camera_rig.is_animating and camera_rig.mode != CameraRig.Mode.TITLE and not log_open \
-			and not _part_install_forced() and not _pack_choice_modal() and not _pot_holding and not _offer_open():
+			and not _part_install_forced() and not _pack_choice_modal() and not _pot_holding:
 		var hit := {}
 		var mouse := probe_pointer if probe_pointer.x >= 0.0 else get_viewport().get_mouse_position()
 		var point = _mouse_on_plane(mouse, PatchTileBody.HEIGHT)
@@ -13410,9 +12918,13 @@ func _refresh_ui() -> void:
 	_take_preview_key = ""
 	if log_open:
 		return  # der gestellte Tisch gehört der Chronik
-	_refresh_bar_values()
 	_refresh_hub_info()
 	_sync_transform_previews()
+	_shown_light = ""
+	if not _taken.is_empty():
+		_shown_light = String(_taken["breakdown"]["light"])
+	elif has_rolled_current_hand and not _hand_taken():
+		_shown_light = _lying_light().trim_prefix(DiceScoring.NO_HAND)
 	_sync_part_states()
 
 	if not has_rolled_current_hand:
@@ -13441,9 +12953,10 @@ func _refresh_ui() -> void:
 			_take_preview_score = float(hand["score"])
 			_take_preview_key = String(hand["key"])
 			if not _hand_taken():
-				# Vor dem NEHMEN steht nur, was die Kombination selbst bringt: den Rest verrät erst die Zählung.
-				var cell: ComboCellView = combo_labels.get(_take_preview_key)
-				table_screen.update_pit_score(cell.points if cell != null else 0.0, cell.mult if cell != null else 0.0)
+				# Vor dem NEHMEN steht nur, was das Licht sicher trifft: den Rest verrät erst die Zählung.
+				var sure := _light_score(_shown_light if _take_preview_key != DiceScoring.NO_HAND else "")
+				table_screen.update_pit_score(sure[0], sure[1])
+	_refresh_preview()
 	_sync_combo_options()
 
 ## Verwandlungs-Charms (Glückszigaretten & Co.) am liegenden Würfel sichtbar
@@ -13535,15 +13048,6 @@ func _log_begin_take(breakdown: Dictionary, key: String, ids: Array[String]) -> 
 	entry["charm_slots"] = run.charm_slots().duplicate()
 	entry["post_state"] = entry["state"].duplicate(true)
 	round_log.add_entry(entry)
-
-## Der gewählte Balken wertet anders als die Zählung: die Chronik zeigt, was gebucht wird.
-func _log_retake(breakdown: Dictionary, key: String, ids: Array[String]) -> void:
-	if round_log.is_empty():
-		return
-	var entry: Dictionary = round_log.entries[-1]
-	entry["label"] = _take_label(breakdown, key)
-	entry["breakdown"] = breakdown.duplicate(true)
-	entry["steps"] = RoundLog.flatten(entry["breakdown"], ids)
 
 func _take_label(breakdown: Dictionary, key: String) -> String:
 	return "Zug: %s — %s Punkte" % [DiceScoring.label_for(key), ScoreBreakdown.format_points(float(breakdown["total"]))]
@@ -13666,6 +13170,7 @@ func _log_render_cursor() -> void:
 		_log_pose_pit(entry)
 		_log_posed_entry = log_cursor.x
 
+	_log_light_pyramid(steps)
 	if step.is_empty():
 		table_screen.update_pit_score(0, 0)
 		table_screen.clear_pit_die()
@@ -13681,6 +13186,17 @@ func _log_render_cursor() -> void:
 	_log_play_step_effects(entry, step, kind)
 	log_view.set_cursor(log_cursor.x, log_cursor.y, round_log.step_count(log_cursor.x),
 		String(step.get("label", "")))
+
+## Das Licht des Rückblicks: so tief gefallen, wie Kombinations-Schritte bis zum Cursor stehen.
+func _log_light_pyramid(steps: Array) -> void:
+	var source := ""
+	var depth := -1
+	for step: Dictionary in steps.slice(0, log_cursor.y):
+		if step.get("kind", "") == RoundLog.STEP_COMBO:
+			depth += 1
+			if source == "":
+				source = step["keys"][0]
+	combo_falls.seat(source, depth)
 
 ## Die einmaligen Effekte eines Schritts: der Würfel blitzt, ein Krit wirft seine
 ## Zahl, das Glied zeigt sein Netz, die Charm-Pads schlagen an. Die Dock-Plätze
@@ -13701,13 +13217,13 @@ func _log_play_step_effects(entry: Dictionary, step: Dictionary, kind: String) -
 	for index: int in step.get("charm_indices", []):
 		if index >= 0 and index < slots.size():
 			_log_flash_charm(int(slots[index]))
-	var part_row := int(step.get("part_row", -1))
 	var part_slots: Array = step.get("part_slots", [])
-	for part_slot: int in part_slots:
-		_flash_part_socket(part_row, part_slot,
-			PART_CRIT_FLASH if kind == RoundLog.STEP_CRIT else 1.0)
+	for plate: int in part_slots:
+		var at := ComboRows.home_at(plate)
+		_flash_part_socket(at.x, at.y, PART_CRIT_FLASH if kind == RoundLog.STEP_CRIT else 1.0)
 	if kind == RoundLog.STEP_CRIT and slot < 0 and not part_slots.is_empty():
-		_show_part_gain(part_row, int(part_slots[0]),
+		var crit_at := ComboRows.home_at(int(part_slots[0]))
+		_show_part_gain(crit_at.x, crit_at.y,
 			"×" + Patch.number(float(step.get("crit_x", 1.0))), TableScreen.CRIT_COLOR)
 	# Expansions: die Maschine blitzt, Krit und Schluß-Faktor werfen ihre Zahl.
 	if kind == RoundLog.STEP_EXPANSION or kind == RoundLog.STEP_FINAL:
@@ -13755,8 +13271,6 @@ func _log_apply_display(state: Dictionary) -> void:
 		table_screen.hub.set_money(int(state.get("money", 0)), run.credit_limit())
 		table_screen.hub.set_energy_display(int(state.get("energy", 0)), int(state.get("energy_cap", 0)))
 		table_screen.hub.set_stage_state(state["stage_state"])
-		table_screen.stage_bars.offer([])
-		table_screen.stage_bars.seat(state["stage_state"], true)
 	var parts: Dictionary = state.get("combo_parts", {})
 	for key: String in combo_labels:
 		var row: ComboCellView = combo_labels[key]
@@ -13814,7 +13328,7 @@ func _close_round_log() -> void:
 	if not log_open:
 		return
 	log_open = false
-	_stage_seen = {}  # Balken und Hub zeigen wieder die Gegenwart
+	_stage_seen = {}  # der Hub zeigt wieder die Gegenwart
 	if log_view != null:
 		log_view.close()
 	if table_screen != null:
@@ -13906,7 +13420,7 @@ var part_drag_start := Vector2.ZERO
 var part_dragging := false
 var part_drag_ghost: ComboPartBody = null
 
-## Schreibt die Belegung einer Reihe aus GameRun auf ihr Gerät.
+## Schreibt die Belegung einer Ebene aus GameRun auf ihre Platten.
 func _sync_combo_sockets(row: int) -> void:
 	var view := _row_view(row)
 	if run == null or view == null or log_open:
@@ -13914,15 +13428,21 @@ func _sync_combo_sockets(row: int) -> void:
 	view.set_sockets(run.parts_of(row))
 	_sync_part_state(row, run.starter_fires())
 
-## Was die Module am Körper zeigen und nur der Lauf weiß: erste Hand der Etappe (Anlasser),
-## was die Kopplung verdoppelt (ihr Feld leuchtet in der Farbe des ersten anderen Moduls).
+## Was die Module am Körper zeigen und nur der Lauf weiß: erste Hand der Etappe (Anlasser), die getroffenen Module
+## und was die Kopplung verdoppelt (das erste unter ihr). Außerhalb des liegenden Lichts gilt das ihrer eigenen Platte.
 func _sync_part_state(row: int, starter_live: bool) -> void:
-	var copy: ComboPart = null
-	for part in ComboPartEffects.row_sockets(run.scoring_parts(), row):
-		if part != null and part.id != ComboPart.COUPLING:
-			copy = part
-			break
-	combo_rows[row].set_part_context({"first_hand": starter_live, "copy": copy})
+	var by_slot: Array = []
+	for slot in ComboRows.slots_of(row):
+		var key := ComboRows.key_at(row, slot)
+		var below := run.lit_parts(key)
+		var copy: ComboPart = null
+		for part: ComboPart in below:
+			if part != null and part.id != ComboPart.COUPLING:
+				copy = part
+				break
+		var lit := run.lit_parts(_shown_light) if _shown_light != "" and ComboRows.lit_from(_shown_light).has(key) else below
+		by_slot.append({"copy": copy, "row_parts": ComboPartEffects.part_count(lit)})
+	combo_rows[row].set_part_context({"first_hand": starter_live}, by_slot)
 
 func _sync_part_states() -> void:
 	if run == null or log_open:
@@ -13937,7 +13457,7 @@ func _part_editing_locked() -> bool:
 func _part_pointer() -> Vector2:
 	return probe_pointer if probe_pointer.x >= 0.0 else get_viewport().get_mouse_position()
 
-## Was unter dem Zeiger liegt: {row, slot, key} - eine Zeile hat slot -1 und ihre Kombination.
+## Was unter dem Zeiger liegt: {row, slot, key}; slot -1 heißt die Platte selbst.
 func _part_pick_at(screen_pos: Vector2) -> Dictionary:
 	return ComboRowView.pick_of(_ray_pick(screen_pos, ComboRowView.PICK_LAYER).get("collider"))
 
@@ -13967,13 +13487,12 @@ func _sync_part_install() -> void:
 		view.set_socket_beckon(forced and not _install_seating,
 			forced and editable and not _install_seating)
 	_sync_module_bag(forced)
-	_sync_row_bonus(forced)
 	if forced:
 		_show_pit_module_info(_install_active_part(), editable)
 		if _part_install_framed and not camera_rig.is_animating \
 				and camera_rig.anchor_origin != _part_install_frame_origin:
 			# Jemand hat die Kamera weggefahren: dorthin kehrt sie nach dem Einbau
-			# zurück, aber bis das Modul sitzt, gehört sie den Reihen.
+			# zurück, aber bis das Modul sitzt, gehört sie der Pyramide.
 			_part_install_framed = false
 		if _part_install_framed and not camera_rig.is_animating \
 				and _part_install_frame_pit != _pit_install_mode():
@@ -13987,7 +13506,7 @@ func _sync_part_install() -> void:
 		return
 	if not _install_seating:
 		_drop_install_ghost()
-	_sync_pot_loot_info()
+	_sync_pit_card_info()
 	if _install_seating or _module_bag != null or _bag_sinking != null:
 		return  # das Modul rastet noch ein bzw. der Beutel sinkt - erst danach fährt die Kamera zurück
 	if _part_install_framed:
@@ -13997,16 +13516,6 @@ func _sync_part_install() -> void:
 		_part_install_home = {}
 		if camera_rig.mode != CameraRig.Mode.TITLE and not _part_hold:
 			camera_rig.restore_pose(home)
-
-## Jede Reihe nennt den Zuschlag des Moduls, um das es gerade geht: gezogen, überfahren oder gewählt.
-func _sync_row_bonus(forced: bool) -> void:
-	var part: ComboPart = null
-	if part_dragging and _row_view(part_drag_row) != null:
-		part = _row_view(part_drag_row).socket_part(part_drag_slot)
-	elif forced:
-		part = _pit_part_hovered() if _pit_part_hovered() != null else _install_active_part()
-	for view in combo_rows:
-		view.show_bonus(part)
 
 ## Was der Tipp unter dem Zeiger täte, als Karte ({} = nichts): Einbau, Verschmelzen, Tausch, Verlust oder Sperre.
 func _install_card_under_pointer(editable: bool) -> Dictionary:
@@ -14098,8 +13607,8 @@ func _pit_part_hovered() -> ComboPart:
 		return null
 	return _pit_part_at(_part_pointer())
 
-## Der Zeiger über einem Stück der Beute nennt es auf der Chancentafel daneben: in der Grube deckte die Karte Beute.
-func _sync_pot_loot_info() -> void:
+## Der Zeiger über einem gesteckten oder wartenden Modul nennt es.
+func _sync_pit_card_info() -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	var stays := _pit_card_stays()
 	if stays and _pit_card_pointed():
@@ -14115,7 +13624,7 @@ func _sync_pot_loot_info() -> void:
 	if card.is_empty():
 		_hide_pit_module_info()
 		return
-	_show_pit_data(card, card["board"], true)
+	_show_pit_data(card, false, true)
 	_pit_card = card
 	_pit_card_next = card
 	_pit_card_until = now + PIT_CARD_LINGER
@@ -14134,36 +13643,36 @@ var _pit_card_place := []
 func _pit_card_stays() -> bool:
 	return not _pit_card.is_empty() and pit_module_info != null and pit_module_info.visible and _table_operable() \
 		and _pit_card_place == [camera_rig.mode, _pit_dice_lie()] and not camera_rig.is_animating \
-		and not part_dragging and not log_open and not _pot_holding and not _offer_open() and _pot_take.is_empty() \
+		and not part_dragging and not log_open and not _pot_holding and _pot_take.is_empty() \
 		and not _pit_screen_covered() and not _pit_bet_offer_open() and not _pack_choice_modal()
 
 func _pit_card_pointed() -> bool:
 	return Rect2(pit_module_info.position, pit_module_info.size).has_point(_screen_pixel(_part_pointer()))
 
-## Das Stück, der gesäumte Platz oder das wartende Modul unter dem Zeiger: {title, body, accent, board} ({} = nichts).
+## Der gesäumte Platz oder das wartende Modul unter dem Zeiger: {title, body, accent, card} ({} = nichts).
 func _pit_card_under_pointer() -> Dictionary:
-	var item := {}
-	if pot_loot != null and run != null and _pot_take.is_empty() and not _pot_holding and not _offer_open() and not log_open \
-			and not _pit_dice_lie() and not _pit_screen_covered() and not _pit_bet_offer_open() \
-			and not _pack_choice_modal() and camera_rig != null and not camera_rig.is_animating \
-			and camera_rig.mode != CameraRig.Mode.TITLE:
-		var camera := get_viewport().get_camera_3d()
-		var mouse := _part_pointer()
-		item = pot_loot.piece_at_ray(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
-	if item.is_empty():
-		# Ein wartendes Modul liegt sichtbar da, solange nur ein Tausch oder Zwilling es nähme.
-		var waiting := _pit_part_hovered() if camera_rig != null and not log_open else null
-		var plugged := _socket_info()
-		if not plugged.is_empty():
-			plugged["board"] = false
-			return plugged
-		if waiting != null:
-			return {"card": ModuleCardView.data_of(waiting, 0, _waiting_note(waiting)), "board": false}
+	# Ein wartendes Modul liegt sichtbar da, solange nur ein Tausch oder Zwilling es nähme.
+	var waiting := _pit_part_hovered() if camera_rig != null and not log_open else null
+	var plugged := _socket_info()
+	if not plugged.is_empty():
+		return plugged
+	if waiting != null:
+		return {"card": ModuleCardView.data_of(waiting, 0, _waiting_note(waiting))}
+	return _plate_info(_hovered_plate())
+
+## Die Auskunft einer Platte: wie viel ihr Licht trifft und was alles Getroffene sicher bringt.
+func _plate_info(key: String) -> Dictionary:
+	if key == "" or not _pit_card_reads_plates():
 		return {}
-	if item.get("part") is ComboPart:
-		return {"card": ModuleCardView.data_of(item["part"]), "board": true}
-	return {"title": PotPrize.item_name(item), "body": StageText.item_body(item),
-		"accent": Pack.rarity_color(int(item.get("tier", 0))), "board": true}
+	var sure := _light_score(key)
+	var count := ComboRows.lit_from(key).size()
+	return {"title": DiceScoring.label_for(key), "accent": CasinoStyle.GOLD,
+		"body": "%s\n%s Punkte × %s Mult" % ["Trifft nur sich selbst." if count == 1 else "Trifft %d Kombinationen:" % count,
+			ScoreBreakdown.format_points(sure[0]), ScoreBreakdown.format_add(sure[1])]}
+
+## Platten erklären sich nur an der Pyramide selbst; an der Grube stünde die Karte ständig im Bild.
+func _pit_card_reads_plates() -> bool:
+	return camera_rig.mode == CameraRig.Mode.COMBOS and phase != Phase.SCORING
 
 ## Was der gesäumte Platz trägt, beim Umstecken, was dort geschähe: {card} oder {title, body, accent}
 ## ({} = kein Platz unter dem Zeiger).
@@ -14281,7 +13790,7 @@ func _frame_part_install(keep_home := false) -> void:
 		PIT_PART_FRAME_MARGIN if pit else PART_INSTALL_FRAME_MARGIN)
 	_part_install_frame_origin = camera_rig.anchor_origin
 
-## Je Bild: das wartende Modul schwebt über den Reihen und folgt dem Zeiger; über
+## Je Bild: das wartende Modul schwebt über der Pyramide und folgt dem Zeiger; über
 ## einem Platz, der es nimmt, steht es genau über dessen Mund.
 func _sync_install_ghost() -> void:
 	if _install_seating or run == null or run.pending_parts.is_empty() or combo_rows.is_empty():
@@ -14522,6 +14031,9 @@ func _settle_part_install_hard() -> void:
 		view.settle_hard()
 	_part_hover_row = -1
 	_part_hover_slot = -1
+	_part_hover_key = ""
+
+var _part_hover_key := ""
 
 ## Je Bild: der Platz unter dem Zeiger säumt sich - aus JEDER Pose, in der die Reihe zu sehen ist
 ## (Sichtbar heißt bedienbar gilt fürs Lesen). Seinen Text (_socket_info) zeigt die Grube.
@@ -14537,6 +14049,7 @@ func _sync_part_hover() -> void:
 		combo_rows[_part_hover_row].set_socket_hover(-1)
 	_part_hover_row = row
 	_part_hover_slot = slot
+	_part_hover_key = String(pick.get("key", ""))
 	if _row_view(row) != null:
 		combo_rows[row].set_socket_hover(slot)
 
@@ -14768,9 +14281,9 @@ func _pit_install_mode() -> bool:
 
 ## Die Wurfgrube in Display-Pixeln.
 func _throw_pit_rect_px() -> Rect2:
-	var c := dice_pit.global_position if dice_pit != null else Vector3.ZERO
-	var a := table_screen.world_to_pixel(c + Vector3(DicePit.PLAY_HALF_X, 0.0, -DicePit.PLAY_HALF_Z))
-	var b := table_screen.world_to_pixel(c + Vector3(-DicePit.PLAY_HALF_X, 0.0, DicePit.PLAY_HALF_Z))
+	var c := DicePit.OPEN_CENTER
+	var a := table_screen.world_to_pixel(c + Vector3(DicePit.OPEN_HALF_X, 0.0, -DicePit.OPEN_HALF_Z))
+	var b := table_screen.world_to_pixel(c + Vector3(-DicePit.OPEN_HALF_X, 0.0, DicePit.OPEN_HALF_Z))
 	return Rect2(a, Vector2.ZERO).expand(b)
 
 func _pit_bag_rest() -> Vector3:

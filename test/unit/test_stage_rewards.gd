@@ -1,5 +1,5 @@
 extends GutTest
-## StageRewards: Arten, Stücke, Seltenheit, Menge, die geparkten Regeln und ihr Biß-Filter.
+## StageRewards: Art und Seltenheit je Reihe, der Inhalt beim Abriß, der Platz dafür.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -14,241 +14,106 @@ func _rng(seed_value := 3) -> RandomNumberGenerator:
 	rng.seed = seed_value
 	return rng
 
-func _pool(faces: Array) -> void:
-	var pool: Array[DieDefinition] = []
-	for i in GameRun.POOL_SIZE:
-		var die := DieDefinition.standard()
-		die.faces.assign(faces)
-		pool.append(die)
-	run.owned_pool = pool
-
-func _slot(kind: String, big := false, bonus := 0) -> Dictionary:
-	return {"kind": kind, "big": big, "count": StageRewards.BIG_COUNT if big else 1, "bonus": bonus}
-
-## So oft war der Balken rechts voll.
-func _rarity(runs: int) -> void:
-	run.stage.bars[Stage.RARITY]["runs"] = runs
-
-func _kinds(slots: Array) -> Array:
-	return slots.map(func(slot: Dictionary) -> String: return slot["kind"])
-
-# --- Arten ---
-
-func test_a_level_ends_with_the_big_one() -> void:
-	for i in 10:
-		before_each()
-		run.begin_stage(_rng(i))
-		for level in 11:
-			var slots: Array = run.stage.bars[Stage.CENTER]["kinds"]
-			assert_eq(slots.size(), Stage.sections_of(Stage.CENTER, level))
-			for k in slots.size():
-				var big := k == slots.size() - 1
-				assert_eq([slots[k]["big"], slots[k]["count"], slots[k]["bonus"]], [big, 2 if big else 1, 0])
-				assert_true(StageRewards.KIND_WEIGHTS.has(slots[k]["kind"]))
-			Drive.fill(run, Stage.CENTER, _rng(i))
+# --- Die Zeichen einer Reihe ---
 
 func test_the_kinds_follow_their_weights_and_repeat() -> void:
-	run.begin_stage(_rng())
+	assert_eq(StageRewards.KIND_WEIGHTS.values().reduce(func(a: int, b: int) -> int: return a + b), 100)
+	assert_false(StageRewards.KIND_WEIGHTS.has(PotPrize.ITEM_MONEY), "Geld zahlen die Lampen")
 	var rng := _rng()
 	var hits := {}
 	var repeats := 0
 	for i in 1500:
-		var kinds := _kinds(StageRewards.roll_kinds(run, run.stage, rng))
-		for kind: String in kinds:
-			hits[kind] = int(hits.get(kind, 0)) + 1
-		repeats += int(kinds[0] == kinds[1])
+		var row := StageRewards.roll_row(2, 0, rng)
+		assert_eq(row.size(), 2)
+		for prize in row:
+			hits[prize["kind"]] = int(hits.get(prize["kind"], 0)) + 1
+		repeats += int(row[0]["kind"] == row[1]["kind"])
 	for kind: String in StageRewards.KIND_WEIGHTS:
 		assert_almost_eq(int(hits[kind]) / 3000.0, StageRewards.KIND_WEIGHTS[kind] / 100.0, 0.03, kind)
 	assert_eq(hits.size(), StageRewards.KIND_WEIGHTS.size())
 	assert_gt(repeats, 0)
 
-func test_only_kinds_with_room_lie_out() -> void:
-	run.begin_stage(_rng())
+func test_a_row_follows_the_shown_odds() -> void:
+	var rng := _rng()
+	for rise in [0, 5, 20]:
+		var hits := [0, 0, 0, 0, 0]
+		for i in 3000:
+			for prize in StageRewards.roll_row(2, rise, rng):
+				hits[int(prize["tier"])] += 1
+		var odds := Stage.odds_at(rise)
+		for tier in Pack.RARITIES:
+			assert_almost_eq(hits[tier] / 6000.0, float(odds[tier]), 0.02)
+
+func test_a_roll_from_a_floor_follows_the_shown_odds() -> void:
+	var rng := _rng()
+	for rise in [0, 20]:
+		for from: int in [Pack.RARITY_COMMON, Pack.RARITY_RARE]:
+			var hits := [0, 0, 0, 0, 0]
+			for i in 8000:
+				hits[StageRewards.roll_tier(Stage.ratio_at(rise), from, rng)] += 1
+			var odds := Stage.odds_at(rise, from)
+			for tier in Pack.RARITIES:
+				assert_almost_eq(hits[tier] / 8000.0, float(odds[tier]), 0.02)
+	assert_eq(StageRewards.roll_tier(0.0, Pack.RARITY_EPIC, rng), Pack.RARITY_EPIC, "q = 0: nichts steigt")
+
+## Die Reihen hängen im Spiel mit den Chancen ihres Viertels und ihrer Höhe.
+func test_the_tower_lays_every_row_with_its_pieces() -> void:
+	for stage: int in [2, 4]:
+		for choice in 3:
+			before_each()
+			Drive.skip_to(run, stage)
+			assert_true(run.choose_width(choice))
+			run.begin_stage(_rng(choice))
+			assert_eq(run.stage.tower.rows.size(), BitTower.AHEAD)
+			for row in run.stage.tower.rows:
+				assert_eq((row["prizes"] as Array).size(), Stage.PIECES[choice])
+				for prize: Dictionary in row["prizes"]:
+					assert_true(StageRewards.KIND_WEIGHTS.has(prize["kind"]))
+
+# --- Der Inhalt beim Abriß ---
+
+func test_a_sign_keeps_its_kind_and_rarity() -> void:
+	for kind: String in StageRewards.KIND_WEIGHTS:
+		for tier in Pack.RARITIES:
+			for i in 6:
+				before_each()
+				var item := StageRewards.roll_item({"kind": kind, "tier": tier}, PotPrize.room_of(run), _rng(i))
+				assert_eq([item["kind"], int(item["tier"])], [kind, tier])
+				assert_ne(PotPrize.item_name(item), "")
+				match kind:
+					PotPrize.ITEM_STAMP:
+						assert_eq((item["pack"] as Pack).rarity, tier)
+					PotPrize.ITEM_PART:
+						assert_eq((item["part"] as ComboPart).rarity, Pack.RARITY_KEYS[tier])
+					PotPrize.ITEM_SOUL:
+						assert_eq(int(Essence.by_id((item["pack"] as Pack).essence_id).rarity), tier)
+
+func test_without_room_the_sign_still_holds() -> void:
 	run.energy = run.energy_cap()
 	for i in run.free_socket_count():
 		run.stash_part(ComboPart.amplifier_tube())  # ohne Stufen, also ohne Zwilling
 	for essence in Essence.tradeable():
-		run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": Pack.RARITY_LEGENDARY, "pack": Pack.essence_card(essence.id)})
-	for i in 40:
-		for kind: String in _kinds(StageRewards.roll_kinds(run, run.stage, _rng(i))):
-			assert_true(kind in [PotPrize.ITEM_STAMP, PotPrize.ITEM_MONEY], kind)
-
-## Ein Platz für Energie: nur EIN Abschnitt kündigt sie an.
-func test_announced_kinds_share_the_room() -> void:
-	run.begin_stage(_rng())
-	run.stage.bars[Stage.CENTER]["sections"] = Stage.MAX_SECTIONS
-	run.energy = run.energy_cap() - 1
-	var seen := 0
-	for i in 60:
-		var count := _kinds(StageRewards.roll_kinds(run, run.stage, _rng(i))).count(PotPrize.ITEM_ENERGY)
-		assert_lte(count, 1)
-		seen += count
-	assert_gt(seen, 0)
-
-# --- Seltenheit und Inhalt ---
-
-func test_the_roll_matches_the_shown_odds() -> void:
-	var rng := _rng()
-	for filled in [0, 3, 20]:
-		for from: int in [Pack.RARITY_COMMON, Pack.RARITY_RARE]:
-			var hits := [0, 0, 0, 0, 0]
-			for i in 8000:
-				hits[StageRewards.roll_tier(Stage.ratio_at(filled), from, rng)] += 1
-			var odds := Stage.odds_at(filled, from)
-			for tier in Pack.RARITIES:
-				assert_almost_eq(hits[tier] / 8000.0, float(odds[tier]), 0.02)
-
-## Auch der große Abschnitt hält, was die Chancentafel sagt.
-func test_the_big_section_follows_the_shown_odds() -> void:
-	Drive.begin(run)
-	var rng := _rng()
-	var hits := [0, 0, 0, 0, 0]
-	for i in 2000:
-		for piece in StageRewards.roll_pieces(run, run.stage, _slot(PotPrize.ITEM_STAMP, true), rng):
-			hits[int(piece["item"]["tier"])] += 1
-	var odds := Stage.odds_at(0)
-	for tier in Pack.RARITIES:
-		assert_almost_eq(hits[tier] / 4000.0, float(odds[tier]), 0.025)
-
-func test_every_kind_gives_its_own_piece() -> void:
+		run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": int(essence.rarity), "pack": Pack.essence_card(essence.id)})
 	for kind: String in StageRewards.KIND_WEIGHTS:
-		for i in 12:
-			before_each()
-			Drive.begin(run)
-			_rarity(4)
-			var pieces := StageRewards.roll_pieces(run, run.stage, _slot(kind), _rng(i))
-			assert_eq(pieces.size(), 1)
-			assert_eq(String(pieces[0]["item"]["kind"]), kind)
-			assert_false(pieces[0]["extra"])
-			assert_ne(PotPrize.item_name(pieces[0]["item"]), "")
-	assert_eq(StageRewards.roll_pieces(run, run.stage, {}), [], "ein leerer Platz zahlt nichts")
+		for tier in Pack.RARITIES:
+			var item := StageRewards.roll_item({"kind": kind, "tier": tier}, PotPrize.room_of(run), _rng(tier))
+			assert_eq([item["kind"], int(item["tier"])], [kind, tier])
 
-func test_a_missing_rarity_falls_to_the_next_lower_one() -> void:
-	assert_eq(StageRewards._tiers_from(Pack.RARITY_EPIC), [3, 2, 1, 0, 4] as Array[int])
-	assert_eq(StageRewards._tiers_from(Pack.RARITY_COMMON), [0, 1, 2, 3, 4] as Array[int])
-	for space: int in [2, 1]:
-		run.energy = run.energy_cap() - space
-		# q = 0, nichts steigt: gewöhnlich, auch im großen Abschnitt und bei knappem Platz.
-		assert_eq(int(StageRewards._earn(PotPrize.ITEM_ENERGY, true, 0.0, PotPrize.room_of(run), _rng())["tier"]), Pack.RARITY_COMMON)
-	var epic: Dictionary = StageRewards._piece(PotPrize.ITEM_CHARM, Pack.RARITY_EPIC, 1, PotPrize.room_of(run), true, _rng())
-	assert_eq((epic["charm"] as Charm).rarity, Charm.RARITY_EPIC)
-
-func test_the_big_section_pays_two_pieces_each_on_its_own() -> void:
-	var differ := false
-	for i in 30:
-		before_each()
-		Drive.begin(run)
-		_rarity(6)
-		var pieces := StageRewards.roll_pieces(run, run.stage, _slot(PotPrize.ITEM_PART, true), _rng(i))
-		assert_eq(pieces.map(func(piece: Dictionary) -> bool: return piece["extra"]), [false, false])
-		for piece in pieces:
-			var part: ComboPart = piece["item"]["part"]
-			if part.has_levels():
-				assert_eq(part.level, StageRewards.BIG_PART_LEVEL)
-		differ = differ or pieces[0]["item"]["tier"] != pieces[1]["item"]["tier"]
-	assert_true(differ, "jedes würfelt für sich")
-
-# --- Menge ---
-
-func test_the_bonus_comes_after_the_ground_pieces() -> void:
-	Drive.begin(run)
-	for big: bool in [false, true]:
-		var pieces := StageRewards.roll_pieces(run, run.stage, _slot(PotPrize.ITEM_STAMP, big, 2), _rng())
-		assert_eq(pieces.map(func(piece: Dictionary) -> bool: return piece["extra"]), [false, false, true, true] if big else [false, true, true])
-		assert_not_same(pieces[-1]["item"]["pack"], pieces[-2]["item"]["pack"], "eigener Wurf, eigenes Exemplar")
-		for piece in pieces:
-			assert_between(int(piece["item"]["tier"]), Pack.RARITY_COMMON, Pack.RARITY_LEGENDARY)
-
-func test_all_pieces_of_a_section_share_the_room() -> void:
-	Drive.begin(run)
-	for i in 30:
-		var souls := {}
-		for piece in StageRewards.roll_pieces(run, run.stage, _slot(PotPrize.ITEM_SOUL, true, 2), _rng(i)):
-			souls[(piece["item"]["pack"] as Pack).essence_id] = true
-		assert_eq(souls.size(), 4)
-
-func test_a_receipt_over_several_levels_respects_the_room() -> void:
+## Alle Stücke einer Hand teilen sich den Platz: keine Essenz zweimal, solange es andere gibt.
+func test_the_rows_of_one_hand_share_the_room() -> void:
 	for i in 20:
 		before_each()
 		Drive.begin(run)
-		run.stage.set_kinds([_slot(PotPrize.ITEM_SOUL, false, 1), _slot(PotPrize.ITEM_SOUL, true)] as Array[Dictionary])
-		var lay := func() -> Array[Dictionary]:
-			return [_slot(PotPrize.ITEM_SOUL), _slot(PotPrize.ITEM_MONEY, true)] as Array[Dictionary]
-		var receipt := run._settle_receipt(run.stage.assign(Stage.CENTER, 500.0 + 300.0, {}, lay), _rng(i))
-		assert_eq(receipt["pieces"].map(func(piece: Dictionary) -> Array: return [piece["step"], piece["section"]]),
-			[[0, 0], [0, 0], [0, 1], [0, 1], [1, 0]])
+		for n in 3:
+			run.stage.tower.rows[n]["prizes"] = [{"kind": PotPrize.ITEM_SOUL, "tier": Pack.RARITY_COMMON}]
+		var receipt: Dictionary = Drive.hand(run, pow(2.0, 23), DiceScoring.TWO_KIND, _rng(i))["pours"][0]
+		assert_eq(receipt["torn"], 3)
 		var souls := {}
 		for item in run.pot.loot:
 			souls[(item["pack"] as Pack).essence_id] = true
-		assert_eq(souls.size(), 5, "keine Essenz zweimal")
-
-## Was eine Hand über viele Level ankündigt, teilt sich den Platz: Energie nur, so weit sie in den Speicher paßt.
-func test_the_levels_of_one_hand_share_the_announced_room() -> void:
-	for i in 10:
-		before_each()
-		run.begin_stage(_rng(i))
-		run.energy = run.energy_cap() - 2
-		run.stage.set_kinds([_slot(PotPrize.ITEM_MONEY), _slot(PotPrize.ITEM_MONEY, true)] as Array[Dictionary])
-		var receipt := run._settle_receipt(run.stage.assign(Stage.CENTER, 30000.0, {}, run._layer(_rng(i))), _rng(i))
-		assert_gt(int(receipt["level_after"]), 15)
-		var announced := 0
-		for step: Dictionary in receipt["steps"]:
-			announced += _kinds(step["view"]["kinds"]).count(PotPrize.ITEM_ENERGY)
-		assert_lte(announced, 2)
-
-func test_without_room_the_kind_stays() -> void:
-	Drive.begin(run)
-	run.energy = run.energy_cap()
-	var item: Dictionary = StageRewards.roll_pieces(run, run.stage, _slot(PotPrize.ITEM_ENERGY), _rng())[0]["item"]
-	assert_eq(String(item["kind"]), PotPrize.ITEM_ENERGY)
+		assert_eq([run.pot.loot.size(), souls.size()], [3, 3])
 
 func test_one_piece_of_a_given_rarity() -> void:
 	for tier in Pack.RARITIES:
 		for i in 20:
 			assert_eq(int(StageRewards.roll_piece(run, tier, _rng(i))["tier"]), tier)
-
-# --- Regeln (geparkt) ---
-
-func test_the_rule_sharpens_with_its_goal() -> void:
-	var sight := StageRewards._sight(run)
-	for step in 4:
-		assert_eq(StageRewards._biting(BarRule.SWIFT, step, sight).step, mini(step, 2))
-		assert_eq(StageRewards._biting(BarRule.DARING, step, sight).step, mini(step, 1))
-	assert_eq(StageRewards._biting(BarRule.FLAT, 0, sight).value(), 4, "bei Einsern bis Sechsern kostet erst „über 4“ etwas")
-	assert_eq(StageRewards._biting(BarRule.STEEP, 0, sight).value(), 3)
-	_pool([1, 1, 3, 3, 4, 4])
-	assert_eq(StageRewards._biting(BarRule.STEEP, 2, StageRewards._sight(run)).value(), 4, "über 5 bliebe nichts: eine Stufe milder")
-
-func test_the_first_goal_never_takes_a_block_rule() -> void:
-	var late := false
-	for i in 80:
-		assert_ne(StageRewards.roll_rule(run, 1, _rng(i)).group, BarRule.GROUP_BLOCK)
-		late = late or StageRewards.roll_rule(run, 2, _rng(i)).group == BarRule.GROUP_BLOCK
-	assert_true(late)
-
-func test_a_pip_rule_must_bite_but_not_forbid() -> void:
-	_pool([2, 2, 4, 4, 6, 6])
-	var sight := StageRewards._sight(run)
-	assert_null(StageRewards._biting(BarRule.TILTED_FLOOR, 0, sight), "sie verböte alles")
-	assert_null(StageRewards._biting(BarRule.BALANCED_SCALES, 0, sight), "sie kostet nichts")
-
-func test_the_filter_wants_a_block_that_can_still_score() -> void:
-	# Je Würfel eine eigene Ziffer über 1: allein die Einser bilden dort Paare.
-	for block in run.block_count():
-		var dice := run.block_dice(block)
-		for k in dice.size():
-			dice[k].faces.assign([1, 1, 1, 2 + 2 * k, 2 + 2 * k, 2 + 2 * k])
-	var sight := StageRewards._sight(run)
-	assert_true(StageRewards._bites(BarRule.make(BarRule.TILTED_FLOOR), sight))
-	for k in run.owned_pool.size():
-		run.owned_pool[k].faces.assign([1, 1, 1, 2, 2, 2] if k % 6 == 0 else [2, 2, 2, 4, 4, 4])
-	assert_false(StageRewards._bites(BarRule.make(BarRule.TILTED_FLOOR), StageRewards._sight(run)))
-
-func test_the_reachable_combinations_respect_the_rule() -> void:
-	_pool([1, 1, 1, 1, 1, 1])
-	var block: Array = StageRewards._sight(run)["blocks"][0]
-	assert_true(StageRewards._block_can_score(block, BarRule.make(BarRule.NARROW, 2), []))
-	assert_false(StageRewards._block_can_score(block, BarRule.make(BarRule.STEEP), []))
-	assert_true(StageRewards._block_can_score(block, BarRule.make(BarRule.FULL_COUNT, 1), []))
-	assert_false(StageRewards._block_can_score(block.slice(0, 5), BarRule.make(BarRule.FULL_COUNT, 1), []))
-	assert_false(StageRewards._block_can_score(block.slice(0, 2), BarRule.make(BarRule.REGULAR), [DiceScoring.TWO_KIND] as Array[String]))

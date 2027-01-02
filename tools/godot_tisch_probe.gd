@@ -73,7 +73,7 @@ func _world(ts: TableScreen, r: Rect2) -> String:
 func _geo() -> void:
 	var ts := game.get("table_screen") as TableScreen
 	print("PROBE ppw %.3f" % ts.pixels_per_world())
-	print("PROBE score   ", _world(ts, ts.score_rect))
+	print("PROBE score   ", _world(ts, ts.well_rect))
 	print("PROBE goalbar ", _world(ts, Rect2(ts.goal_bar.position, ts.goal_bar.size)))
 	print("PROBE pit     ", _world(ts, Rect2(ts.pit_window.position, ts.pit_window.size)))
 	print("PROBE cluster ", _world(ts, ts.cluster_rect))

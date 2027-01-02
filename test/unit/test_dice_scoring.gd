@@ -7,8 +7,14 @@ extends GutTest
 ## und ohne ungewollte höhere Kombination, damit wirklich die beabsichtigte
 ## Kategorie gewertet wird - genau die Falle, in die frühere Ad-hoc-Tests liefen.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
+
 # GDScript wandelt untypisierte Array-Literale nicht automatisch in die von
 # DiceScoring erwarteten getypten Arrays - daher diese kleinen Helfer.
+## Punkte und Mult der ganzen Kombination: alles, was ihr Licht trifft.
+func _light(key: String) -> Vector2i:
+	return DiceScoring.light_values({}, key)
+
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
 	typed.assign(values)
@@ -27,9 +33,12 @@ func _m(values: Array) -> Array[String]:
 # --- Grundwerte und Module (Steckplätze, siehe ComboPartEffects) --------------
 
 func test_points_and_mult_are_the_pure_category_values():
-	assert_eq(DiceScoring.mult_for(DiceScoring.TWO_KIND), 2)
-	assert_eq(DiceScoring.points_for(DiceScoring.TWO_KIND), 10)
-	assert_eq(DiceScoring.points_for(DiceScoring.SIX_KIND), 60)
+	var sum := Vector2i.ZERO
+	for cat: Dictionary in DiceScoring.CATEGORIES:
+		assert_eq(DiceScoring.points_for(cat["key"]), cat["points"])
+		assert_eq(DiceScoring.mult_for(cat["key"]), cat["mult"])
+		sum += Vector2i(cat["points"], cat["mult"])
+	assert_eq(_light(DiceScoring.SIX_KIND), sum, "die Spitze sammelt alle zwölf ein")
 	assert_eq(DiceScoring.points_for("not_a_category"), 0)
 
 func test_categories_carry_no_level_steps():
@@ -44,26 +53,24 @@ func _plus_three() -> ComboPart:
 	return part
 
 func test_score_category_uses_combo_parts():
-	# Paar Fünfer: Basis (10 Punkte + 10 Augen) × Mult 2 = 40;
-	# ein Zählwerk mit +3 Mult -> 20 × 5 = 100.
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var no_mats: Array[String] = []
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice), 40)
-	var parts := {ComboRows.row_of(DiceScoring.TWO_KIND): [_plus_three()]}
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, _ids([]), false, no_mats, parts), 100)
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice), Pyramid.pays(10))
+	var parts := Pyramid.layout({DiceScoring.TWO_KIND: _plus_three()})
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, _ids([]), false, no_mats, parts), Pyramid.pays(10, 3))
 
 func test_best_hand_reports_the_part_mult():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var no_mats: Array[String] = []
-	var hand := DiceScoring.best_hand(dice, _ids([]), false, no_mats, {ComboRows.row_of(DiceScoring.TWO_KIND): [_plus_three()]})
+	var hand := DiceScoring.best_hand(dice, _ids([]), false, no_mats, Pyramid.layout({DiceScoring.TWO_KIND: _plus_three()}))
 	assert_eq(hand["mult"], 5, "angezeigter Mult = Mult mit Zählwerk")
-	assert_eq(hand["score"], 100)
+	assert_eq(hand["score"], Pyramid.pays(10, 3))
 
-func test_parts_of_other_rows_do_not_leak():
+func test_parts_in_the_dark_do_not_leak():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var no_mats: Array[String] = []
-	var hand := DiceScoring.best_hand(dice, _ids([]), false, no_mats, {ComboRows.row_of(DiceScoring.SIX_KIND): [_plus_three()]})
-	assert_eq(hand["score"], 40, "ein Teil der obersten Reihe ändert das Paar nicht")
+	var hand := DiceScoring.best_hand(dice, _ids([]), false, no_mats, Pyramid.layout({DiceScoring.SIX_KIND: _plus_three()}))
+	assert_eq(hand["score"], Pyramid.pays(10), "ein Modul an der Spitze ändert das Paar nicht")
 
 # --- Kategorie-Erkennung: best_hand wählt die richtige Kombination ------------
 
@@ -117,20 +124,19 @@ func test_four_kind_and_pair_beats_full_house():
 # Basis = feste Kategorie-Punkte (points_for) + beteiligte Würfelaugen.
 
 func test_score_six_of_a_kind():
-	# (60 Punkte + 4×6 Augen) × Mult 15
-	assert_eq(DiceScoring.best_hand(_d([4,4,4,4,4,4]))["score"], (60 + 4 * 6) * 15)
+	assert_eq(DiceScoring.best_hand(_d([4,4,4,4,4,4]))["score"], (_light(DiceScoring.SIX_KIND).x + 4 * 6) * _light(DiceScoring.SIX_KIND).y)
 
 func test_score_full_house_sums_participating_dice():
 	# Nur die beteiligten Würfel (2+2+2+4+4 = 14), der unbeteiligte 1er zählt
-	# NICHT; plus 28 feste Punkte, mult 4.
-	assert_eq(DiceScoring.best_hand(_d([2,2,2,4,4,1]))["score"], (28 + 14) * 4)
+	# NICHT; dazu, was das Licht des Full House trifft.
+	assert_eq(DiceScoring.best_hand(_d([2,2,2,4,4,1]))["score"], (_light(DiceScoring.FULL_HOUSE).x + 14) * _light(DiceScoring.FULL_HOUSE).y)
 
 func test_score_two_of_a_kind():
-	# Paar 3er: 10 Punkte + eye(3)=3 ×2 Würfel, mult 2
-	assert_eq(DiceScoring.best_hand(_d([3,3,1,2,4,6]))["score"], (10 + 3 * 2) * 2)
+	# Paar 3er: eye(3)=3 ×2 Würfel
+	assert_eq(DiceScoring.best_hand(_d([3,3,1,2,4,6]))["score"], Pyramid.pays(3 * 2))
 
 func test_score_large_straight():
-	assert_eq(DiceScoring.best_hand(_d([1,2,3,4,5,6]))["score"], (45 + 21) * 8)
+	assert_eq(DiceScoring.best_hand(_d([1,2,3,4,5,6]))["score"], (_light(DiceScoring.LARGE_STRAIGHT).x + 21) * _light(DiceScoring.LARGE_STRAIGHT).y)
 
 func test_no_combination_is_no_hand():
 	# Ohne Paar und Straße gibt es keine Rückfall-Kategorie mehr.
@@ -142,8 +148,8 @@ func test_no_combination_is_no_hand():
 # --- Charm-modifizierte Wertung ----------------------------------------------
 
 func test_rabbits_foot_retriggers_sixes():
-	# Paar 6er: 10 Punkte + Augen (6+6) + Retrigger-Nachzählung (6+6), mult 2.
-	assert_eq(DiceScoring.best_hand(_d([6,6,1,2,3,5]), _ids([Charm.RABBITS_FOOT]))["score"], (10 + 12 + 12) * 2)
+	# Paar 6er: Augen (6+6) + Retrigger-Nachzählung (6+6).
+	assert_eq(DiceScoring.best_hand(_d([6,6,1,2,3,5]), _ids([Charm.RABBITS_FOOT]))["score"], Pyramid.pays(12 + 12))
 
 func test_rabbits_foot_retriggers_material_effects_too():
 	# Retrigger wie Quecksilber: der Rubin auf der beteiligten 6 feuert doppelt.
@@ -154,26 +160,26 @@ func test_rabbits_foot_retriggers_material_effects_too():
 
 func test_horseshoe_raises_full_house_mult():
 	var hand := DiceScoring.best_hand(_d([2,2,2,5,5,1]), _ids([Charm.HORSESHOE]))
-	assert_eq(hand["mult"], 12, "Full-House-Mult inkl. Hufeisen-Bonus (+8)")
-	# Beteiligt 2 2 2 5 5 = 16 (der 1er zählt nicht), plus 28 Punkte, × (4+8).
-	assert_eq(hand["score"], (28 + 16) * 12)
+	assert_eq(hand["mult"], _light(DiceScoring.FULL_HOUSE).y + 8, "Full-House-Mult inkl. Hufeisen-Bonus (+8)")
+	# Beteiligt 2 2 2 5 5 = 16 (der 1er zählt nicht).
+	assert_eq(hand["score"], (_light(DiceScoring.FULL_HOUSE).x + 16) * (_light(DiceScoring.FULL_HOUSE).y + 8))
 
 func test_pearl_necklace_boosts_only_three_kind():
-	# Dreierpasch 3er: Basis (18 + 9) × (3+6).
-	assert_eq(DiceScoring.best_hand(_d([3,3,3,1,2,6]), _ids([Charm.PEARL_NECKLACE]))["score"], (18 + 9) * 9)
-	# Drei Zweierpäsche bleiben unberührt: (32 + _sum 18) × 5.
-	assert_eq(DiceScoring.best_hand(_d([1,1,3,3,5,5]), _ids([Charm.PEARL_NECKLACE]))["score"], (32 + 18) * 5)
+	# Dreierpasch 3er: 9 Augen, +6 Mult.
+	assert_eq(DiceScoring.best_hand(_d([3,3,3,1,2,6]), _ids([Charm.PEARL_NECKLACE]))["score"], Pyramid.pays(9, 6, 1, 0, DiceScoring.THREE_KIND))
+	# Drei Zweierpäsche bleiben unberührt, obwohl sie tiefer weiterzünden.
+	assert_eq(DiceScoring.best_hand(_d([1,1,3,3,5,5]), _ids([Charm.PEARL_NECKLACE]))["score"], (_light(DiceScoring.THREE_PAIRS).x + 18) * _light(DiceScoring.THREE_PAIRS).y)
 
 func test_rainbow_trout_adds_mult_to_straight():
 	# kleine Straße: beteiligt 1 2 3 4 5 = 15 (die zweite 5 zählt nicht),
-	# (22 + 15) × (4 + 8).
-	assert_eq(DiceScoring.best_hand(_d([1,2,3,4,5,5]), _ids([Charm.RAINBOW_TROUT]))["score"], (22 + 15) * 12)
+	# dazu +8 Mult.
+	assert_eq(DiceScoring.best_hand(_d([1,2,3,4,5,5]), _ids([Charm.RAINBOW_TROUT]))["score"], Pyramid.pays(15, 8, 1, 0, DiceScoring.SMALL_STRAIGHT))
 
 func test_collectors_amulet_adds_mult_per_other_charm():
 	# Nur das Amulett greift bei einem Paar 3er; die anderen sind neutral.
-	# +2 Mult je anderem Charm: Basis (10 + 6) × (2 + 4) = 96.
+	# +2 Mult je anderem Charm.
 	var ids := _ids([Charm.COLLECTORS_AMULET, Charm.RABBITS_FOOT, Charm.OLD_PENNY])
-	assert_eq(DiceScoring.best_hand(_d([3,3,1,2,4,6]), ids)["score"], 96)
+	assert_eq(DiceScoring.best_hand(_d([3,3,1,2,4,6]), ids)["score"], Pyramid.pays(6, 2 * 2))
 
 func test_retrigger_charms_never_change_the_category():
 	# Ein Paar bleibt ein Paar - Retrigger zählt nach, verwandelt aber nicht.
@@ -192,7 +198,7 @@ func test_fox_tail_builds_combinations_from_threes():
 	var hand := DiceScoring.best_hand(_d([3,4,1,2,6,6]), _ids([Charm.FOX_TAIL]))
 	assert_eq(hand["key"], "two_pair")
 	# Beteiligt: 4er-Paar (4 + verwandelte 3->4) und 6er-Paar.
-	assert_eq(hand["score"], (15 + 4 + 4 + 6 + 6) * 3)
+	assert_eq(hand["score"], Pyramid.pays(4 + 4 + 6 + 6, 0, 1, 0, DiceScoring.TWO_PAIR))
 
 func test_pencil_stub_chains_through_fox_tail():
 	# 2 -> 3 -> 4: mit beiden Charms wird aus [2,4] ein 4er-Paar.
@@ -220,13 +226,13 @@ func test_eight_knot_pairs_a_seven_with_a_nine():
 	assert_eq(DiceScoring.best_hand(_d([7,9,1,2,3,5]))["key"], DiceScoring.NO_HAND,
 		"ohne Knoten bilden 7 und 9 nichts")
 	# Punkte zählen die verwandelte 8, nicht 7 und 9.
-	assert_eq(DiceScoring.score_category("two_kind", _d([7,9,1,2,3,5]), ids), (10 + 8 + 8) * 2)
+	assert_eq(DiceScoring.score_category("two_kind", _d([7,9,1,2,3,5]), ids), Pyramid.pays(8 + 8))
 
 func test_transformed_values_count_for_points_too():
 	# Das 2er-Paar aus 1ern zählt auch die Augen als 2er.
 	var score: int = DiceScoring.score_category("two_kind", _d([1,1,3,4,6,8]), _ids([Charm.LUCKY_CIGARETTES]))
-	assert_eq(DiceScoring.score_category("two_kind", _d([1,1,3,5,2,5])), (10 + 5 + 5) * 2)
-	assert_eq(score, (10 + 2 + 2) * 2)
+	assert_eq(DiceScoring.score_category("two_kind", _d([1,1,3,5,2,5])), Pyramid.pays(5 + 5))
+	assert_eq(score, int(Pyramid.pays(2 + 2)))
 
 # --- Nur die letzte Ziffer zählt für die Kombination (Überzahlen) --------------
 
@@ -236,13 +242,13 @@ func test_last_digit_forms_a_pasch():
 	assert_eq(hand["key"], "three_kind")
 	# Punkte: die ECHTEN Werte der beteiligten Würfel zählen (1+11+21 = 33),
 	# plus 18 feste Punkte, × Mult 3.
-	assert_eq(hand["score"], (18 + 33) * 3)
+	assert_eq(hand["score"], Pyramid.pays(33, 0, 1, 0, DiceScoring.THREE_KIND))
 
 func test_last_digit_pairs_use_real_values():
 	# 6 und 16 enden beide auf 6 -> Paar; Basis = eye(6)+eye(16) = 22.
 	var dice := _d([6, 16, 1, 2, 3, 5])
 	assert_eq(DiceScoring.best_hand(dice)["key"], "two_kind")
-	assert_eq(DiceScoring.best_hand(dice)["score"], (10 + 22) * 2)
+	assert_eq(DiceScoring.best_hand(dice)["score"], Pyramid.pays(22))
 
 func test_last_digit_forms_a_straight():
 	# 11-12-13-14-15 (Ziffern 1-5) gilt wie 1-2-3-4-5 -> Kleine Straße (der
@@ -308,7 +314,7 @@ func test_two_pair_with_overcounts_sums_real_values():
 	var dice := _d([5, 5, 11, 11, 2, 3])
 	var hand := DiceScoring.best_hand(dice)
 	assert_eq(hand["key"], "two_pair")
-	assert_eq(hand["score"], (15 + 32) * 3)
+	assert_eq(hand["score"], Pyramid.pays(32, 0, 1, 0, DiceScoring.TWO_PAIR))
 
 # --- Farkle-Vergleich (is_strictly_better) -----------------------------------
 
@@ -383,7 +389,7 @@ func test_a_reroll_into_a_higher_rank_never_farkles():
 # --- Kleine Helfer-APIs ------------------------------------------------------
 
 func test_mult_for_known_and_unknown_keys():
-	assert_eq(DiceScoring.mult_for("six_kind"), 15)
+	assert_eq(DiceScoring.mult_for("six_kind"), 3)
 	assert_eq(DiceScoring.mult_for("not_a_category"), 1)
 
 func test_label_for_falls_back_to_key():

@@ -44,17 +44,17 @@ func _process(_delta: float) -> bool:
 	wait += 1
 	if wait == 1:
 		var card := screen.cluster_rect
-		var cross := Vector2(screen.combo_tap_x(), screen.combo_rail_ys().y)
+		var cross := Vector2(screen.combo_tap_x(), screen.combo_rail_y())
 		match view:
 			0:
 				_aim(card.grow(90.0))
 			1:
 				_aim(Rect2(cross - Vector2(170, 95), Vector2(340, 190)))
 			2:
-				_aim(Rect2(card.position.x, screen.score_rect.position.y - 520.0, card.size.x * 2.6, 900.0))
+				_aim(Rect2(card.position.x, screen.well_rect.position.y - 520.0, card.size.x * 2.6, 900.0))
 			_:
-				var mid := screen.score_rect.get_center().x
-				_aim(Rect2(mid - 420.0, screen.score_rect.position.y - 330.0, 840.0, 470.0))
+				var mid := screen.well_rect.get_center().x
+				_aim(Rect2(mid - 420.0, screen.well_rect.position.y - 330.0, 840.0, 470.0))
 	if wait == 30:
 		root.get_texture().get_image().save_png(OUT + "%s.png" % VIEWS[view])
 		wait = 0

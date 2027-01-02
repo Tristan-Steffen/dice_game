@@ -583,7 +583,7 @@ func set_edge_tint(color: Color) -> void:
 		if material != null:
 			material.set_shader_parameter("flat_tint", Vector4(color.r, color.g, color.b, 1.0))
 
-## So dunkel wird ein Würfel, der an einem Balken nicht zählt.
+## So dunkel wird ein Würfel unter dem Schleier (geprägter Block im Vorrat).
 const DIM := 0.8
 var _dim: StandardMaterial3D
 var _dimmed := false

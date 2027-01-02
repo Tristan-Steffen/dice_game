@@ -74,8 +74,8 @@ func test_house_joker() -> void:
 
 func test_free_drink() -> void:
 	var plain := _score([])
-	assert_eq(_score([CharmWay.DRINK_BIG], PAIR, [2, 2], {CharmEffects.CTX_LEVEL: 9}), [plain[0] + 200.0, plain[1]])
-	assert_eq(_score([CharmWay.DRINK_LEVEL], PAIR, [2, 2], {CharmEffects.CTX_LEVEL: 9}), [plain[0] + 30.0 + 225.0, plain[1]])
+	assert_eq(_score([CharmWay.DRINK_BIG], PAIR, [2, 2], {CharmEffects.CTX_LAMPS: 9}), [plain[0] + 200.0, plain[1]])
+	assert_eq(_score([CharmWay.DRINK_LEVEL], PAIR, [2, 2], {CharmEffects.CTX_LAMPS: 9}), [plain[0] + 30.0 + 225.0, plain[1]])
 
 func test_broadband() -> void:
 	var plain := _score([])
@@ -188,7 +188,7 @@ func test_no_way_is_weaker_than_its_charm() -> void:
 	var hands := [[PAIR, [2, 2], []], [PAIR, [6, 6], []], [LARGE, [1, 2, 3, 4, 5, 6], []], [DiceScoring.THREE_KIND, [6, 6, 6], [ruby, ruby, ruby]],
 		[DiceScoring.THREE_PAIRS, [2, 2, 3, 3, 4, 4], []]]
 	for fumbles in range(1, 7):
-		var ctx := {CharmEffects.CTX_LEVEL: fumbles, CharmEffects.CTX_AFTER_FARKLE: true, CharmEffects.CTX_FARKLE_STACKS: fumbles,
+		var ctx := {CharmEffects.CTX_LAMPS: fumbles, CharmEffects.CTX_AFTER_FARKLE: true, CharmEffects.CTX_FARKLE_STACKS: fumbles,
 			CharmEffects.CTX_PENDULUM: 5 * fumbles, DiceScoring.CTX_ENERGY: 3 * fumbles}
 		for way: String in CharmWay.CATALOG:
 			for hand: Array in hands:
@@ -198,7 +198,7 @@ func test_no_way_is_weaker_than_its_charm() -> void:
 
 ## Alle 24 mit allen zugleich und doppelt: Vorschau, Wertung und Schrittliste bleiben eins (_score prüft es).
 func test_every_way_scores_the_same_everywhere() -> void:
-	var ctx := {CharmEffects.CTX_LEVEL: 7, CharmEffects.CTX_AFTER_FARKLE: true, CharmEffects.CTX_FARKLE_STACKS: 3, CharmEffects.CTX_PENDULUM: 40,
+	var ctx := {CharmEffects.CTX_LAMPS: 7, CharmEffects.CTX_AFTER_FARKLE: true, CharmEffects.CTX_FARKLE_STACKS: 3, CharmEffects.CTX_PENDULUM: 40,
 		DiceScoring.CTX_ENERGY: 12}
 	var mats := [DieMaterial.RUBY, DieMaterial.BONE, DieMaterial.RUBY, DieMaterial.GLASS, DieMaterial.RUBY, DieMaterial.QUARTZ]
 	for way: String in CharmWay.CATALOG:

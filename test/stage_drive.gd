@@ -1,68 +1,51 @@
 extends RefCounted
 ## Testhilfe: stellt Etappen ohne Würfel in einen gewünschten Stand. Kein Test, kein class_name.
 
-## Beginnt eine Etappe ohne Regel und Arten (bare = false läßt sie stehen); goal > 0 stellt die sichtbaren Kosten aller Balken.
-static func begin(run: GameRun, goal := 0, bare := true) -> void:
+## Beginnt die nächste Etappe; bare nimmt den Reihen ihre Beute.
+static func begin(run: GameRun, bare := true) -> void:
 	run.begin_stage()
 	if bare:
 		strip(run)
-	if goal > 0:
-		set_goal(run, goal)
 
-## Nimmt Regel und Arten heraus: übrig bleiben Punkte, die Mitte zahlt nichts.
+## Nimmt den Reihen ihre Beute; am Boss gibt es keine.
 static func strip(run: GameRun) -> void:
-	for bar in run.stage.bars:
-		bar["rules"] = [] as Array[BarRule]
-	run.stage.set_kinds([] as Array[Dictionary])
+	if run.stage.tower == null:
+		return
+	run.stage.tower._lay = Callable()
+	for row in run.stage.tower.rows:
+		row["prizes"] = []
 
-## Die sichtbaren Kosten jedes Balkens; die nächsten Durchgänge kosten wie immer.
-static func set_goal(run: GameRun, goal: float) -> void:
-	for bar in run.stage.bars:
-		bar["goal"] = goal
-
-## Springt an die Etappe dieser Nummer: die davor gelten als gewonnen, ihre Viertel ohne Level.
-## Beginnt sie nicht.
+## Springt an die Etappe dieser Nummer: die davor gelten als gewonnen. Beginnt sie nicht.
 static func skip_to(run: GameRun, number: int) -> void:
-	while run.quarter_levels.size() < Stage.goal_index(number) - 1:
-		run.quarter_levels.append(0)
-	run.stage_number = number
 	run.stages_won = number - 1
+	run.bosses_beaten = (number - 1) / Stage.PER_QUARTER
+	run.stage_number = number
 
-## Füllt den sichtbaren Durchgang von Balken i genau, ohne eine Hand zu verbrauchen; eine nackte Etappe bleibt nackt.
-static func fill(run: GameRun, i: int, rng: RandomNumberGenerator = null) -> Dictionary:
-	return assign(run, i, float(run.stage.bars[i]["goal"]) - float(run.stage.bars[i]["points"]), rng)
+## Eine genommene Hand ohne Würfel aus dem ersten Block, der noch kann; {} = keiner.
+static func hand(run: GameRun, points: float, combo := DiceScoring.TWO_KIND, rng: RandomNumberGenerator = null) -> Dictionary:
+	for k in run.block_count():
+		if run.choose_block(k):
+			run.hand_open = true
+			return run.book_hand(points, combo, {}, rng)
+	return {}
 
-## Punkte auf Balken i wie von einer Hand, aber ohne sie.
-static func assign(run: GameRun, i: int, points: float, rng: RandomNumberGenerator = null) -> Dictionary:
-	run.hand_open = false
-	var lay := Callable() if is_bare(run) else run._layer(rng)
-	var receipt := run._settle_receipt(run.stage.assign(i, points, {}, lay), rng)
-	run._conclude(rng)
-	return receipt
+## Punkte, die der untersten Reihe zum Abriß genau fehlen.
+static func missing(run: GameRun) -> float:
+	return pow(2.0, run.stage.tower.width - 1) - run.stage.tower.value
 
-static func is_bare(run: GameRun) -> bool:
-	return (run.stage.bars[Stage.CENTER]["kinds"] as Array).is_empty()
-
-## Füllt die Mitte so viele Level weit; beginnt die Etappe, wenn keine läuft.
-static func fill_center(run: GameRun, levels := 1, rng: RandomNumberGenerator = null) -> void:
+## Reißt so viele Reihen ab, ohne eine Hand zu verbrauchen; beginnt die Etappe, wenn keine läuft.
+static func tear(run: GameRun, rows := 1, rng: RandomNumberGenerator = null) -> void:
 	if not run.stage_running():
 		begin(run)
-	if run.hands_left() <= 0:
-		run.block_uses[0] += 1
-	for n in levels:
-		fill(run, Stage.CENTER, rng)
+	for n in rows:
+		run._pour_hand(run.stage, missing(run), true, rng)
 
-## Gewinnt mindestens so viele Level, in der Ziel-Etappe bis zum Ziel, und beendet die Etappe; der Beleg des Siegs.
-static func win(run: GameRun, levels := 1, rng: RandomNumberGenerator = null) -> Dictionary:
+## Gewinnt die laufende oder nächste Etappe: den Boss mit genug Punkten, sonst mit BEENDEN. Der Beleg des Siegs.
+static func win(run: GameRun, rows := 0, rng: RandomNumberGenerator = null) -> Dictionary:
 	if not run.stage_running():
 		begin(run)
-	var missing := run.stage.target - run.stage.level() if run.stage.goal_stage else 0
-	fill_center(run, maxi(missing, levels - run.stage.levels_won()), rng)
+	if run.stage.boss:
+		hand(run, pow(2.0, maxi(0, run.stage.chain.length - run.stage.chain.gold)), DiceScoring.TWO_KIND, rng)
+		return run.last_win
+	tear(run, rows, rng)
 	return run.finish_stage(rng)
-
-## Legt Balken i diese Regeln auf.
-static func rule(run: GameRun, i: int, ids: Array, step := 0) -> void:
-	var rules: Array[BarRule] = []
-	for id: String in ids:
-		rules.append(BarRule.make(id, step))
-	run.stage.bars[i]["rules"] = rules

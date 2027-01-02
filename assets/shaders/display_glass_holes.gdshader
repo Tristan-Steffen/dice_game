@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_back;
-// Der Grubenboden als GLAS über der Beute: das Bild der Anzeige wie display_skin_holes, aber
-// helle Stellen decken, dunkle lassen die Beute durch. veil = Mindestdeckung (1 = undurchsichtig
+// Der Grubenboden als GLAS über dem Turm: das Bild der Anzeige wie display_skin_holes, aber
+// helle Stellen decken, dunkle lassen ihn durch. veil = Mindestdeckung (1 = undurchsichtig
 // wie früher), gap_rect = offene Scheibe (Welt x0, z0, x1, z1), rim = Randlicht der Grube.
 
 uniform sampler2D screen_texture : source_color, filter_linear_mipmap;
@@ -14,7 +14,6 @@ uniform vec4 gap_rect = vec4(0.0);
 uniform vec3 gap_edge_color : source_color = vec3(0.55, 0.92, 1.0);
 uniform vec4 well_rect = vec4(0.0);
 uniform vec4 rim_color = vec4(1.0, 0.25, 0.3, 0.0);
-uniform float oval_power = 4.0;  // Form der Mulde (DicePit.OPEN_POWER)
 uniform float glint = 0.075;     // schräger Lichtreflex auf dem Glas, wandert mit der Kamera
 
 const int MAX_PITS = 56;
@@ -47,15 +46,15 @@ void fragment() {
 		}
 	}
 	vec3 c = texture(screen_texture, clamp(uv, vec2(0.0), vec2(1.0))).rgb * emission_energy;
-	// Nur über der Mulde: Randlicht längs ihres Ovals und der Lichtreflex; der Rahmen bleibt dunkel.
+	// Nur über der Öffnung: Randlicht und der Lichtreflex; der Rahmen bleibt dunkel.
 	if (well_rect.z > well_rect.x) {
 		vec2 mid = (well_rect.xy + well_rect.zw) * 0.5;
 		vec2 span = (well_rect.zw - well_rect.xy) * 0.5;
 		vec2 w = world_position.xz - mid;
-		vec2 q = abs(w) / span;
-		float rho = pow(pow(q.x, oval_power) + pow(q.y, oval_power), 1.0 / oval_power);
-		float inside = 1.0 - smoothstep(0.985, 1.0, rho);
-		c += rim_color.rgb * rim_color.a * smoothstep(0.8, 1.0, rho) * inside;
+		vec2 q = span - abs(w);
+		float edge = min(q.x, q.y);
+		float inside = smoothstep(0.0, 0.05, edge);
+		c += rim_color.rgb * rim_color.a * (1.0 - smoothstep(0.0, 2.0, edge)) * inside;
 		float s = w.y + w.x * 0.55 + (CAMERA_POSITION_WORLD.z - mid.y) * 0.35;
 		float band = smoothstep(-9.6, -9.0, s) * (1.0 - smoothstep(-6.4, -5.6, s))
 			+ 0.6 * smoothstep(-4.9, -4.6, s) * (1.0 - smoothstep(-4.0, -3.7, s));

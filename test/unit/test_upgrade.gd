@@ -17,8 +17,8 @@ func _sum(tab: String) -> float:
 func test_everything_costs_what_the_plan_says() -> void:
 	assert_eq(_sum(Upgrade.TAB_GENERAL), 2685.0)
 	assert_eq(_sum(Upgrade.TAB_STAMPS), 935.0)
-	assert_eq(_sum(Upgrade.TAB_COMBOS), 1169.0)
-	assert_eq(_sum(""), 4789.0)
+	assert_eq(_sum(Upgrade.TAB_COMBOS), 1378.0)
+	assert_eq(_sum(""), 4998.0)
 	var cheapest := INF
 	for id in Upgrade.ids():
 		cheapest = minf(cheapest, Upgrade.price(id, 0))
@@ -40,13 +40,13 @@ func test_prices_rise_and_end() -> void:
 	assert_eq(Upgrade.price("fremd", 0), Upgrade.NO_PRICE)
 	assert_false(Upgrade.exists("fremd"))
 
-func test_combinations_follow_the_rows_of_the_table() -> void:
+func test_combinations_follow_the_levels_of_the_pyramid() -> void:
 	for row in ComboRows.ROWS:
 		for key: String in ComboRows.keys_of(row):
 			assert_eq(Upgrade.row_of(Upgrade.combo(key)), row, key)
 		assert_eq(Upgrade.row_of(Upgrade.row_crit(row)), row)
-		assert_eq(Upgrade.needs(Upgrade.row_crit(row)).size(), 3)
-	assert_eq(Upgrade.ids(Upgrade.TAB_COMBOS).size(), 16)
+		assert_eq(Upgrade.needs(Upgrade.row_crit(row)).size(), ComboRows.slots_of(row))
+	assert_eq(Upgrade.ids(Upgrade.TAB_COMBOS).size(), ComboRows.SLOTS + ComboRows.ROWS)
 	assert_eq(Upgrade.needs(Upgrade.PROJECTOR), [] as Array[String])
 
 func test_combo_bonus_and_row_crit() -> void:
@@ -54,5 +54,5 @@ func test_combo_bonus_and_row_crit() -> void:
 	assert_eq(Upgrade.combo_bonus("two_kind", 3), Vector2i(15, 3))
 	assert_eq(Upgrade.combo_bonus("six_kind", 99), Vector2i(72, 12), "höchstens drei Schritte")
 	assert_eq(Upgrade.combo_bonus("fremd", 2), Vector2i.ZERO)
-	assert_eq([0, 1, 2, 3].map(func(row: int) -> float: return Upgrade.row_crit_factor(row, 1)), [2.25, 2.0, 1.75, 1.5])
+	assert_eq(range(ComboRows.ROWS).map(func(row: int) -> float: return Upgrade.row_crit_factor(row, 1)), [2.5, 2.25, 2.0, 1.75, 1.5])
 	assert_eq(Upgrade.row_crit_factor(0, 0), 1.0)

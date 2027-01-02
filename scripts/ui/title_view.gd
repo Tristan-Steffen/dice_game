@@ -32,13 +32,12 @@ const TEXT_COLOR := Color(1.2, 1.2, 1.18)
 const LOSS := Color(1.7, 0.5, 0.42)  # überhelles Rot (blüht)
 
 const WON_HEADING := "LAUF GESCHAFFT"
-const RUN_LOST_HEADING := "LAUFZIEL VERFEHLT"
 const GIVEN_UP_HEADING := "AUFGEGEBEN"
 const BEST_WORD := "NEUER BESTWERT"
-const NO_GOAL_LINE := "Kein Viertel geschafft: kein Prestige"
+const NO_BOSS_LINE := "Kein Boss besiegt: kein Prestige"
 
 const WIPE_TEXT := "Prestige, Aufwertungen, Ausbauten und Bestwerte\nsind weg, der laufende Lauf endet ohne Auszahlung.\nDas läßt sich nicht zurücknehmen."
-const WIPE_PLAIN := "Deine Bestwerte und die höheren Startkosten\nsind weg, der laufende Lauf endet ohne Wertung.\nDas läßt sich nicht zurücknehmen."
+const WIPE_PLAIN := "Deine Bestwerte und die höheren Stufen\nsind weg, der laufende Lauf endet ohne Wertung.\nDas läßt sich nicht zurücknehmen."
 const WIPE_KEEPS := "Die Einstellungen bleiben."
 
 ## Der Beleg der Ende-Karte in u.
@@ -48,8 +47,8 @@ const RECEIPT_TOTAL := 12.0
 const RECEIPT_PAD := 2.4
 const MAX_RECEIPT_LINES := 4
 
-## Ohne Prestige.ENABLED steht dort das ERGEBNIS: Laufziel, Bestwert, die Ausbauten des Laufs.
-const GOAL_WORD := "Laufziel"
+## Ohne Prestige.ENABLED steht dort das ERGEBNIS: besiegte Bosse, Bestwert, die Ausbauten des Laufs.
+const BOSSES_WORD := "Besiegte Bosse"
 const WAYS_WORD := "AUSBAUTEN"
 const MAX_WAY_LINES := 7
 const WAY_ROW := 5.0
@@ -75,9 +74,7 @@ var game_over_heading: Label
 var game_over_button: Button
 var game_over_result: Label
 var game_over_round: Label
-var game_over_level: Label
-## „14 · 12 · 13 · 11“, die Level je Viertel.
-var game_over_quarters: Label
+var game_over_bits: Label
 var game_over_best: Label
 var receipt_total: Label
 var prestige_view: PrestigeView
@@ -195,9 +192,9 @@ func _into_run(way: Signal) -> void:
 
 static func give_up_text(amount: float) -> String:
 	if not Prestige.ENABLED:
-		return "Der Lauf ist dann zu Ende.\nSein Level zählt für deinen Bestwert."
+		return "Der Lauf ist dann zu Ende.\nSeine Bits zählen für deinen Bestwert."
 	if amount <= 0.0:
-		return "Noch kein Viertel geschafft:\nder Lauf zahlt kein Prestige."
+		return "Noch kein Boss besiegt:\nder Lauf zahlt kein Prestige."
 	return "Aufgeben: +%s Prestige" % BigNumber.short(amount)
 
 ## „Neues Spiel“: mitten im Lauf erst die Rückfrage, sonst zur Karte vor dem Lauf.
@@ -210,40 +207,19 @@ func _on_new_game() -> void:
 		show_prestige()
 
 ## Der Lauf ist zu Ende: die Ende-Karte wird zur Heimat, "Weiterspielen" fällt weg.
-## state = GameRun.stage_state(), nach dem Sieg stage_state(true), payout = der Beleg aus Prestige.book_run ({} = ohne Rechnung).
+## state = GameRun.stage_state(), payout = der Beleg aus Prestige.book_run ({} = ohne Rechnung).
 func show_game_over(state: Dictionary, best_hand := 0.0, payout: Dictionary = {}) -> void:
 	var given_up := bool(payout.get("given_up", false))
 	var won := bool(payout.get("won", false))
-	game_over_heading.text = WON_HEADING if won else GIVEN_UP_HEADING if given_up else lost_heading(state)
+	game_over_heading.text = WON_HEADING if won else GIVEN_UP_HEADING if given_up else StageText.LOST_WORD
 	game_over_heading.modulate = CasinoStyle.GOLD if won else ACCENT if given_up else LOSS
-	game_over_level.text = "LEVEL %d" % int(payout.get("level", StageText.goal_of(state).get("run", {}).get("level", 0)))
-	game_over_quarters.text = quarters_text(state, payout)
-	game_over_quarters.visible = game_over_quarters.text != ""
+	game_over_bits.text = StageText.bits(int(payout.get("bits", StageText.hub_of(state).get("bits", 0)))).to_upper()
 	game_over_best.visible = bool(payout.get("best", false))
-	game_over_result.text = "" if won or given_up else StageText.lost_text(String(state.get("lost_reason", "")), state)
+	game_over_result.text = "" if won or given_up else StageText.lost_text(state)
 	game_over_result.visible = game_over_result.text != ""
 	game_over_round.text = "Etappe %d · beste Hand %s" % [int(state.get("number", 1)), StageText.points(best_hand)]
 	_write_receipt(payout)
 	_end_run()
-
-## Welches der beiden Ziele fehlte: wer im letzten Viertel dessen Pflicht hat, dem fehlt nur das Laufziel.
-static func lost_heading(state: Dictionary) -> String:
-	var goal := StageText.goal_of(state)
-	var quarter := int(goal.get("quarter", 1))
-	if quarter >= Stage.QUARTERS and int(goal["level"]) >= int(goal["due"]):
-		return RUN_LOST_HEADING
-	return "VIERTEL %d VERFEHLT" % quarter
-
-## Die geschafften Viertel aus dem Beleg, dazu das angefangene aus dem Stand.
-static func quarters_text(state: Dictionary, payout: Dictionary) -> String:
-	var parts: Array[String] = []
-	for levels: int in payout.get("quarters", []):
-		parts.append(str(levels))
-	var goal := StageText.goal_of(state)
-	var begun := int(goal.get("level", 0)) > 0 or String(state.get("phase", "")) in ["running", "lost"]
-	if begun and parts.size() < int(goal.get("quarter", 0)):
-		parts.append(str(int(goal["level"])))
-	return " · ".join(parts)
 
 func _end_run() -> void:
 	set_resumable(false)
@@ -375,14 +351,12 @@ func _build_game_over(u: float) -> Control:
 	figures.add_theme_constant_override("separation", int(u * 3.0))
 	figures.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(figures)
-	game_over_level = CasinoStyle.label("", u * 9.5, TITLE_GLOW)
-	figures.add_child(game_over_level)
+	game_over_bits = CasinoStyle.label("", u * 9.5, TITLE_GLOW)
+	figures.add_child(game_over_bits)
 	game_over_best = CasinoStyle.label(BEST_WORD, u * 3.4, CasinoStyle.GOLD)
 	game_over_best.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	game_over_best.visible = false
 	figures.add_child(game_over_best)
-	game_over_quarters = CasinoStyle.label("", u * 5.0, ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
-	column.add_child(game_over_quarters)
 
 	game_over_result = Label.new()
 	game_over_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -437,14 +411,14 @@ static func receipt_lines(payout: Dictionary) -> Array[Dictionary]:
 	if payout.is_empty():
 		return out
 	if float(payout["total"]) <= 0.0:
-		return [{"name": NO_GOAL_LINE, "value": ""}]
+		return [{"name": NO_BOSS_LINE, "value": ""}]
 	var plain := float(payout["step_bonus"]) <= 1.0 and float(payout["deal_bonus"]) <= 1.0
 	var base := float(payout["base"])
 	# Ohne Faktoren ist die Basis das Ergebnis und rundet wie dieses auf; sonst zeigt eine kleine ihre Nachkommastelle.
 	var shown := BigNumber.short(ceilf(base - 1.0e-9)) if plain or base >= 100.0 else BigNumber.decimal(base, 1)
-	out.append({"name": "Level %d² / 10" % int(payout["level"]), "value": "= " + shown})
+	out.append({"name": "Alle Lampen des Laufs", "value": shown})
 	if float(payout["step_bonus"]) > 1.0:
-		out.append({"name": "Startkosten", "value": PrestigeView.bonus_text(float(payout["step_bonus"]))})
+		out.append({"name": "Stufe %d" % (int(payout.get("step", 0)) + 1), "value": PrestigeView.bonus_text(float(payout["step_bonus"]))})
 	if float(payout["deal_bonus"]) > 1.0:
 		out.append({"name": "Angebote", "value": PrestigeView.bonus_text(float(payout["deal_bonus"]))})
 	if bool(payout.get("first", false)):
@@ -478,9 +452,9 @@ func _put_line(host: Control, u: float, share: float, px: float) -> Dictionary:
 ## Das Ergebnis eines Laufs: [{name, value}], das zweite ist der Bestwert seiner Stufe.
 static func result_lines(receipt: Dictionary) -> Array[Dictionary]:
 	var best := int(receipt.get("step_best", 0))
-	return [{"name": GOAL_WORD, "value": "%d von %d" % [int(receipt.get("level", 0)), int(receipt.get("run_goal", Stage.RUN_GOAL))]},
+	return [{"name": BOSSES_WORD, "value": "%d von %d" % [int(receipt.get("bosses", 0)), Stage.QUARTERS]},
 		{"name": "Bestwert auf Stufe %d" % (int(receipt.get("step", 0)) + 1),
-			"value": "Sieg mit Level %d" % best if bool(receipt.get("step_won", false)) else "Level %d" % best}]
+			"value": ("Sieg mit %s" if bool(receipt.get("step_won", false)) else "%s") % StageText.bits(best)}]
 
 ## Die Ausbauten des Laufs in Kauffolge: [{name („Hausjoker“), value („Krit ×2“), tint (Seltenheit der Richtung)}]; was nicht
 ## mehr paßt, zählt die letzte Zeile.

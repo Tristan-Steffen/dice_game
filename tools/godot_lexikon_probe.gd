@@ -88,7 +88,7 @@ func _run() -> void:
 	quit()
 
 func _chapters() -> void:
-	for chapter: String in [Lexikon.CAT_ESSENZEN, Lexikon.CAT_MATERIALIEN, Lexikon.CAT_STEMPEL, Lexikon.CAT_MODULE, Lexikon.CAT_PAKETE, Lexikon.CAT_REGELN]:
+	for chapter: String in [Lexikon.CAT_ESSENZEN, Lexikon.CAT_MATERIALIEN, Lexikon.CAT_STEMPEL, Lexikon.CAT_MODULE, Lexikon.CAT_PAKETE]:
 		pit.go_to_chapter(chapter)
 		await _wait(1.3)
 		await _shot("6_" + chapter)

@@ -29,7 +29,7 @@ func test_it_forgives_completely_and_returns_with_the_next_stage() -> void:
 		assert_eq(run.forgive_fumble(), Upgrade.FREE_THROW)
 		assert_eq(run.free_throws_left(), left)
 	assert_eq(run.forgive_fumble(), "", "verbraucht, auch für jeden anderen Block")
-	assert_eq([run.farkle_count, run.stage_fumbles, run.priced_fumbles, run.ash_fumbles], [0, 0, 0, 0])
+	assert_eq([run.farkle_count, run.stage_fumbles, run.ash_fumbles], [0, 0, 0])
 	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK)
 	Drive.win(run)
 	Drive.begin(run)

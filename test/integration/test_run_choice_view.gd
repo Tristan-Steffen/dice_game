@@ -60,9 +60,9 @@ func test_the_lamps_name_the_marks_reached_and_missed() -> void:
 	var say := func(prestige: Prestige) -> Array:
 		return RunChoiceView.lamps_of(prestige).map(func(lamp: Dictionary) -> Array: return [lamp["label"], lamp["state"]])
 	var prestige := _prestige()
-	assert_eq(say.call(prestige), [["LEVEL 10", PitRailBody.CHOICE_NOW], ["30", PitRailBody.CHOICE_WAITS], ["60", PitRailBody.CHOICE_MISSED]])
+	assert_eq(say.call(prestige), [["10 LAMPEN", PitRailBody.CHOICE_NOW], ["30", PitRailBody.CHOICE_WAITS], ["60", PitRailBody.CHOICE_MISSED]])
 	prestige.choices[0]["done"] = 0
-	assert_eq(say.call(prestige).slice(0, 2), [["LEVEL 10", PitRailBody.CHOICE_DONE], ["30", PitRailBody.CHOICE_NOW]])
+	assert_eq(say.call(prestige).slice(0, 2), [["10 LAMPEN", PitRailBody.CHOICE_DONE], ["30", PitRailBody.CHOICE_NOW]])
 	var lamps := RunChoiceView.lamps_of(prestige)
 	for i in lamps.size() - 1:
 		assert_gt(float(lamps[i + 1]["at"]), float(lamps[i]["at"]) + PitRailBody.LAMP_RADIUS * 2.0)
@@ -70,7 +70,7 @@ func test_the_lamps_name_the_marks_reached_and_missed() -> void:
 	prestige.choices = [prestige.choices[1]] as Array[Dictionary]
 	prestige.choices[0]["mark"] = RunChoices.FIRST_RUN
 	assert_eq(say.call(prestige)[0], [RunChoiceView.FIRST_RUN_TEXT, PitRailBody.CHOICE_NOW])
-	assert_eq(say.call(prestige)[1], ["LEVEL 10", PitRailBody.CHOICE_MISSED])
+	assert_eq(say.call(prestige)[1], ["10 LAMPEN", PitRailBody.CHOICE_MISSED])
 	assert_eq(say.call(prestige).size(), 4)
 
 func test_choices_of_an_older_file_stay_without_a_mark() -> void:

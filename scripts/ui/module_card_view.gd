@@ -1,7 +1,7 @@
 class_name ModuleCardView
 extends Control
 ## Die EINE Auskunft über ein Modul, für alle gleich: Name, Auslöser, groß die Wirkung, höchstens eine Notiz, darunter
-## die Felder STUFE und REIHE. Die leuchtenden Felder ergeben zusammen die große Zahl. Hochkant stehen die Felder
+## die Felder STUFE und EBENE. Die leuchtenden Felder ergeben zusammen die große Zahl. Hochkant stehen die Felder
 ## unter dem Text, im breiten Feld daneben. Reine Anzeige; show_card ist der einzige Schreiber.
 
 const BG := Color(0.035, 0.04, 0.075, 0.95)
@@ -36,7 +36,7 @@ var _key: Array = []
 ## {title, texts, heads, lit, color, from, rect} je Feld, rect im Entwurfsmaß.
 var _strips: Array[Dictionary] = []
 
-## Was die Karte zeigt: das Modul, tier Reihen über der untersten. Eine eigene note verdrängt die des Moduls (auch die des Meisterschritts), eine rote
+## Was die Karte zeigt: das Modul, tier Ebenen über dem Boden. Eine eigene note verdrängt die des Moduls (auch die des Meisterschritts), eine rote
 ## färbt auch den Rahmen; merged_from > 0 heißt: aus zweien dieser Stufe verschmolzen.
 static func data_of(part: ComboPart, tier := 0, note := "", tone := INK, merged_from := 0) -> Dictionary:
 	var own := PathText.part_note(part.id) if PathText.part_note(part.id) != "" else part.note()
@@ -107,7 +107,7 @@ static func strips_of(data: Dictionary) -> Array[Dictionary]:
 	else:
 		out.append({"title": "GRUNDWERT", "texts": [ComboPart.number(table[0])], "heads": [], "lit": 0, "from": -1,
 			"color": part.tint()})
-	out.append({"title": "REIHE", "texts": range(ComboRows.ROWS).map(func(t: int) -> String: return "+" + ComboPart.number(part.bonus_at(t))),
+	out.append({"title": "EBENE", "texts": range(ComboRows.ROWS).map(func(t: int) -> String: return "+" + ComboPart.number(part.bonus_at(t))),
 		"heads": range(1, ComboRows.ROWS + 1).map(func(n: int) -> String: return str(n)),
 		"lit": int(data["tier"]), "from": -1, "color": part.tint()})
 	return out

@@ -115,17 +115,17 @@ const CTX_FARKLE_STACKS := "farkle_stacks"
 const CTX_LATE_SLOTS := "late_slots"
 const CTX_SPOTLIGHT := "spotlight_combos"
 ## Kristallkugel: angesagte Kombination; Urlader: gespeicherter Mult (float); Drehtür: Augen, die Würfel dieser Hand
-## beim Neuwurf abgaben; Höhenmesser: Level des Laufs.
+## beim Neuwurf abgaben; Höhenmesser: Lampen im Hub.
 const CTX_CALLED := "called_combo"
 const CTX_BOOT_MULT := "boot_mult"
 const CTX_REROLLED_EYES := "rerolled_eyes"
-const CTX_LEVEL := "center_level"
+const CTX_LAMPS := "hub_lamps"
 ## Vorreiter: Augen aller Seiten aller liegenden Würfel (float); Vollzähler: Basispunkte, die Würfel früherer Hände der Etappe
 ## brachten (float); Feierabendbier: schon ausgespielte Blöcke.
 const CTX_ALL_EYES := "all_eyes"
 const CTX_STAGE_DICE := "stage_dice_base"
 const CTX_SPENT_BLOCKS := "spent_blocks"
-## Urlader: diese Hand bringt keine Punkte. Setzt nur GameRun.bar_score_ctx, nie der Fumble-Vergleich.
+## Urlader: diese Hand bringt keine Punkte. Setzt nur GameRun.take_score_ctx, nie der Fumble-Vergleich.
 const CTX_MUTED := "muted_hand"
 ## Meisterschritt von Straßenmusiker und Zinsgroschen: Charm-id -> $, die er in diesem Lauf zahlte.
 const CTX_PATH_PAID := "path_paid"
@@ -146,9 +146,8 @@ const CALL_MARKS := {
 ## Dominostein: Chance je erneuter Auslösung; so viele weitere bringt eine Hand höchstens.
 const DOMINO_CHANCE := 0.3
 const DOMINO_FUSE := 100
-## Zapfhahn: Anteil der Punkte je Seite. Überlaufventil: Anteil des Überlaufs für die Mitte. [U]
-const BAR_TAP_SHARE := 0.1
-const RELIEF_VALVE_SHARE := 0.5
+## Zapfhahn: weitere Bits je abgerissener Reihe. [U]
+const BAR_TAP_BITS := 2
 
 ## Dominostein: jede erneute Auslösung (retriggers {slot: n}) kann eine weitere bringen, und die wieder. {slot: n}.
 static func roll_domino(retriggers: Dictionary, order: Array, charm_ids: Array[String], rng: RandomNumberGenerator) -> Dictionary:
@@ -440,9 +439,9 @@ static func charm_base_bonus_at(j: int, _key: String, values: Array[int], _parti
 	match charm_ids[j]:
 		Charm.FREE_DRINK:
 			return _amount(Charm.FREE_DRINK, paths) \
-				+ (FREE_DRINK_PER_LEVEL * int(ctx.get(CTX_LEVEL, 0)) if _mastered(Charm.FREE_DRINK, paths) else 0)
+				+ (FREE_DRINK_PER_LAMP * int(ctx.get(CTX_LAMPS, 0)) if _mastered(Charm.FREE_DRINK, paths) else 0)
 		CharmWay.DRINK_BIG, CharmWay.DRINK_LEVEL:
-			return CharmWay.value(charm_ids[j]) + CharmWay.more(charm_ids[j]) * int(ctx.get(CTX_LEVEL, 0))
+			return CharmWay.value(charm_ids[j]) + CharmWay.more(charm_ids[j]) * int(ctx.get(CTX_LAMPS, 0))
 		Charm.FRONT_RUNNER:
 			var total := 0.0
 			for v in pit_values(values, ctx):
@@ -456,7 +455,7 @@ static func charm_base_bonus_at(j: int, _key: String, values: Array[int], _parti
 	return 0.0
 
 ## Freigetränk am Meisterschritt.
-const FREE_DRINK_PER_LEVEL := 25
+const FREE_DRINK_PER_LAMP := 25
 
 static func charm_base_bonus(key: String, values: Array[int], participating: Array[int], charm_ids: Array[String], ctx: Dictionary = {}) -> float:
 	var bonus := 0.0
@@ -529,7 +528,7 @@ static func charm_mult_bonus_at(j: int, key: String, values: Array[int], materia
 		Charm.BROKEN_MIRROR:
 			return mirror_mult(key, ctx)
 		Charm.ALTIMETER:
-			return ALTIMETER_MULT * int(ctx.get(CTX_LEVEL, 0))
+			return ALTIMETER_MULT * int(ctx.get(CTX_LAMPS, 0))
 		Charm.EVEN_COMPANY:
 			if not values.is_empty() and values.all(func(v: int) -> bool: return v % 2 == 0):
 				return _amount(Charm.EVEN_COMPANY, DiceScoring.paths_in(ctx))
@@ -563,7 +562,7 @@ static func mirror_mult(key: String, ctx: Dictionary) -> float:
 	var bonus := float(_amount(Charm.BROKEN_MIRROR, paths) * stacks)
 	if stacks <= 0 or key == "" or not _mastered(Charm.BROKEN_MIRROR, paths):
 		return bonus
-	return bonus + float(DiceScoring.mult_for(key) + DiceScoring.combo_growth_in(ctx, key).y) * (pow(MIRROR_GROWTH, stacks) - 1.0)
+	return bonus + float(DiceScoring.light_values(ctx, DiceScoring.light_start(ctx, key)).y) * (pow(MIRROR_GROWTH, stacks) - 1.0)
 
 ## Was der Spiegel an jeder Kombination zeigt; den Faktor trägt nur ihr eigener Mult.
 static func mirror_mark(stacks: int, paths: Dictionary, copies := 1) -> String:
@@ -838,14 +837,14 @@ static func rag_collector_income(scored_values: Array[int], lucky_value: int, ch
 			income += 4 * hits
 	return income
 
-## Scherbengericht: Geld je verworfenem Würfel, gemeistert auch je zerstörtem Stück Beute (je Vorkommen).
-const SHARD_LOOT_INCOME := 10
+## Scherbengericht: Geld je verworfenem Würfel, gemeistert auch je gelöschter Lampe (je Vorkommen).
+const SHARD_LAMP_INCOME := 3
 
-static func farkle_shard_income(dice_count: int, charm_ids: Array[String], loot_lost := 0, paths := {}) -> int:
+static func farkle_shard_income(dice_count: int, charm_ids: Array[String], darkened := 0, paths := {}) -> int:
 	var key := ItemPath.charm(Charm.SHARD_COURT)
 	var income := ItemPath.amount(paths, key) * dice_count
 	if ItemPath.mastered(paths, key):
-		income += SHARD_LOOT_INCOME * loot_lost
+		income += SHARD_LAMP_INCOME * darkened
 	return income * charm_ids.count(Charm.SHARD_COURT)
 
 # --- Energie: Effektkatalog ------------------------------------------------------
@@ -869,18 +868,18 @@ static func fumble_energy(charm_ids: Array[String]) -> int:
 static func secret_price_cut(charm_ids: Array[String]) -> int:
 	return charm_ids.count(Charm.FENCED_GOODS)
 
-## Überflieger je vollem Balken der Mitte, Jackpotglocke je verdientem legendären Stück; je Exemplar.
-const HIGH_FLYER_PER_LEVEL := 5
+## Überflieger je abgerissener Reihe, Jackpotglocke je legendärem Stück; je Exemplar.
+const HIGH_FLYER_PER_ROW := 3
 const JACKPOT_BELL_MONEY := 10
 
-## Was eine Zuteilung an die Charms zahlt: [{charm_index, charm_id, amount}].
-static func bar_income_entries(charm_ids: Array[String], levels: int, legendary: int) -> Array[Dictionary]:
+## Was ein Beleg des Turms an die Charms zahlt: [{charm_index, charm_id, amount}].
+static func tower_income_entries(charm_ids: Array[String], rows: int, legendary: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for j in charm_ids.size():
 		var amount := 0
 		match charm_ids[j]:
 			Charm.HIGH_FLYER:
-				amount = levels * HIGH_FLYER_PER_LEVEL
+				amount = rows * HIGH_FLYER_PER_ROW
 			Charm.JACKPOT_BELL:
 				amount = legendary * JACKPOT_BELL_MONEY
 		if amount > 0:

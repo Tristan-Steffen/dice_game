@@ -22,20 +22,20 @@ const LARGE_STRAIGHT := "large_straight"
 const FIVE_KIND := "five_kind"
 const SIX_KIND := "six_kind"
 
-## Grundwerte je Kategorie; was darüber hinausgeht, stecken Module in die Reihe.
+## Was jede Kombination EIGENES zur Hand gibt; dazu kommt alles, was ihr Licht darunter trifft (ComboRows.lit_from).
 const CATEGORIES := [
-	{"key": TWO_KIND, "label": "Paar", "mult": 2, "points": 10},
-	{"key": TWO_PAIR, "label": "Zwei Paare", "mult": 3, "points": 15},
-	{"key": THREE_KIND, "label": "Dreierpasch", "mult": 3, "points": 18},
-	{"key": SMALL_STRAIGHT, "label": "Kleine Straße", "mult": 4, "points": 22},
-	{"key": FOUR_KIND, "label": "Viererpasch", "mult": 4, "points": 25},
-	{"key": FULL_HOUSE, "label": "Full House", "mult": 4, "points": 28},
-	{"key": THREE_PAIRS, "label": "Drei Zweierpäsche", "mult": 5, "points": 32},
-	{"key": DOUBLE_THREE_KIND, "label": "Doppelter Dreierpasch", "mult": 5, "points": 36},
-	{"key": FOUR_KIND_AND_PAIR, "label": "Viererpasch mit Paar", "mult": 6, "points": 40},
-	{"key": LARGE_STRAIGHT, "label": "Große Straße", "mult": 8, "points": 45},
-	{"key": FIVE_KIND, "label": "Fünferpasch", "mult": 10, "points": 50},
-	{"key": SIX_KIND, "label": "Sechserpasch", "mult": 15, "points": 60},
+	{"key": TWO_KIND, "label": "Paar", "mult": 2, "points": 4},
+	{"key": TWO_PAIR, "label": "Zwei Paare", "mult": 3, "points": 4},
+	{"key": THREE_KIND, "label": "Dreierpasch", "mult": 3, "points": 8},
+	{"key": SMALL_STRAIGHT, "label": "Kleine Straße", "mult": 3, "points": 8},
+	{"key": FOUR_KIND, "label": "Viererpasch", "mult": 1, "points": 2},
+	{"key": FULL_HOUSE, "label": "Full House", "mult": 1, "points": 2},
+	{"key": THREE_PAIRS, "label": "Drei Zweierpäsche", "mult": 2, "points": 4},
+	{"key": DOUBLE_THREE_KIND, "label": "Doppelter Dreierpasch", "mult": 1, "points": 3},
+	{"key": FOUR_KIND_AND_PAIR, "label": "Viererpasch mit Paar", "mult": 1, "points": 3},
+	{"key": LARGE_STRAIGHT, "label": "Große Straße", "mult": 2, "points": 4},
+	{"key": FIVE_KIND, "label": "Fünferpasch", "mult": 3, "points": 7},
+	{"key": SIX_KIND, "label": "Sechserpasch", "mult": 3, "points": 8},
 ]
 
 # Prestigeträchtigste zuerst: best_hand() nimmt den ERSTEN Treffer dieser Liste,
@@ -47,18 +47,35 @@ const HAND_PRIORITY := [
 ]
 
 ## Drossel (ctx-Schlüssel): Array der gedrosselten Kategorien - sie werten 0,
-## best_hand fällt auf die nächstbeste zutreffende zurück. Mehrzahl, weil Balken-
-## Regeln (Stammgast, Allrounder, Standardprotokoll) die Liste wachsen lassen.
+## best_hand fällt auf die nächstbeste zutreffende zurück. Mehrzahl, weil Regeln (Stammgast, Allrounder, Standardprotokoll) die Liste wachsen lassen.
 const CTX_THROTTLED := "throttled"
-## Kombinationen mit Nebenschluss: bei ihnen zählen alle gereichten Würfel mit.
+## Lichtquellen, deren Licht einen Nebenschluss trifft: bei ihnen zählen alle gereichten Würfel mit.
 const CTX_SHUNTED := "shunted"
+## LICHTQUELLE: die ranghöchste LIEGENDE Kombination, auch wenn weniger gewählt ist. Abwählen bringt so nie andere Module.
+const CTX_LIGHT := "light"
+
+## Woher das Licht der Kombination key fällt; ohne Ansage aus ihr selbst.
+static func light_start(ctx: Dictionary, key: String) -> String:
+	var source := String(ctx.get(CTX_LIGHT, NO_HAND))
+	return source if source != NO_HAND else key
+
+## Grundwert samt Wachstum alles Getroffenen: (Punkte, Mult).
+static func light_values(ctx: Dictionary, start: String) -> Vector2i:
+	var sum := Vector2i.ZERO
+	for plate in ComboRows.lit_from(start):
+		sum += plate_values(ctx, plate)
+	return sum
+
+## Was eine Kombination Eigenes gibt, samt ihrem Wachstum: (Punkte, Mult).
+static func plate_values(ctx: Dictionary, key: String) -> Vector2i:
+	return Vector2i(points_for(key), mult_for(key)) + combo_growth_in(ctx, key)
 
 ## Ob eine Kategorie in diesem Wurf gedrosselt ist.
 static func is_throttled(key: String, ctx: Dictionary) -> bool:
 	var throttled: Array = ctx.get(CTX_THROTTLED, [])
 	return throttled.has(key)
 
-## Augen-Filter (ctx-Schlüssel) der Balken-Regeln: Parität und Grenzen (beide einschließlich). Er greift VOR
+## Augen-Filter (ctx-Schlüssel) einer Hand: Parität und Grenzen (beide einschließlich). Er greift VOR
 ## der Erkennung - ausgeschlossene Würfel bilden keine Gruppe und keine Straße.
 const CTX_PARITY := "parity"
 const PARITY_ANY := 0
@@ -169,7 +186,7 @@ const CTX_BLOCK_CRITS := "block_crits"
 const CTX_BLOCK_HANDS := "block_hands"
 const CTX_BLOCK_FUMBLES := "block_fumbles"
 
-## Die erste genommene Hand der Etappe oder in der Ziel-Etappe die erste an der Mitte (GameRun.first_hand; fehlt = ja).
+## Die erste genommene Hand der Etappe (GameRun.first_hand; fehlt = ja).
 const CTX_FIRST_HAND := "first_hand"
 
 static func first_hand_in(ctx: Dictionary) -> bool:
@@ -211,19 +228,19 @@ static func equal_faces_for(ctx: Dictionary, slot: int) -> Array:
 
 const NO_EQUAL_FACES := [0, 0]
 
-## Gewertet wird an der Mitte in der Ziel-Etappe (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
-const CTX_AT_GOAL := "at_goal"
+## Gewertet wird beim Boss (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
+const CTX_AT_BOSS := "at_boss"
 
 ## Wege des Laufs (ctx-Schlüssel, ItemPath-Schlüssel -> Schritt), aus GameRun.charm_score_ctx.
 const CTX_PATHS := "paths"
-## Krit je Reihe (Index wie ComboRows -> Faktor), nur gekaufte.
+## Krit je Ebene der Lichtquelle (Reihe wie ComboRows -> Faktor), nur gekaufte.
 const CTX_ROW_CRITS := "row_crits"
 
 static func paths_in(ctx: Dictionary) -> Dictionary:
 	return ctx.get(CTX_PATHS, {})
 
 static func row_crit_in(ctx: Dictionary, key: String) -> float:
-	return float((ctx.get(CTX_ROW_CRITS, {}) as Dictionary).get(ComboRows.row_of(key), 1.0))
+	return float((ctx.get(CTX_ROW_CRITS, {}) as Dictionary).get(ComboRows.row_of(light_start(ctx, key)), 1.0))
 
 ## Wirkt der Anlasser? In der ersten Hand, am Meisterschritt in der ersten jedes Blocks.
 static func starter_fires(ctx: Dictionary) -> bool:
@@ -272,7 +289,7 @@ static func merge_points(base: float, mult: float, final_x: float = 1.0) -> floa
 
 ## Was das Rig an EINER Hand ändert, einmal je Hand gerechnet ({} ohne Rig). order = die
 ## gewertete Reihe. {passed: {slot: weitergegebene Quarz-Auslösungen}, hits, install, extra: {slot: n},
-## growth: Vector2, growth_all: {key: Vector2}, materials, chain, threads, steps, finals}.
+## growth: {key: Vector2} des Getroffenen, growth_all: {key: Vector2}, materials, chain, threads, steps, finals}.
 static func rig_hand(key: String, order: Array[int], materials: Array[String], ctx: Dictionary, charm_ids: Array[String]) -> Dictionary:
 	var rig := rig_of(ctx)
 	if rig == null:
@@ -291,7 +308,10 @@ static func rig_hand(key: String, order: Array[int], materials: Array[String], c
 	var facts: Dictionary = ctx.get(CTX_RIG_FACTS, {})
 	var growth_all := rig.shader_growth(key, {"materials": scored_materials, "levels": scored_levels})
 	var stored: Dictionary = facts.get("shader", {})
-	var growth: Vector2 = stored.get(key, Vector2.ZERO) + growth_all.get(key, Vector2.ZERO)
+	# Je getroffener Kombination ihr Wachstum: {key: Vector2}.
+	var growth := {}
+	for plate in ComboRows.lit_from(light_start(ctx, key)):
+		growth[plate] = stored.get(plate, Vector2.ZERO) + growth_all.get(plate, Vector2.ZERO)
 	var out := {"passed": passing["passed"], "hits": hits, "install": passing["install"],
 		"extra": extra, "growth": growth, "growth_all": growth_all, "materials": scored_materials,
 		"chain": plan.get("chain", {}), "threads": plan.get("threads", {}),
@@ -312,7 +332,7 @@ static func _domino_hand(ctx: Dictionary) -> Dictionary:
 	var extra: Dictionary = (ctx.get(CTX_RIG_PLAN, {}) as Dictionary).get("extra", {})
 	if extra.is_empty():
 		return {}
-	return {"passed": {}, "hits": [], "install": {}, "extra": extra, "growth": Vector2.ZERO, "growth_all": {},
+	return {"passed": {}, "hits": [], "install": {}, "extra": extra, "growth": {}, "growth_all": {},
 		"materials": [] as Array[String], "chain": {}, "threads": {},
 		"steps": [] as Array[Dictionary], "finals": [] as Array[Dictionary]}
 
@@ -665,7 +685,7 @@ static func hand_shape(key: String, raw: Array[int], charm_ids: Array[String], c
 	# nur die beteiligten. Kombi-Charms (Snake Eyes & Co.) bleiben auf participating.
 	var scored := CharmEffects.scored_indices(participating, dice.size(), charm_ids)
 	var shunted: Array = ctx.get(CTX_SHUNTED, [])
-	if shunted.has(key):
+	if shunted.has(light_start(ctx, key)):
 		scored = CharmEffects.scored_indices(participating, dice.size(), [Charm.FULL_COUNTER] as Array[String])
 	# Auch der Vollzähler zieht keine paritätsgesperrten Würfel herein.
 	var legal := legal_indices(dice, ctx)
@@ -715,11 +735,11 @@ static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids:
 	var essences := essences_in(ctx)
 	var passed: Dictionary = rig.get("passed", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
-	var at_goal := bool(ctx.get(CTX_AT_GOAL, false))
+	var at_boss := bool(ctx.get(CTX_AT_BOSS, false))
 	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
 	for i in order:
 		var essence_ids := EssenceEffects.set_at(essences, i)
-		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
+		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_boss,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands, paths)
 				+ CharmEffects.extra_die_triggers(equal_faces_for(ctx, i), charm_ids, paths, key, participating.has(i)), order.size(), tail_slot,
 			participating.has(i), chip_parts, ends.x, ends.y, paths)
@@ -728,6 +748,12 @@ static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids:
 		if die_triggers * face_triggers + int(rig_extra.get(i, 0)) == 1:
 			singles.append(i)
 	return singles
+
+## [Punkte, Mult] einer getroffenen Kombination samt Shader-Wachstum (rig_hand).
+static func plate_add(ctx: Dictionary, plate: String, rig_growth: Dictionary) -> PackedFloat64Array:
+	var own := plate_values(ctx, plate)
+	var grown: Vector2 = rig_growth.get(plate, Vector2.ZERO)
+	return PackedFloat64Array([own.x + rig_base(grown.x), own.y + grown.y])
 
 ## Basis und Mult einer Hand in der festen Trigger-Reihenfolge (dice = die
 ## GEZEIGTEN Werte, raw = die physischen Seitenwerte). [Basis, Mult, Schluß-Faktor] -
@@ -740,34 +766,38 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var scored: Array[int] = shape["scored"]
 	var echo_slot: int = shape["echo_slot"]
 	var tail_slot: int = shape["tail_slot"]
-	# Dreifacher Boden vervielfacht NUR die Basispunkte der Kategorie.
+	# Dreifacher Boden vervielfacht NUR die Basispunkte der Kombinationen, als Summe.
 	var combo_factor := CharmEffects.combo_factor(charm_ids, paths)
-	var growth := combo_growth_in(ctx, key)
-	# Expansions: Shader wächst die Kombination VOR der Wertung, Runtime reicht Quarz weiter.
+	# Expansions: Shader wächst die Kombinationen VOR der Wertung, Runtime reicht Quarz weiter.
 	var rig := rig_hand(key, shape["order"], materials, ctx, charm_ids)
-	var rig_growth: Vector2 = rig.get("growth", Vector2.ZERO)
+	var rig_growth: Dictionary = rig.get("growth", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
-	var base := (float(points_for(key) + growth.x) + rig_base(rig_growth.x)) * combo_factor
-	var mult := float(mult_for(key) + growth.y) + rig_growth.y
+	var light := light_start(ctx, key)
+	var base := 0.0
+	var mult := 0.0
+	for plate in ComboRows.lit_from(light):
+		var own := plate_add(ctx, plate, rig_growth)
+		base += own[0]
+		mult += own[1]
+	base *= combo_factor
 	# Kombi-Teile Steckplatz für Steckplatz, nach dem Dreifachen Boden.
 	# Parallelschaltungen ziehen ihre Energie zuerst.
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
-	var sockets := ComboPartEffects.chip(combo_parts, key)
-	var tier := ComboRows.tier_of(ComboRows.row_of(key))
-	var chip := ComboPartEffects.merged_chip(sockets, tier, energy)
+	var lit := ComboPartEffects.lit_sockets(combo_parts, light, paths)
+	var chip := ComboPartEffects.merged_chip(lit, energy)
 	energy -= ComboPartEffects.circuit_cost(chip)
-	for step in ComboPartEffects.combo_steps(combo_parts, ComboRows.row_of(key), starter_fires(ctx), participating.size()):
+	for step in ComboPartEffects.combo_steps(lit, starter_fires(ctx), participating.size()):
 		base += float(step["points"])
 		mult += float(step["mult"])
-	# Acetylen und Schneidbrenner zählen die Module der Reihe.
+	# Acetylen und Schneidbrenner zählen die getroffenen Module.
 	var combo_repeats := CharmEffects.combo_repeats(charm_ids, paths)
 	base *= 1 + combo_repeats
 	mult *= 1 + combo_repeats
-	var part_count := ComboPartEffects.part_count(sockets)
+	var part_count := ComboPartEffects.part_count(lit)
 	var ends := ComboPartEffects.combo_ends(shape["order"], participating)
 	var essences := essences_in(ctx)
 	var passed: Dictionary = rig.get("passed", {})
-	var at_goal := bool(ctx.get(CTX_AT_GOAL, false))
+	var at_boss := bool(ctx.get(CTX_AT_BOSS, false))
 	# Krits dieser Hand, laufend gezählt: Ozon wächst mit ihnen, das Grubengas legt
 	# je Krit davor +20 Basis auf SEINE Zündung. Die Gewitterfront startet den
 	# Zähler beim Stand der Etappe statt bei null.
@@ -819,7 +849,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		var die_triggers := 1
 		var face_triggers := 1
 		if has_die_bonus:
-			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_goal,
+			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, at_boss,
 				EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands, paths)
 				+ CharmEffects.extra_die_triggers(equal_faces_for(ctx, i), charm_ids, paths, key, participating.has(i)), order.size(), tail_slot,
 				in_combination, chip, ends.x, ends.y, paths)
@@ -868,7 +898,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 						base += float(CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, order, shown, materials, participating))
 						mult += float(CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, shown))
 						mult += float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, shown, paths))
-					# Würfel-Teile der Reihe neben den würfelgebundenen Charms.
+					# Würfel-Teile neben den würfelgebundenen Charms.
 					base += float(ComboPartEffects.firing_base(chip, in_combination))
 					mult += float(ComboPartEffects.firing_mult(chip, in_combination))
 					base += float(CharmEffects.metronome_base(i, singles, charm_ids))
@@ -939,7 +969,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 					mult *= link_die_crit
 	# Krit-Teile nach allen Würfeln, vor den statischen Charms.
 	for _round in 1 + combo_repeats:
-		for step in ComboPartEffects.crit_steps(sockets, tier):
+		for step in ComboPartEffects.crit_steps(lit):
 			crits += 1
 			mult *= float(step["crit_x"])
 	for j in charm_ids.size():
@@ -955,7 +985,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		if not is_equal_approx(second_crit, 1.0):
 			crits += 1
 		mult *= second_crit
-	# Krit der Reihe hinter den Charms, vor den Expansions.
+	# Krit der Ebene hinter den Charms, vor den Expansions.
 	var row_crit := row_crit_in(ctx, key)
 	if not is_equal_approx(row_crit, 1.0):
 		crits += 1
@@ -980,21 +1010,21 @@ static func best_hand(dice: Array[int], charm_ids: Array[String] = [], is_first_
 	# Erkennung auf den verwandelten Werten, Wertung mit den ROHEN: score_category
 	# verwandelt selbst und braucht die physischen Werte für den Wertwandel
 	# (Knochen/Glas) - zweimal verwandelt käme dort die Linse als Seitenwert an.
-	var shown := shown_values(dice, charm_ids, ctx)
-	var best_key := NO_HAND
-	var best_score := 0.0  # bleibt 0, wenn keine Kategorie zutrifft
-	for key in HAND_PRIORITY:
-		if is_throttled(key, ctx) or not qualifies(key, shown, ctx, charm_ids):
-			continue
-		best_key = key
-		best_score = score_category(key, dice, charm_ids, is_first_hand, materials, combo_parts, ctx)
-		break
+	var key := best_key(dice, charm_ids, ctx)
 	return {
-		"key": best_key,
-		"label": label_for(best_key),
-		"mult": _total_mult(best_key, dice, charm_ids, materials, combo_parts, ctx),
-		"score": best_score,
+		"key": key,
+		"label": label_for(key),
+		"mult": _total_mult(key, dice, charm_ids, materials, combo_parts, ctx),
+		"score": 0.0 if key == NO_HAND else score_category(key, dice, charm_ids, is_first_hand, materials, combo_parts, ctx),
 	}
+
+## Die ranghöchste zutreffende, ungedrosselte Kombination der ROHEN Werte (NO_HAND = keine).
+static func best_key(dice: Array[int], charm_ids: Array[String] = [], ctx: Dictionary = {}) -> String:
+	var shown := shown_values(dice, charm_ids, ctx)
+	for key: String in HAND_PRIORITY:
+		if not is_throttled(key, ctx) and qualifies(key, shown, ctx, charm_ids):
+			return key
+	return NO_HAND
 
 ## Positionen in dice, die zur Kategorie gehören - nur diese zählen für den
 ## Basiswert, und nur auf ihnen wirken Seiten-Materialien. dice sind die ROHEN
@@ -1080,11 +1110,14 @@ static func lying_rank(dice: Array[int], charm_ids: Array[String] = [], ctx: Dic
 	return hand_rank(keys[0]) if not keys.is_empty() else HAND_PRIORITY.size()
 
 ## Der ctx für Fumble-Vergleich und Neuwurf-Chance: ohne Expansion-Schritte, Schluß-Faktoren, Rekursion und Drehtür
-## (sie wüchse mit jedem Neuwurf und machte ihn sicher).
+## (sie wüchse mit jedem Neuwurf und machte ihn sicher). Beide Lagen werfen ihr eigenes Licht.
 static func safe_ctx(ctx: Dictionary) -> Dictionary:
 	if int(ctx.get(CharmEffects.CTX_REROLLED_EYES, 0)) != 0:
 		ctx = ctx.duplicate()
 		ctx.erase(CharmEffects.CTX_REROLLED_EYES)
+	if ctx.has(CTX_LIGHT):
+		ctx = ctx.duplicate()
+		ctx.erase(CTX_LIGHT)
 	if not ctx.has(CTX_RIG) or bool(ctx.get(CTX_RIG_SAFE, false)):
 		return ctx
 	var out := ctx.duplicate()
@@ -1109,10 +1142,10 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 		hits = passing["hits"]
 		passed = passing["passed"]
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
-	var chip := ComboPartEffects.merged_chip(ComboPartEffects.chip(combo_parts, key), ComboRows.tier_of(ComboRows.row_of(key)), energy)
+	var chip := ComboPartEffects.merged_chip(ComboPartEffects.lit_sockets(combo_parts, light_start(ctx, key), paths), energy)
 	var ends := ComboPartEffects.combo_ends(order, participating)
 	var essences := essences_in(ctx)
-	var at_goal := bool(ctx.get(CTX_AT_GOAL, false))
+	var at_boss := bool(ctx.get(CTX_AT_BOSS, false))
 	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
 		or not essences.is_empty() or not passed.is_empty() or ComboPartEffects.has_die_parts(chip)
@@ -1122,7 +1155,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 			counts[i] = 1
 			continue
 		var essence_ids := EssenceEffects.set_at(essences, i)
-		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, int(shape["echo_slot"]), essence_ids, at_goal,
+		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, int(shape["echo_slot"]), essence_ids, at_boss,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands, paths)
 				+ CharmEffects.extra_die_triggers(equal_faces_for(ctx, i), charm_ids, paths, key, participating.has(i)), order.size(),
 			int(shape["tail_slot"]), participating.has(i), chip, ends.x, ends.y, paths)
@@ -1150,6 +1183,8 @@ static func options_beat(new_options: Array[Dictionary], old_options: Array[Dict
 static func hand_options(dice: Array[int], charm_ids: Array[String] = [], is_first_hand: bool = false, materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> Array[Dictionary]:
 	var shown := shown_values(dice, charm_ids, ctx)
 	var out: Array[Dictionary] = []
+	if not ctx.has(CTX_LIGHT):
+		ctx = ctx.merged({CTX_LIGHT: best_key(dice, charm_ids, ctx)})
 	for key in HAND_PRIORITY:
 		if is_throttled(key, ctx) or not qualifies(key, shown, ctx, charm_ids):
 			continue

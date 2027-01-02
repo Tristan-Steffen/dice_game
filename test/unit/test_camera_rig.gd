@@ -315,13 +315,11 @@ func test_leaving_the_workshop_drops_the_close_flag() -> void:
 
 const PIT_POINT := Vector3(4, 0, 0)
 const HUB_POINT := Vector3(-24, 0, 0)
-const SCORE_POINT := Vector3(-4, 0, 0)
 
 ## Bringt die Kamera an einer Station zur Ruhe (die Fahrt wird übersprungen).
 func _stand_at(station: CameraRig.Mode) -> void:
 	rig.configure_pit_target(PIT_POINT)
 	rig.configure_hub_target(HUB_POINT)
-	rig.configure_score_target(SCORE_POINT)
 	rig.zoom_to(station)
 	rig.is_animating = false
 	rig.global_transform = Transform3D(rig.anchor_basis, rig.anchor_origin)
@@ -458,7 +456,7 @@ func test_the_way_home_flies_although_the_mode_already_says_overview() -> void:
 
 func test_a_running_flight_is_untouchable() -> void:
 	_stand_at(CameraRig.Mode.PIT)
-	rig.zoom_to(CameraRig.Mode.SCORE)  # Klickfahrt läuft
+	rig.zoom_to(CameraRig.Mode.HUB)  # Klickfahrt läuft
 	assert_false(rig.begin_free(), "eine Fahrt hat ein Ziel und wird nicht aufgebrochen")
 	assert_false(rig.free_camera)
 

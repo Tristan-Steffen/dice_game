@@ -5,30 +5,30 @@ extends Node3D
 ## ein ENERGIEFELD, unsichtbar, bis ein Würfel es trifft.
 ## PitClickZone (Kamera-Zoom, Layer 8) bleibt ein Szenenknoten in dice_tray.tscn.
 
-## Weltposition der Grubenmitte (y ohne Bedeutung) - auch Wurfziel.
-const PIT_CENTER := Vector3(0.0, 0.0, 0.0)
+## Weltposition der Grubenmitte (y ohne Bedeutung). Die Grube ist EIN hoher Schacht: von der Hubkante bis unter die Charms.
+const PIT_CENTER := Vector3(3.85, 0.0, 0.0)
 
 ## Der Grubenboden (das Kraftfeld) liegt knapp unter der Tischfläche, bündig im Rahmen der Grube.
 const FLOOR_DROP := 0.2
 const FLOOR_TOP := -FLOOR_DROP
-const FLOOR_SIZE := Vector3(17, 2, 31)
+const FLOOR_THICK := 2.0
 const FLOOR_Y := -1.0 - FLOOR_DROP
 
-## PIT_HALF_X = halbe Höhe auf dem Bildschirm (Welt-X), PIT_HALF_Z = halbe
-## Breite (Welt-Z, deutlich breiter als hoch).
-const PIT_HALF_X := 7.6
+## PIT_HALF_X = halbe Höhe auf dem Bildschirm (Welt-X), PIT_HALF_Z = halbe Breite (Welt-Z).
+const PIT_HALF_X := 11.45
 const PIT_HALF_Z := 14.28
-## Im Schacht liegt ringsum gleich breit ein Graphit-Rahmen auf Tischhöhe; oben trägt er die Zählplatte, unten die Tasten.
+## Der Graphit-Rahmen im Schacht: unten trägt er die Tasten, oben BASIS und MULT, an den Seiten ist er schmal.
 const RAIL := 1.7
-## Die MULDE im Rahmen ist ein Oval (Superellipse mit OPEN_POWER) um PIT_CENTER.
-const OPEN_HALF_X := PIT_HALF_X - RAIL
-const OPEN_HALF_Z := PIT_HALF_Z - RAIL
-const OPEN_POWER := 3.0
-## Das Glas reicht bis an den Rand der Mulde: keine Kehle darüber.
-const COVE := Vector2.ZERO
-## Die SPIELFLÄCHE: das Oval, auf das Wurf, Wirbel und Reihen zielen.
-const PLAY_HALF_X := OPEN_HALF_X - COVE.x
-const PLAY_HALF_Z := OPEN_HALF_Z - COVE.y
+const RAIL_TOP := 2.8
+const RAIL_SIDE := 1.5
+## Die ÖFFNUNG im Rahmen, ein Rechteck: darunter liegt der Turm, darüber rollen die Würfel.
+const OPEN_CENTER := PIT_CENTER + Vector3((RAIL - RAIL_TOP) * 0.5, 0.0, 0.0)
+const OPEN_HALF_X := PIT_HALF_X - (RAIL + RAIL_TOP) * 0.5
+const OPEN_HALF_Z := PIT_HALF_Z - RAIL_SIDE
+## Die Nachbarn links und rechts (Kombinationen, Block-Wähler, Chancentafel) stehen nur neben der unteren Hälfte
+## des Schachts (Welt-X von bis, am Rand und an der Öffnung).
+const SIDE_X := Vector2(-7.6, 7.6)
+const SIDE_OPEN_X := Vector2(-5.9, 5.9)
 ## Länge eines Wandsegments: nur das getroffene Stück blitzt.
 const WALL_SEGMENT := 2.4
 const WALL_HEIGHT := 16.0 + FLOOR_DROP  # Oberkante 16 - unter den Wurf-Startpositionen (Y ~17.1)
@@ -77,7 +77,7 @@ func set_shaft(center: Vector3, half: Vector2, blocks: Array[AABB] = []) -> void
 	field_materials.clear()
 	_field_tweens.clear()
 
-	var floor_size := Vector3(half.x * 2.0 + WALL_THICKNESS * 2.0, FLOOR_SIZE.y, half.y * 2.0 + WALL_THICKNESS * 2.0)
+	var floor_size := Vector3(half.x * 2.0 + WALL_THICKNESS * 2.0, FLOOR_THICK, half.y * 2.0 + WALL_THICKNESS * 2.0)
 	_shaft_nodes.append(_add_box("Floor", Vector3(center.x, FLOOR_Y, center.z), Basis.IDENTITY,
 		floor_size, _material, "pit_floor"))
 
@@ -87,7 +87,7 @@ func set_shaft(center: Vector3, half: Vector2, blocks: Array[AABB] = []) -> void
 		_shaft_nodes.append(_add_box("Block%d" % k, Vector3(mid.x, WALL_CENTER_Y, mid.z), Basis.IDENTITY,
 			Vector3(block.size.x, WALL_HEIGHT, block.size.z), _material, "pit_wall"))
 
-	var field_bottom := FLOOR_Y + FLOOR_SIZE.y / 2.0
+	var field_bottom := FLOOR_Y + FLOOR_THICK / 2.0
 	var segments := _wall_segments(center, half)
 	for i in segments.size():
 		var a: Vector3 = segments[i][0]
@@ -117,13 +117,6 @@ func set_shaft(center: Vector3, half: Vector2, blocks: Array[AABB] = []) -> void
 		panel.transform = Transform3D(segment_basis, (a + b) * 0.5 - z_axis * FIELD_THICKNESS * 0.5)
 		add_child(panel)
 		_shaft_nodes.append(panel)
-
-## Halbe Breite (Welt-Z) der Spielfläche auf der Höhe x (Welt-X ab PIT_CENTER); 0 außerhalb.
-static func play_half_width(x: float) -> float:
-	var u := absf(x) / PLAY_HALF_X
-	if u >= 1.0:
-		return 0.0
-	return PLAY_HALF_Z * pow(1.0 - pow(u, OPEN_POWER), 1.0 / OPEN_POWER)
 
 ## Segmente [a, b] reihum entlang der Rechteck-Innenkante auf Wandhöhe (gegen den Uhrzeigersinn
 ## von oben, damit die Normale a→b × UP nach außen zeigt).

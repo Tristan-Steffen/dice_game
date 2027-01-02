@@ -1,8 +1,8 @@
 extends GutTest
 ## VERSCHMELZEN: zwei gleiche Module derselben Stufe werden eines der nächsten.
 
-const ROW := 3
-const UPPER := 2
+const ROW := 4
+const UPPER := 3
 
 var run: GameRun
 

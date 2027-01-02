@@ -43,7 +43,7 @@ func assert_nothing_clipped(root: Control, what: String) -> void:
 				control.get_theme_font_size("font_size")).x
 			assert_lt(wide, control.size.x, "%s: Knopf „%s“" % [what, control.text])
 
-## Alle drei Schritte der Kombinationen einer Reihe (Index wie ComboRows).
+## Alle drei Schritte der Kombinationen einer Ebene (Index wie ComboRows).
 func _row_done(row: int) -> Dictionary:
 	var out := {}
 	for id in Upgrade.needs(Upgrade.row_crit(row)):
@@ -58,13 +58,13 @@ func test_the_state_follows_the_prestige() -> void:
 	var row: Dictionary = state["rows"][Upgrade.TAB_GENERAL][0]
 	assert_eq([row["id"], row["now"], row["next"], row["price"], row["can_buy"]], [Upgrade.RESTOCK, "2 gratis", "3 gratis", 40.0, false])
 	var pair: Dictionary = state["combos"][Upgrade.combo(DiceScoring.TWO_KIND)]
-	assert_eq([pair["now"], pair["price"], pair["level"], pair["max"]], [[20, 4], 14.0, 2, 3])
+	assert_eq([pair["now"], pair["price"], pair["level"], pair["max"]], [[DiceScoring.points_for(DiceScoring.TWO_KIND) + 10, DiceScoring.mult_for(DiceScoring.TWO_KIND) + 2], 14.0, 2, 3])
 	assert_eq(state["affordable"][Upgrade.TAB_GENERAL], 1, "nur das Eröffnungspaket")
 	assert_eq(state["affordable"][Upgrade.TAB_STAMPS], 1, "nur Höhere Augen")
 	assert_true(state["can_refund"])
 	assert_eq(state["start_set"], "", "ohne die Aufwertung keine Wahl")
 	assert_eq(state["steps"].map(func(s: Dictionary) -> bool: return s["open"]), [true, true, false], "genau eine gesperrte dahinter")
-	assert_eq(state["steps"].map(func(s: Dictionary) -> float: return s["cost"]), [500.0, 1500.0, 4500.0])
+	assert_eq(state["steps"].map(func(s: Dictionary) -> String: return s["bosses"]), ["16–64", "20–68", "24–72"])
 	assert_eq(state["steps"][0]["best"], 12)
 
 func test_a_poor_page_dims_what_it_cannot_do() -> void:
@@ -139,18 +139,18 @@ func test_the_start_set_needs_its_upgrade() -> void:
 	view.point_at(view._set_row.position + button.position + button.size * 0.5)
 	assert_eq(view.hint_label.text, StartSet.CATALOG[StartSet.RUBY]["text"])
 
-func test_the_steps_show_cost_bonus_and_best() -> void:
+func test_the_steps_show_bosses_bonus_and_best() -> void:
 	var prestige := _prestige(0.0, {}, 1)
 	prestige.step = 1
 	view.set_state(PrestigeView.state_of(prestige))
-	assert_eq(view.cost_label.text, "1.500")
+	assert_eq(view.cost_label.text, "20–68")
 	assert_eq(view.bonus_label.text, "Stufe 2 · ×1,4")
 	assert_eq(view.best_label.text, "noch kein Lauf")
-	assert_eq(view.next_cost_label.text, "4.500 · ×1,8")
+	assert_eq(view.next_cost_label.text, "24–72 · ×1,8")
 	prestige.best[1] = 70
 	prestige.wins[1] = 52
 	view.set_state(PrestigeView.state_of(prestige))
-	assert_eq(view.best_label.text, "Sieg mit Level 52")
+	assert_eq(view.best_label.text, "Sieg mit 52 Bits")
 	assert_nothing_clipped(view, "Sieg")
 
 func test_sentences_wait_for_the_pointer() -> void:
@@ -160,7 +160,7 @@ func test_sentences_wait_for_the_pointer() -> void:
 	view.point_at((plan["rows"][Upgrade.ids(Upgrade.TAB_GENERAL).find(Upgrade.INSURANCE)] as Rect2).get_center())
 	assert_eq(view.hint_label.text, String(Upgrade.CATALOG[Upgrade.INSURANCE]["texts"][1]) + " Schritt 1 von 3.")
 	view.point_at((plan["steps"] as Rect2).get_center())
-	assert_string_contains(view.hint_label.text, "500 Punkten")
+	assert_string_contains(view.hint_label.text, "gewöhnliche Länge")
 	view.point_at(Vector2(-1, -1))
 	assert_eq(view.hint_label.text, "")
 

@@ -22,6 +22,9 @@ const SECOND_PRESS := "second_press"
 const SPECIAL_CHARGE := "special_charge"
 
 ## id -> {tab, name, effects (kurz, Schritt 0 zuerst), texts (Satz je Schritt), prices (je Schritt)}; die Folge ist die der Anzeige. Preise ungemessen.
+## Versicherung: Anteil der angefangenen Reihe, der einen Fumble übersteht, je Stufe.
+const INSURED: Array[float] = [0.0, 0.2, 0.35, 0.5]
+
 const CATALOG := {
 	RESTOCK: {"tab": TAB_GENERAL, "name": "Nachschub", "effects": ["1 gratis", "2 gratis", "3 gratis"],
 		"texts": ["Die ersten 2 Nachschübe je Besuch sind gratis.", "Die ersten 3 Nachschübe je Besuch sind gratis."], "prices": [15, 40]},
@@ -31,9 +34,9 @@ const CATALOG := {
 	REGULARS: {"tab": TAB_GENERAL, "name": "Stammplatz", "effects": ["–", "1 Charm", "2 Charms"],
 		"texts": ["Im Eröffnungsladen liegt 1 Charm, den du schon ausgebaut hast.", "Im Eröffnungsladen liegen 2 Charms, die du schon ausgebaut hast."],
 		"prices": [40, 150]},
-	INSURANCE: {"tab": TAB_GENERAL, "name": "Versicherung", "effects": ["–", "1 Stück", "2 Stücke", "3 Stücke"],
-		"texts": ["Das seltenste Stück Beute überlebt jeden Fumble.", "Die 2 seltensten Stücke Beute überleben jeden Fumble.",
-			"Die 3 seltensten Stücke Beute überleben jeden Fumble."], "prices": [40, 100, 220]},
+	INSURANCE: {"tab": TAB_GENERAL, "name": "Versicherung", "effects": ["–", "behält 20 %", "behält 35 %", "behält 50 %"],
+		"texts": ["Fumble: die angefangene Reihe behält 20 % ihrer Punkte.", "Fumble: die angefangene Reihe behält 35 % ihrer Punkte.",
+			"Fumble: die angefangene Reihe behält 50 % ihrer Punkte."], "prices": [40, 100, 220]},
 	START_SET: {"tab": TAB_GENERAL, "name": "Startsatz", "effects": ["–", "wählbar"],
 		"texts": ["Du wählst vor jedem Lauf deine Startwürfel."], "prices": [90]},
 	FREE_THROW: {"tab": TAB_GENERAL, "name": "Freiwurf", "effects": ["–", "1 je Etappe", "2 je Etappe"],
@@ -58,18 +61,20 @@ const CATALOG := {
 
 const COMBO_PREFIX := "combo_"
 const ROW_CRIT_PREFIX := "row_crit_"
-## Kombination (DiceScoring-Schlüssel) -> [Basispunkte, Mult] je Schritt; Folge und Reihen wie ComboRows (die seltenste zuerst).
+## Kombination (DiceScoring-Schlüssel) -> [Basispunkte, Mult] je Schritt; Folge wie ComboRows.ORDER (die seltenste zuerst).
 const COMBO_STEPS := {
-	"six_kind": [24, 4], "five_kind": [20, 3], "large_straight": [18, 2],
-	"four_kind_and_pair": [16, 2], "double_three_kind": [14, 2], "three_pairs": [13, 2],
-	"four_kind": [10, 1], "full_house": [11, 1], "small_straight": [9, 1],
-	"three_kind": [7, 1], "two_pair": [6, 1], "two_kind": [5, 1],
+	"six_kind": [24, 4],
+	"large_straight": [18, 2], "five_kind": [20, 3],
+	"four_kind_and_pair": [16, 2], "double_three_kind": [14, 2],
+	"four_kind": [10, 1], "full_house": [11, 1], "three_pairs": [13, 2],
+	"small_straight": [9, 1], "three_kind": [7, 1], "two_pair": [6, 1], "two_kind": [5, 1],
 }
-const COMBOS_PER_ROW := 3
-## Je Reihe (Index wie ComboRows, 0 = Reihe 4): Preise der drei Schritte, der Krit und sein Preis.
-const COMBO_PRICES := [[12, 25, 45], [9, 18, 30], [6, 12, 20], [4, 8, 14]]
-const ROW_CRITS := [2.25, 2.0, 1.75, 1.5]
-const ROW_CRIT_PRICES := [200, 160, 120, 80]
+## Kombinationen je Ebene, die Spitze zuerst (wie ComboRows.LEVELS).
+const COMBOS_IN_ROW := [1, 2, 2, 3, 4]
+## Je Ebene (Index wie ComboRows, 0 = Spitze): Preise der drei Schritte, der Krit und sein Preis.
+const COMBO_PRICES := [[12, 25, 45], [12, 25, 45], [9, 18, 30], [6, 12, 20], [4, 8, 14]]
+const ROW_CRITS := [2.5, 2.25, 2.0, 1.75, 1.5]
+const ROW_CRIT_PRICES := [240, 200, 160, 120, 80]
 const NO_PRICE := -1.0
 
 static func combo(key: String) -> String:
@@ -78,13 +83,23 @@ static func combo(key: String) -> String:
 static func row_crit(row: int) -> String:
 	return ROW_CRIT_PREFIX + str(row)
 
-## Reihe einer Kombinations-Aufwertung oder eines Reihen-Krits, sonst -1.
+## Ebene einer Kombinations-Aufwertung oder eines Ebenen-Krits, sonst -1.
 static func row_of(id: String) -> int:
 	if id.begins_with(ROW_CRIT_PREFIX):
 		return int(id.trim_prefix(ROW_CRIT_PREFIX))
 	var at := COMBO_STEPS.keys().find(id.trim_prefix(COMBO_PREFIX)) if id.begins_with(COMBO_PREFIX) else -1
-	@warning_ignore("integer_division")
-	return at / COMBOS_PER_ROW if at >= 0 else -1
+	for row in COMBOS_IN_ROW.size() if at >= 0 else 0:
+		at -= COMBOS_IN_ROW[row]
+		if at < 0:
+			return row
+	return -1
+
+## Die Kombinationen einer Ebene.
+static func combos_of(row: int) -> Array:
+	var from := 0
+	for above in row:
+		from += COMBOS_IN_ROW[above]
+	return COMBO_STEPS.keys().slice(from, from + COMBOS_IN_ROW[row])
 
 static func is_row_crit(id: String) -> bool:
 	return id.begins_with(ROW_CRIT_PREFIX) and exists(id)
@@ -95,19 +110,17 @@ static func exists(id: String) -> bool:
 static func tab_of(id: String) -> String:
 	return String(CATALOG[id]["tab"]) if CATALOG.has(id) else TAB_COMBOS
 
-## Alle ids eines Reiters ("" = alle); die Kombinationen Reihe für Reihe, hinter jeder ihr Krit.
+## Alle ids eines Reiters ("" = alle); die Kombinationen Ebene für Ebene, hinter jeder ihr Krit.
 static func ids(tab := "") -> Array[String]:
 	var out: Array[String] = []
 	for id: String in CATALOG:
 		if tab == "" or CATALOG[id]["tab"] == tab:
 			out.append(id)
 	if tab == "" or tab == TAB_COMBOS:
-		var combos: Array = COMBO_STEPS.keys()
-		for i in combos.size():
-			out.append(combo(combos[i]))
-			if i % COMBOS_PER_ROW == COMBOS_PER_ROW - 1:
-				@warning_ignore("integer_division")
-				out.append(row_crit(i / COMBOS_PER_ROW))
+		for row in COMBOS_IN_ROW.size():
+			for key: String in combos_of(row):
+				out.append(combo(key))
+			out.append(row_crit(row))
 	return out
 
 static func prices(id: String) -> Array:
@@ -126,11 +139,11 @@ static func price(id: String, level: int) -> float:
 	var row := prices(id)
 	return float(row[level]) if level >= 0 and level < row.size() else NO_PRICE
 
-## Was fertig sein muß, bevor id zu kaufen ist (der Krit einer Reihe: ihre drei Kombinationen).
+## Was fertig sein muß, bevor id zu kaufen ist (der Krit einer Ebene: ihre Kombinationen).
 static func needs(id: String) -> Array[String]:
 	var out: Array[String] = []
-	if id.begins_with(ROW_CRIT_PREFIX) and row_of(id) >= 0:
-		for key: String in COMBO_STEPS.keys().slice(row_of(id) * COMBOS_PER_ROW, (row_of(id) + 1) * COMBOS_PER_ROW):
+	if is_row_crit(id):
+		for key: String in combos_of(row_of(id)):
 			out.append(combo(key))
 	return out
 
@@ -139,6 +152,6 @@ static func combo_bonus(key: String, level: int) -> Vector2i:
 	var step: Array = COMBO_STEPS.get(key, [0, 0])
 	return Vector2i(int(step[0]), int(step[1])) * clampi(level, 0, max_level(combo(key)))
 
-## Krit einer Reihe, 1 = nicht gekauft.
+## Krit einer Ebene, 1 = nicht gekauft.
 static func row_crit_factor(row: int, level: int) -> float:
 	return float(ROW_CRITS[row]) if level > 0 and row >= 0 and row < ROW_CRITS.size() else 1.0

@@ -22,17 +22,11 @@ const ENERGY := Color(1.36, 0.9, 2.1)
 ## Gold, das gehört dem Mult.
 const MONEY := Color(0.47, 2.0, 0.86)
 
-## Etappen-Streifen und Hub-Zeilen: Text, Bonus, Malus und die Ampel des
-## Rundenschnitts (GameRun.margin_of).
+## Karten und Zeilen: Text, Bonus, Malus.
 const CARD_TEXT := Color("#e8ebf1")
 const CARD_MUTED := Color("#9aa3b3")
 const CARD_BONUS := Color("#50fa7b")
 const CARD_MALUS := Color("#ff6b6b")
-const MARGIN_COLORS := {GameRun.MARGIN_GOOD: Color("#6fdc8c"), GameRun.MARGIN_TIGHT: Color("#f2c94c"),
-	GameRun.MARGIN_SHORT: Color("#ff5a4f")}
-
-static func margin_color(margin: String) -> Color:
-	return MARGIN_COLORS.get(margin, CARD_TEXT)
 
 ## Verweis-Blau des Lexikons: klar getrennt von GOLD (Geld) und ENERGY (⚡).
 ## LDR mit Absicht - BBCode-Hex kennt kein HDR (siehe Lexikon.linkify).

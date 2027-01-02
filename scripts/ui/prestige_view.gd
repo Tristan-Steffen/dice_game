@@ -1,7 +1,7 @@
 class_name PrestigeView
 extends Control
 ## Die PRESTIGE-Karte im TitleView: Punkte, drei Reiter (Allgemein, Stempel, Kombinationen), darunter auf jedem gleich
-## Startsatz, Startkosten und Tasten. Malt und meldet nur; kaufen und speichern tut scene_root. Sätze nur unter dem Zeiger.
+## Startsatz, Stufe und Tasten. Malt und meldet nur; kaufen und speichern tut scene_root. Sätze nur unter dem Zeiger.
 
 signal buy_requested(id: String)
 signal refund_requested
@@ -133,10 +133,10 @@ static func plan_of(area: Vector2) -> Dictionary:
 		rows.append(_scaled(Rect2(SIDE, BODY.position.y + (ROW_HIGH + ROW_GAP) * i, WIDE, ROW_HIGH), at, k))
 	var cells := {}
 	var high := (BODY.size.y - ROW_GAP * (ComboRows.ROWS - 1)) / ComboRows.ROWS
-	var cell_wide := (WIDE - CRIT_WIDE - ROW_GAP * ComboRows.KEYS_PER_ROW) / ComboRows.KEYS_PER_ROW
 	for row in ComboRows.ROWS:
 		var y := BODY.position.y + (high + ROW_GAP) * row
 		var keys := ComboRows.keys_of(row)
+		var cell_wide := (WIDE - CRIT_WIDE - ROW_GAP * keys.size()) / keys.size()
 		for i in keys.size():
 			cells[Upgrade.combo(keys[i])] = _scaled(Rect2(SIDE + (cell_wide + ROW_GAP) * i, y, cell_wide, high), at, k)
 		cells[Upgrade.row_crit(row)] = _scaled(Rect2(SIDE + WIDE - CRIT_WIDE, y, CRIT_WIDE, high), at, k)
@@ -235,7 +235,7 @@ func _build_steps(plan: Dictionary) -> void:
 	more_button = _arrow_button(plan["more"], Mark.RIGHT)
 	more_button.pressed.connect(func() -> void: step_requested.emit(_step() + 1))
 	var now := put_panel(self, plan["now"], _k, CasinoStyle.GOLD)
-	put_label(now, _at(22.0, 10.0, 200.0, 34.0), "STARTKOSTEN", SMALL_FONT * _k, MUTED)
+	put_label(now, _at(22.0, 10.0, 200.0, 34.0), "BOSSE", SMALL_FONT * _k, MUTED)
 	cost_label = put_label(now, _at(22.0, 42.0, 210.0, 62.0), "", 50.0 * _k, INK)
 	bonus_label = put_label(now, _at(236.0, 10.0, 216.0, 48.0), "", 32.0 * _k, PRESTIGE_COLOR, HORIZONTAL_ALIGNMENT_RIGHT)
 	best_label = put_label(now, _at(236.0, 62.0, 216.0, 38.0), "", SMALL_FONT * _k, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -263,8 +263,8 @@ static func state_of(prestige: Prestige, unsaved := false) -> Dictionary:
 			out["can_refund"] = bool(out["can_refund"]) or int(entry["level"]) > 0
 	for step in prestige.open_steps() + 2:
 		var record := prestige.record_of(step)
-		out["steps"].append({"step": step, "bonus": Prestige.step_bonus(step), "cost": Stage.COST_START * Prestige.start_scale(step),
-			"best": record["level"], "won": record["won"], "open": step <= prestige.open_steps()})
+		out["steps"].append({"step": step, "bonus": Prestige.step_bonus(step), "bosses": bosses_text(step),
+			"best": record["bits"], "won": record["won"], "open": step <= prestige.open_steps()})
 	return out
 
 ## {id, name, text, now, next, price (< 0 = fertig), level, max, can_buy}; eine Kombination trägt now als [Basis, Mult], ein Krit locked.
@@ -276,7 +276,7 @@ static func _entry_of(prestige: Prestige, id: String) -> Dictionary:
 	if Upgrade.is_row_crit(id):
 		var words := BigNumber.factor(Upgrade.row_crit_factor(row, 1), 2)
 		out.merge({"name": ComboRows.title_of(row), "now": "Krit " + words,
-			"text": "Jede Hand der %s endet mit Krit %s." % [ComboRows.title_of(row), words],
+			"text": "Jede Hand von %s endet mit Krit %s." % [ComboRows.title_of(row), words],
 			"locked": Upgrade.needs(id).any(func(need: String) -> bool: return prestige.level_of(need) < Upgrade.max_level(need))})
 	elif row >= 0:
 		var key := id.trim_prefix(Upgrade.COMBO_PREFIX)
@@ -419,14 +419,14 @@ func _write_steps() -> void:
 	for button: Button in [less_button, more_button]:
 		button.get_node("Arrow").modulate.a = 0.25 if button.disabled else 1.0
 	if not now.is_empty():
-		write(cost_label, BigNumber.short(float(now["cost"])))
+		write(cost_label, String(now["bosses"]))
 		write(bonus_label, "Stufe %d · %s" % [_step() + 1, bonus_text(float(now["bonus"]))])
 		write(best_label, best_text(int(now["best"]), bool(now["won"])))
 	_next_panel.visible = not next.is_empty()
 	if next.is_empty():
 		return
 	next_lock.visible = not bool(next["open"])
-	write(next_cost_label, "%s · %s" % [BigNumber.short(float(next["cost"])), bonus_text(float(next["bonus"]))])
+	write(next_cost_label, "%s · %s" % [next["bosses"], bonus_text(float(next["bonus"]))])
 	write(next_note_label, "Stufe %d: %s" % [_step() + 2, best_text(int(next["best"]), bool(next["won"])) if bool(next["open"]) \
 		else "erst Sieg auf Stufe %d" % (_step() + 1)])
 
@@ -436,11 +436,15 @@ static func unsaved_text() -> String:
 static func bonus_text(bonus: float) -> String:
 	return BigNumber.factor(bonus, 2 if bonus < 10.0 else 1)
 
-## Der Bestwert einer Stufe; ein gewonnener steht vor jedem verlorenen, auch mit weniger Leveln.
+## So viele Lampen haben der erste und der letzte Boss auf dieser Stufe: „20–68“.
+static func bosses_text(step: int) -> String:
+	return "%d–%d" % [Stage.boss_length(1, step), Stage.boss_length(Stage.QUARTERS, step)]
+
+## Der Bestwert einer Stufe; ein gewonnener steht vor jedem verlorenen, auch mit weniger Bits.
 static func best_text(best: int, won: bool) -> String:
 	if won:
-		return "Sieg mit Level %d" % best
-	return "bestes Level %d" % best if best > 0 else "noch kein Lauf"
+		return "Sieg mit %s" % StageText.bits(best)
+	return "beste %s" % StageText.bits(best) if best > 0 else "noch kein Lauf"
 
 static func _ldr(color: Color) -> Color:
 	var peak := maxf(1.0, maxf(color.r, maxf(color.g, color.b)))
@@ -517,7 +521,7 @@ func hint_text() -> String:
 			var now := _step_card(_step())
 			if now.is_empty():
 				return ""
-			var out := "Alle drei Balken beginnen bei %s Punkten" % BigNumber.short(float(now["cost"]))
+			var out := "Jeder Boss ist %s länger" % StageText.lamps(Stage.BOSS_PER_STEP * _step()) if _step() > 0 else "Die Bosse haben ihre gewöhnliche Länge"
 			return out + (",\nder Lauf zahlt %s Prestige." % bonus_text(float(now["bonus"])) if float(now["bonus"]) > 1.0 else ".")
 	if spot.begins_with(SPOT_SET):
 		return String(StartSet.CATALOG[spot.trim_prefix(SPOT_SET)]["text"])
@@ -528,7 +532,7 @@ func hint_text() -> String:
 		return String(entry["text"]) + ("\nErst müssen ihre drei Kombinationen fertig sein." if bool(entry["locked"]) else "")
 	return "%s Schritt %d von %d." % [entry["text"], int(entry["level"]), int(entry["max"])]
 
-# --- Bausteine der drei neuen Karten (auch OfferView und TitleView) --------------
+# --- Bausteine der drei neuen Karten (auch TitleView) --------------
 
 ## Ein Label mit festem Platz: write() paßt die Schrift ein, der Platz wächst nie mit.
 static func put_label(parent: Control, box: Rect2, text: String, px: float, color: Color,
@@ -621,7 +625,6 @@ class Mark extends Control:
 	const PROJECTOR := "projector"
 	const ESSENCE := "essence"
 	const STAMP := "stamp"
-	const GOAL := "goal"
 	const MONEY := "money"
 	const LEFT := "left"
 	const RIGHT := "right"
@@ -681,11 +684,6 @@ class Mark extends Control:
 				draw_rect(Rect2(mid + Vector2(-0.9, -0.34) * r, Vector2(1.8, 0.68) * r), tint, false, line)
 				for i in 3:
 					draw_rect(Rect2(mid + Vector2(-0.66 + 0.48 * float(i), -0.16) * r, Vector2(0.34, 0.32) * r), tint)
-			GOAL:
-				var hexagon := PackedVector2Array()
-				for i in 7:
-					hexagon.append(mid + Vector2.from_angle(TAU * i / 6.0 - TAU / 3.0) * r * 0.92)
-				draw_polyline(hexagon, tint, line, true)
 			MONEY:
 				draw_arc(mid, r * 0.8, 0.0, TAU, 40, tint, line, true)
 				_write("$", r * 1.0)

@@ -4,6 +4,8 @@ extends GutTest
 ## Regel. Beides muss gepinnt sein - das eine ist das Feature, das andere die
 ## Rückfall-Sicherheit.
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
+
 func _p(values: Array) -> Array[int]:
 	var typed: Array[int] = []
 	typed.assign(values)
@@ -68,18 +70,16 @@ func test_the_widened_dice_fall_in_behind_the_combination():
 	assert_eq(DiceScoring.trigger_order(_p([0, 1, 2]), dice, [], _p([0, 1])), _p([0, 1, 2]))
 
 func test_the_new_order_moves_the_total_on_purpose():
-	# Von Hand nachgerechnet. Full House [4,4,2,2,2,1], Rubin auf Slot 2 (+4 Mult),
-	# Xenon auf Slot 0 (Krit ×1,5). Basis = 28 + (2+2+2+4+4) = 42.
-	# Reihe [2,3,4,0,1]: erst der Rubin (Mult 4 -> 8), dann der Krit (-> 12).
-	# 42 × 12 = 504. Nach der ALTEN Wert-Ordnung [0,1,2,3,4] hätte der Krit vor
-	# dem Rubin geschlagen: 4 × 1,5 = 6, +4 = 10, also 420. Genau diese
-	# Verschiebung ist gewollt.
+	# Full House [4,4,2,2,2,1], Rubin auf Slot 2 (+4 Mult),
+	# Xenon auf Slot 0 (Krit ×1,5). Augen 14.
+	# Reihe [2,3,4,0,1]: erst der Rubin, dann der Krit auf beides.
+	# Nach der bloßen Wert-Ordnung [0,1,2,3,4] schlüge der Krit vor dem Rubin.
 	var dice := _p([4, 4, 2, 2, 2, 1])
 	var mats := _m(["", "", DieMaterial.RUBY, "", "", ""])
 	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.XENON}}
 	assert_eq(DiceScoring.trigger_order(_p([0, 1, 2, 3, 4]), dice, [], _p([0, 1, 2, 3, 4])),
 		_p([2, 3, 4, 0, 1]))
-	assert_eq(DiceScoring.score_category(DiceScoring.FULL_HOUSE, dice, _ids([]), false, mats, {}, ctx), 504)
+	assert_eq(DiceScoring.score_category(DiceScoring.FULL_HOUSE, dice, _ids([]), false, mats, {}, ctx), Pyramid.pays(14, 4, 1.5, 0, DiceScoring.FULL_HOUSE))
 
 func test_without_a_combination_the_plain_value_rule_holds():
 	# Ältere Aufrufer geben keine Kombination mit - dann gilt Wert/Slot wie eh und je.

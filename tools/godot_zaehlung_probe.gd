@@ -1,9 +1,9 @@
 extends SceneTree
 ## Sichtprobe der Zählung: eine Hand mit Krits samt Auskunft einer Marke, eine übersprungene, ein Laufwechsel mittendrin.
 ## Aufruf: Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 9000 --script tools/godot_zaehlung_probe.gd
-## Bilder: E:/Generated Images/Fumble/zaehlen_ideen_2026-12-31/7_im_spiel/
+## Bilder: E:/Generated Images/Fumble/tear_off_bau/zaehlen/
 
-const OUT := "E:/Generated Images/Fumble/zaehlen_ideen_2026-12-31/7_im_spiel/"
+const OUT := "E:/Generated Images/Fumble/tear_off_bau/zaehlen/"
 
 var game: Node
 var run: GameRun
@@ -99,10 +99,6 @@ func _play() -> void:
 	for name: String in times:
 		await _until(name, func() -> bool: return _view().clock >= float(times[name]))
 		_shot("1" + name)
-	await _until("wahl", func() -> bool: return not (game.get("_bar_values") as Array).is_empty())
-	print("PROBE hand1 bis zur Wahl %.2f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
-	await _wait(0.3)
-	_shot("1e_wahl")
 	# Der Zeiger auf der stärksten Marke.
 	var camera := root.get_camera_3d()
 	var table := game.get("table_screen") as TableScreen
@@ -112,7 +108,8 @@ func _play() -> void:
 	print("PROBE hover %d" % _view().hovered)
 	_shot("1f_auskunft")
 	game.set("probe_pointer", Vector2(640, 715))
-	game.call("_on_bar_chosen", 1)
+	await _until("turm", func() -> bool: return bool(game.get("_assign_running")))
+	print("PROBE hand1 bis zum Turm %.2f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	# 2: übersprungen, Geld muß trotzdem ankommen.
 	await _take(["glass", "gold", "gold", "glass", "gold", ""])
 	await _wait(0.8)
@@ -122,11 +119,10 @@ func _play() -> void:
 	await _until("fall", func() -> bool: return _view().merged())
 	_plan_line("hand2 nach klick")
 	_shot("2a_klick")
-	await _until("wahl2", func() -> bool: return not (game.get("_bar_values") as Array).is_empty())
+	await _until("turm", func() -> bool: return bool(game.get("_assign_running")))
 	await _wait(1.5)
 	print("PROBE hand2 geld %d -> %d" % [money, run.money])
 	_shot("2b_wahl")
-	game.call("_on_bar_chosen", 0)
 	# 3: Laufwechsel mitten in der Zählung.
 	await _take(["glass", "glass", "glass", "glass", "glass", "glass"])
 	await _wait(1.0)

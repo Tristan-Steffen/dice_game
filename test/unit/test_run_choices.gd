@@ -26,11 +26,12 @@ func _clean() -> void:
 		if file.begins_with("test_run_choices."):
 			dir.remove(file)
 
-func _run(level: int, stages_won := 3) -> GameRun:
+func _run(lamps: int, stages_won := 3) -> GameRun:
 	var run := GameRun.new_run()
-	run.stage = Stage.new()
-	run.stage.bars[Stage.CENTER]["runs"] = level
+	run.stage = Stage.new(stages_won + 1)
+	run.bits = lamps * GameRun.BITS_PER_LAMP
 	run.stages_won = stages_won
+	run.bosses_beaten = stages_won / Stage.PER_QUARTER
 	return run
 
 func _use(run: GameRun, key: String, hands: int, share: float) -> void:
@@ -39,8 +40,8 @@ func _use(run: GameRun, key: String, hands: int, share: float) -> void:
 		run.usage.note(key, share)
 
 ## Ein Lauf mit drei Trägern, einem Ding ohne Punkte und einem, das zu selten wirkte.
-func _used_run(level: int) -> GameRun:
-	var run := _run(level)
+func _used_run(lamps: int) -> GameRun:
+	var run := _run(lamps)
 	_use(run, JOKER, 10, 0.4)
 	_use(run, LADYBUG, 4, 0.5)
 	_use(run, RELAY, 5, 0.1)
@@ -103,10 +104,10 @@ func test_booking_rolls_the_choices() -> void:
 	prestige.take_choice(0)
 	assert_eq(prestige.book_run(_run(8, 2), false)["choices"], 0)
 	assert_eq(prestige.choices, [] as Array[Dictionary], "genommene des alten Laufs sind fort")
-	assert_eq(prestige.book_run(_run(34), true)["choices"], 2, "aufgegeben nach dem ersten Ziel: dieselben")
+	assert_eq(prestige.book_run(_run(34), true)["choices"], 2, "aufgegeben nach dem ersten Boss: dieselben")
 	assert_eq(prestige.choices.map(func(choice: Dictionary) -> int: return choice["mark"]), [10, 30], "jede kennt ihre Marke")
 
-func test_giving_up_before_the_first_goal_gives_none() -> void:
+func test_giving_up_before_the_first_boss_gives_none() -> void:
 	var prestige := Prestige.new()
 	assert_eq(prestige.book_run(_run(25, 2), true)["choices"], 0)
 	assert_eq(prestige.current_choice(), -1)
@@ -179,10 +180,10 @@ func test_the_same_seed_gives_the_same_cards() -> void:
 
 # --- Nehmen und mischen --------------------------------------------------------------
 
-func _booked(level := 60) -> Prestige:
+func _booked(lamps := 60) -> Prestige:
 	seed(11)
 	var prestige := Prestige.new()
-	prestige.book_run(_used_run(level), false)
+	prestige.book_run(_used_run(lamps), false)
 	return prestige
 
 func test_taking_books_the_step_and_promises_the_first() -> void:

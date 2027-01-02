@@ -1,44 +1,47 @@
 extends GutTest
-## Die vier Reihen: Zuordnung, Plätze, Titel und der Platz für weitere Module.
+## Die Pyramide als Ort: Ebenen, Plätze, Titel und der Platz für weitere Module.
 
-func test_every_combination_belongs_to_the_row_of_its_rank() -> void:
-	assert_eq(ComboRows.ROWS * ComboRows.KEYS_PER_ROW, DiceScoring.HAND_PRIORITY.size())
-	for i in DiceScoring.HAND_PRIORITY.size():
-		assert_eq(ComboRows.row_of(DiceScoring.HAND_PRIORITY[i]), i / 3)
-	assert_eq(ComboRows.row_of(DiceScoring.SIX_KIND), 0)
-	assert_eq(ComboRows.row_of(DiceScoring.TWO_KIND), 3)
-	assert_eq(ComboRows.row_of(DiceScoring.NO_HAND), -1)
+const Pyramid := preload("res://test/pyramid_fixture.gd")
 
-func test_keys_and_row_answer_each_other() -> void:
-	assert_eq(ComboRows.keys_of(0), [DiceScoring.SIX_KIND, DiceScoring.FIVE_KIND, DiceScoring.LARGE_STRAIGHT] as Array[String])
-	for row in ComboRows.ROWS:
-		for key in ComboRows.keys_of(row):
-			assert_eq(ComboRows.row_of(key), row)
-	assert_true(ComboRows.keys_of(4).is_empty())
-	assert_true(ComboRows.keys_of(-1).is_empty())
-
-func test_every_row_has_five_sockets() -> void:
-	for row in ComboRows.ROWS:
-		assert_eq(ComboRows.slots_of(row), 5)
+func test_every_combination_has_exactly_one_socket() -> void:
+	assert_eq(range(ComboRows.ROWS).map(ComboRows.slots_of), [1, 2, 2, 3, 4])
+	assert_eq(ComboRows.ORDER.size(), ComboRows.SLOTS)
+	var homes: Array[Vector2i] = []
+	for key: String in DiceScoring.HAND_PRIORITY:
+		var home := ComboRows.home_of(key)
+		assert_false(homes.has(home), key)
+		homes.append(home)
+		assert_eq(ComboRows.key_at(home.x, home.y), key)
+		assert_eq(ComboRows.row_of(key), home.x)
+		assert_eq(ComboRows.home_at(ComboRows.ORDER.find(key)), home)
+	assert_eq(homes.size(), ComboRows.SLOTS)
+	assert_eq(ComboRows.home_of(DiceScoring.NO_HAND), Vector2i(-1, -1))
+	assert_eq(ComboRows.key_at(0, 1), "")
 	assert_eq(ComboRows.slots_of(-1), 0)
-	assert_eq(ComboRows.title_of(0), "Reihe 4")
-	assert_eq(ComboRows.title_of(3), "Reihe 1")
+	assert_true(ComboRows.keys_of(5).is_empty())
 
-func test_all_combinations_of_a_row_share_its_parts() -> void:
-	var sockets := [ComboPart.relay(), null]
-	for key in ComboRows.keys_of(3):
-		assert_same(ComboPartEffects.chip({3: sockets}, key)[0], sockets[0])
-	assert_true(ComboPartEffects.chip({3: sockets}, DiceScoring.FULL_HOUSE).is_empty())
+func test_the_tier_climbs_from_the_bottom_to_the_top() -> void:
+	assert_eq(range(ComboRows.ROWS).map(ComboRows.tier_of), [4, 3, 2, 1, 0])
+	assert_eq(ComboRows.tier_of(0), ComboPart.TOP_TIER)
+	assert_eq(ComboRows.tier_of(-1), 0, "ungesteckt zählt es wie unten")
+	assert_eq(ComboRows.title_of(0), "Ebene 5")
+	assert_eq(ComboRows.title_of(4), "Ebene 1")
+
+func test_a_rarer_combination_never_stands_lower() -> void:
+	for row in range(1, ComboRows.ROWS):
+		for key in ComboRows.keys_of(row):
+			for above in ComboRows.keys_of(0):
+				assert_lt(DiceScoring.hand_rank(above), DiceScoring.hand_rank(key))
 
 # --- Platz -----------------------------------------------------------------------
 
 func test_the_room_prefers_the_twin_and_keeps_the_free_socket() -> void:
-	var room := ComboRows.room_of({3: [ComboPart.relay(), null]})
-	assert_eq(int(room["free"]), 19)
+	var room := ComboRows.room_of(Pyramid.layout({DiceScoring.TWO_KIND: ComboPart.relay()}))
+	assert_eq(int(room["free"]), 11)
 	assert_true(ComboRows.claim(room, ComboPart.relay()))
-	assert_eq(int(room["free"]), 19, "verschmolzen, kein Platz verbraucht")
+	assert_eq(int(room["free"]), 11, "verschmolzen, kein Platz verbraucht")
 	assert_true(ComboRows.claim(room, ComboPart.relay()))
-	assert_eq(int(room["free"]), 18, "der Zwilling ist schon vergeben")
+	assert_eq(int(room["free"]), 10, "der Zwilling ist schon vergeben")
 
 func test_a_full_room_takes_a_twin_only_once() -> void:
 	var room := {"free": 0, "twins": {}}
@@ -56,11 +59,6 @@ func test_the_top_level_and_secret_parts_offer_no_twin() -> void:
 	assert_false(ComboRows.fits(ComboRows.room_of(_full_with(ComboPart.amplifier_tube())), ComboPart.amplifier_tube()))
 
 func _full_with(part: ComboPart) -> Dictionary:
-	var layout := {}
-	for row in ComboRows.ROWS:
-		var sockets: Array = []
-		for slot in ComboRows.slots_of(row):
-			sockets.append(ComboPart.amplifier_tube())
-		layout[row] = sockets
-	layout[3][0] = part
+	var layout := Pyramid.full(ComboPart.AMPLIFIER_TUBE)
+	layout[4][0] = part
 	return layout

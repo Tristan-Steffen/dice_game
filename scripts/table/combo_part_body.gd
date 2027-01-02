@@ -567,11 +567,11 @@ const VALUE_FORMS := {
 static func value_text_of(p_part: ComboPart, tier := 0) -> String:
 	match p_part.id:
 		ComboPart.COUNTER:
-			return "+%d" % ComboPartEffects.combo_values(p_part, tier).y
+			return "+%d" % ComboPartEffects.combo_values(p_part).y
 		ComboPart.RESONATOR:
 			return "×" + ComboPart.number(ComboPartEffects.resonator_crit(p_part))
 		ComboPart.COUPLING:
-			return "%d×" % ComboPartEffects.weight([p_part, ComboPart.relay()], ComboPart.relay())
+			return "%d×" % ComboPartEffects.weight([p_part, ComboPart.relay()], 1)
 	return String(VALUE_FORMS.get(p_part.id, "")) % ComboPart.number(p_part.value_at(p_part.level, tier)) if VALUE_FORMS.has(p_part.id) else ""
 
 ## Was gerade im Fenster steht.
@@ -606,7 +606,7 @@ func show_tier(tier: int) -> void:
 func copy_id() -> String:
 	return _copy_id
 
-## Zahl der brennenden Lampen (Schwingkreis: Wachstum, Reihenklemme: Module der Reihe).
+## Zahl der brennenden Lampen (Schwingkreis: Wachstum, Reihenklemme: getroffene Module).
 func lit_state_parts() -> int:
 	return _pip_lit.count(true)
 
@@ -626,7 +626,7 @@ func moves() -> bool:
 func light_tint() -> Color:
 	return _light.get_shader_parameter("tint") if _light != null else Color.BLACK
 
-## Drossel der ganzen Reihe: das Teil ist still - stumpf statt leuchtend.
+## Außerhalb des Lichts: das Teil ist still - stumpf statt leuchtend.
 func set_dimmed(on: bool) -> void:
 	if _dimmed == on:
 		return
@@ -753,7 +753,7 @@ func _apply() -> void:
 
 func _write_values(dark: bool, spent: bool) -> void:
 	if not _digits.is_empty():
-		var value := ComboPartEffects.combo_values(_shown, row_tier()).y
+		var value := ComboPartEffects.combo_values(_shown).y
 		var text := str(clampi(value, 0, int(pow(10, DIGITS)) - 1)).pad_zeros(DIGITS)
 		for i in DIGITS:
 			_digits[i].text = text[i]

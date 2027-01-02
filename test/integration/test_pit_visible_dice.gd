@@ -63,20 +63,3 @@ func test_a_foreign_write_reports_by_hand() -> void:
 	dice.roots[0].visible = true
 	dice.note_pit_changed()
 	assert_signal_emitted(dice, "pit_contents_changed")
-
-# --- Der Schleier an einem Balken ----------------------------------------------------
-
-func _veiled(i: int) -> bool:
-	return dice.bodies[i].find_children("*", "MeshInstance3D", true, false).any(
-		func(part: MeshInstance3D) -> bool: return part.material_overlay != null)
-
-func test_only_the_named_slots_step_back_and_reset_frees_them() -> void:
-	dice.set_dimmed([0, 2] as Array[int])
-	assert_true(_veiled(0) and _veiled(2))
-	assert_false(_veiled(1))
-	dice.set_dimmed([1] as Array[int])
-	assert_false(_veiled(0))
-	assert_true(dice.face_displays[1].dimmed())
-	dice.reset()
-	for i in 3:
-		assert_false(_veiled(i), "eine neue Hand beginnt ohne Schleier")

@@ -63,18 +63,17 @@ func _new_run(blocks: Array, setup: Callable, charms: Array = []) -> void:
 	engine = RoundEngine.new(run)
 	log_lines = []
 
-func _begin(goal: int) -> void:
-	_open_stage(goal)
+func _begin() -> void:
+	_open_stage()
 	if run.call_pending():
 		run.announce(calls.slice(0, run.call_needed()))
 	if run.monochrome_pending():
 		run.choose_monochrome(mono_key)
 	log_lines.append(["begin", run.money, run.energy, run.rig_round_begin])
 
-func _open_stage(goal: int) -> void:
+func _open_stage() -> void:
 	engine.begin_stage()
 	Drive.strip(run)
-	Drive.set_goal(run, goal * 3)
 
 ## Blöcke der Reihe nach, wie sie im Szenario stehen.
 func _next_block() -> void:
@@ -100,7 +99,7 @@ func _throw(keep: Array = [], safe := false) -> Dictionary:
 func _take() -> Dictionary:
 	if not engine.has_rolled or engine.stage_over():
 		return {}
-	var r := engine.take(engine.best_selection(), Stage.CENTER)
+	var r := engine.take(engine.best_selection())
 	log_lines.append(["take", r.get("total", -1), r.get("key", ""), engine.last_take_rig])
 	return r
 
@@ -134,7 +133,7 @@ func _sc_rollback(setup: Callable) -> String:
 	for b in 5:
 		blocks.append(_block([5, 5, 5, 5, 5, 5]))
 	_new_run(blocks, setup)
-	_begin(100000)
+	_begin()
 	_throw()
 	_throw([0], true)
 	log_lines.append(["undo", engine.undo()])
@@ -144,25 +143,7 @@ func _sc_rollback(setup: Callable) -> String:
 		_throw([0, 1, 2, 3])
 		_take()
 	_finish()
-	_begin(100000)
-	_hand(1)
-	_finish()
-	return _observe()
-
-func _sc_backup(setup: Callable) -> String:
-	var blocks: Array = []
-	for b in 5:
-		blocks.append(_block([5, 5, 1, 2, 4, 8]))
-	_new_run(blocks, setup)
-	_begin(40)
-	_hand(1)
-	for i in 3:
-		run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_COMMON))
-	for i in 2:
-		_throw()
-		_throw([0, 1])
-	_finish()
-	_begin(40)
+	_begin()
 	_hand(1)
 	_finish()
 	return _observe()
@@ -172,7 +153,7 @@ func _sc_bootloader(setup: Callable) -> String:
 	for b in 5:
 		blocks.append(_block([5, 5, 1, 2, 4, 8]))
 	_new_run(blocks, setup)
-	_begin(100000)
+	_begin()
 	_hand(4)
 	_finish()
 	return _observe()
@@ -183,7 +164,7 @@ func _sc_overflow(setup: Callable) -> String:
 		blocks.append(_block([5, 5, 1, 2, 4, 8]))
 	_new_run(blocks, setup)
 	run.money = -40
-	_begin(100000)
+	_begin()
 	log_lines.append(["debt", run.money, run.shop_price(100), run.can_afford(15)])
 	_hand(1)
 	run.add_money(-(run.money + run.credit_limit()))
@@ -191,7 +172,7 @@ func _sc_overflow(setup: Callable) -> String:
 	_hand(1)
 	_finish()
 	run.money = 30
-	_begin(100000)
+	_begin()
 	_hand(1)
 	_finish()
 	return _observe()
@@ -200,10 +181,10 @@ func _sc_prognose(setup: Callable) -> String:
 	var two_pair := [5, 5, 3, 3, 1, 8]
 	_new_run([_block(two_pair), _block(two_pair), _block([5, 5, 1, 2, 4, 8]), _block([5, 5, 5, 1, 2, 8]),
 		_block(two_pair)], setup)
-	_begin(100000)
+	_begin()
 	_hand(5)
 	_finish()
-	_begin(100000)
+	_begin()
 	_hand(2)
 	_finish()
 	return _observe()
@@ -216,10 +197,10 @@ func _sc_shader(setup: Callable) -> String:
 			(block[0] as DieDefinition).set_face_material(f, DieMaterial.RUBY, 3)
 		blocks.append(block)
 	_new_run(blocks, setup)
-	_begin(100000)
+	_begin()
 	_hand(3)
 	_finish()
-	_begin(100000)
+	_begin()
 	_hand(2)
 	_finish()
 	return _observe()
@@ -229,7 +210,7 @@ func _sc_hot_swap(setup: Callable) -> String:
 	for b in 5:
 		blocks.append(_block([5, 5, 5, 5, 5, 5], [DieMaterial.GOLD, DieMaterial.GOLD, DieMaterial.COPPER]))
 	_new_run(blocks, setup)
-	_begin(100000)
+	_begin()
 	_throw()
 	_throw([0], true)
 	_throw([0, 1, 2], true)
@@ -246,7 +227,7 @@ func _sc_runtime(setup: Callable) -> String:
 		blocks.append(_block([5, 5, 5, 5, 5, 5], [DieMaterial.QUARTZ, "", DieMaterial.GLASS, DieMaterial.QUARTZ,
 			DieMaterial.GLASS]))
 	_new_run(blocks, setup)
-	_begin(100000)
+	_begin()
 	_hand(2)
 	_finish()
 	return _observe()
@@ -257,10 +238,10 @@ func _sc_recursion(setup: Callable) -> String:
 		blocks.append(_block([6, 6, 6, 6, 6, 6], [DieMaterial.QUARTZ, DieMaterial.QUARTZ, DieMaterial.QUARTZ,
 			DieMaterial.QUARTZ, DieMaterial.QUARTZ, DieMaterial.QUARTZ]))
 	_new_run(blocks, setup, [Charm.rabbits_foot()])
-	_begin(100000)
+	_begin()
 	_hand(3)
 	_finish()
-	_begin(100000)
+	_begin()
 	_hand(3)
 	_finish()
 	return _observe()
@@ -290,8 +271,9 @@ func _sc_entlader(setup: Callable) -> String:
 	out.append(run.hands_left())
 	return var_to_str(out)
 
+## Backup fehlt: seine Regel (weniger Beute zerstört) hat keinen Gegenstand mehr. Ihre Wartung prüft test_expansion_run.
 const SCENARIOS := {
-	Expansion.ROLLBACK: "_sc_rollback", Expansion.BACKUP: "_sc_backup", Expansion.BOOTLOADER: "_sc_bootloader",
+	Expansion.ROLLBACK: "_sc_rollback", Expansion.BOOTLOADER: "_sc_bootloader",
 	Expansion.OVERFLOW: "_sc_overflow", Expansion.PROGNOSE: "_sc_prognose", Expansion.SHADER: "_sc_shader",
 	Expansion.HOT_SWAP: "_sc_hot_swap", Expansion.RUNTIME: "_sc_runtime", Expansion.RECURSION: "_sc_recursion",
 	Expansion.ENTLADER: "_sc_entlader",
@@ -334,9 +316,6 @@ func _sweep(expansion_id: String) -> void:
 func test_rollback_and_its_patches() -> void:
 	_sweep(Expansion.ROLLBACK)
 
-func test_backup_and_its_patches() -> void:
-	_sweep(Expansion.BACKUP)
-
 func test_bootloader_and_its_patches() -> void:
 	_sweep(Expansion.BOOTLOADER)
 
@@ -364,7 +343,7 @@ func test_entlader_and_its_patches() -> void:
 func test_every_patch_is_swept() -> void:
 	var swept := 0
 	for e in Expansion.IDS:
-		assert_true(SCENARIOS.has(e))
+		assert_true(SCENARIOS.has(e) or e == Expansion.BACKUP, e)
 		swept += Patch.ids_for(e).size() + Patch.firmware_for(e).size()
 	assert_eq(swept, Patch.CATALOG.size(), "jeder Patch und jede Firmware hat ein Szenario")
 
@@ -378,7 +357,7 @@ func _pairs_run(setup: Callable) -> void:
 
 func test_bootloader_first_hand_scores_nothing_but_is_taken() -> void:
 	_pairs_run(func(r: ExpansionRig) -> void: r.add(Expansion.BOOTLOADER))
-	_begin(100000)
+	_begin()
 	_throw()
 	var preview := engine.preview(engine.best_selection())
 	assert_eq(int(preview["total"]), 0, "die Vorschau zeigt die Null")
@@ -400,7 +379,7 @@ func test_preview_exposes_the_final_factor() -> void:
 	var dice := _s([5, 5, 1, 2, 4, 8])
 	var v := DiceScoring.base_mult_final(DiceScoring.TWO_KIND, dice, [] as Array[String], [] as Array[String], {}, ctx)
 	assert_eq(v[2], 0.0, "Bootloader: erste Hand ×0")
-	assert_eq(v[0], 20.0)
+	assert_eq(v[0], 10.0 + DiceScoring.points_for(DiceScoring.TWO_KIND))
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, [] as Array[String], false, [] as Array[String], {}, ctx), 0)
 	assert_eq(DiceScoring.best_hand(dice, [] as Array[String], false, [] as Array[String], {}, ctx)["key"], DiceScoring.TWO_KIND,
 		"die Hand bleibt erkannt")
@@ -422,7 +401,7 @@ func test_fumble_compare_ignores_expansion_steps_and_finals() -> void:
 
 func test_prognose_call_blocks_the_first_throw() -> void:
 	_pairs_run(func(r: ExpansionRig) -> void: r.add(Expansion.PROGNOSE))
-	_open_stage(100000)
+	_open_stage()
 	assert_true(run.call_pending())
 	_next_block()
 	assert_true(engine.throw().is_empty(), "ohne Ansage kein Wurf")
@@ -433,7 +412,7 @@ func test_prognose_call_blocks_the_first_throw() -> void:
 
 func test_autopilot_calls_per_block() -> void:
 	_pairs_run(func(r: ExpansionRig) -> void: install(r, Patch.AUTOPILOT))
-	_open_stage(100000)
+	_open_stage()
 	assert_false(run.call_pending(), "der Autopilot sagt selbst an")
 	assert_eq(run.rig.autopilot_calls.size(), ExpansionRig.AUTOPILOT_BLOCKS)
 	_throw()
@@ -447,12 +426,13 @@ func test_shader_grows_the_running_hand_and_books_on_take() -> void:
 	for b in 5:
 		blocks.append(_block([5, 5, 5, 5, 1, 8], [DieMaterial.RUBY, DieMaterial.RUBY]))
 	_new_run(blocks, func(r: ExpansionRig) -> void: r.add(Expansion.SHADER))
-	_begin(100000)
+	_begin()
 	_throw()
 	var preview := engine.preview(engine.best_selection())
 	var combo: Dictionary = preview["breakdown"]["combo"]
-	assert_eq(int(combo["base_add"]), 25 + 8, "zwei Materialien: +8 Basis schon in dieser Hand")
-	assert_almost_eq(float(combo["mult_add"]), 4.0 + 1.0, 0.001)
+	var own := DiceScoring.light_values({}, DiceScoring.FOUR_KIND)
+	assert_eq(int(combo["base_add"]), own.x + 8, "zwei Materialien: +8 Basis schon in dieser Hand")
+	assert_almost_eq(float(combo["mult_add"]), own.y + 1.0, 0.001)
 	_take()
 	assert_eq(run.shader_growth_of(DiceScoring.FOUR_KIND), Vector2(8, 1), "dauerhaft gebucht")
 
@@ -461,7 +441,7 @@ func test_hot_swap_fires_the_given_up_face() -> void:
 	for b in 5:
 		blocks.append(_block([5, 5, 5, 5, 5, 5], [DieMaterial.GOLD]))
 	_new_run(blocks, func(r: ExpansionRig) -> void: r.add(Expansion.HOT_SWAP))
-	_begin(100000)
+	_begin()
 	_throw()
 	assert_true(engine.last_swap["fires"].is_empty(), "der erste Wurf löst ohne Plug and Play nichts aus")
 	var money := run.money
@@ -483,7 +463,7 @@ func test_plug_and_play_fires_the_landing() -> void:
 	for b in 5:
 		blocks.append(_block([5, 5, 5, 5, 5, 5]))
 	_new_run(blocks, func(r: ExpansionRig) -> void: install(r, Patch.PLUG_AND_PLAY))
-	_begin(100000)
+	_begin()
 	_throw()
 	assert_eq(engine.last_swap["fires"].size(), 6, "alle sechs lösen beim Landen aus")
 
@@ -492,7 +472,7 @@ func test_runtime_passes_quartz_without_changing_dice() -> void:
 	for b in 5:
 		blocks.append(_block([5, 5, 5, 5, 5, 5], [DieMaterial.QUARTZ]))
 	_new_run(blocks, func(r: ExpansionRig) -> void: r.add(Expansion.RUNTIME))
-	_begin(100000)
+	_begin()
 	_throw()
 	var taken := _take()
 	var groups: Array = []
@@ -511,7 +491,7 @@ func test_recursion_plan_is_mirrored_by_every_run() -> void:
 		r.add(Expansion.RUNTIME)
 		install(r, Patch.BRANCHING, 5), [Charm.rabbits_foot()])
 	seed(SEED)
-	_begin(100000)
+	_begin()
 	_throw()
 	var before := run.owned_pool[1].faces.duplicate()
 	var taken := _take()
@@ -636,7 +616,7 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 			continue
 		# Dieselbe Verschachtelung im Nehmen: Zündungs-Plan und Würfel enden wie die Schrittliste.
 		var shape := DiceScoring.hand_shape(key, dice, ids, ctx)
-		var chip := ComboPartEffects.merged_chip(ComboPartEffects.chip(parts, key), ComboRows.tier_of(ComboRows.row_of(key)), 0)
+		var chip := ComboPartEffects.merged_chip(ComboPartEffects.lit_sockets(parts, key), 0)
 		var sets := DiceScoring.counted_essences(ctx, shape["order"], ids)
 		var money_plan := MaterialEffects.plan_activation_money(defs, faces, mats, shape["scored"], ids,
 			int(shape["echo_slot"]), sets, shape["order"], false, int(ctx[DiceScoring.CTX_BLOCK_HANDS]),

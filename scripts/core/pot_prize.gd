@@ -1,6 +1,6 @@
 class_name PotPrize
 extends RefCounted
-## EIN Stück der Mitte, wie es als Beute in der Grube liegt: {kind, tier, pack | part | charm | amount}. Hier stehen
+## EIN Stück Beute: {kind, tier, pack | part | charm | amount}. Hier stehen
 ## Beträge, Namen, Preise und was gerade Platz hat; gewürfelt wird in StageRewards. Rein.
 
 const ITEM_STAMP := "stamp"
@@ -139,7 +139,7 @@ static func _parts_of(tier: int) -> Array[ComboPart]:
 	for part in ComboPart.pool(false):
 		if part.rarity == key:
 			out.append(part)
-	# Legendäre Module gibt es nur im Schwarzmarkt: dann greift auch die Mitte dort.
+	# Legendäre Module gibt es nur im Schwarzmarkt: dann greift auch der Turm dort.
 	if out.is_empty():
 		for part in ComboPart.all():
 			if part.rarity == key:

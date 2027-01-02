@@ -30,14 +30,15 @@ const DECK_COLOR := Color(0.012, 0.05, 0.044)
 const MAX_QUIET := 12
 const EMISSION_ENERGY := 1.2
 
-## Kombinations-Cluster: vier Reihen-Geräte (ComboRowView) übereinander. Die Zellen sind ihre Zeilen:
-## unsichtbar, Halter der Zahlen und Ursprung der Wertungs-Kometen.
-const CLUSTER_SIZE := Vector2(330.4, 190.4) * SUPERSAMPLE
+## Das Feld der Kombinations-Pyramide: fünf Ebenen aus Platten (ComboRowView). Die Zellen sind ihre Datenhalter und der
+## Ursprung der Wertungs-Kometen. Ränder des Felds um die Pyramide (Welt: links, oben, rechts, unten); unten liegt die
+## Schiene, an der die Bodenplatten hängen.
+const CLUSTER_INSET := Vector4(0.25, 0.3, 0.25, 0.3)
+## Pixel je Welteinheit am echten Tisch; gilt, solange das Display nicht hängt (Tests).
+const COMBO_NOMINAL_PPW := 37.5
+const CLUSTER_SIZE := (ComboRowView.SIZE + Vector2(0.5, 0.6)) * COMBO_NOMINAL_PPW
 const CLUSTER_TOP := 440.0 * SUPERSAMPLE
 const CLUSTER_CENTER_X := 400.0 * SUPERSAMPLE
-## So weit stehen die Reihen vom Rand des Felds ab (Welt: links, oben, rechts, unten); unten bleibt so
-## der Ring der Adern neben der untersten Reihe zu sehen.
-const CLUSTER_INSET := Vector4(0.35, 0.25, 0.23, 0.25)
 
 const CLUSTER_PADDING := 13.0 * SUPERSAMPLE
 ## Der Block, für den der Editor-Anker CombosBlock steht (der Cluster vor dem
@@ -46,7 +47,7 @@ const CLUSTER_PADDING := 13.0 * SUPERSAMPLE
 ## Nachbarn, die sich am Cluster maßen, messen weiter an diesem Block.
 const CLUSTER_ANCHOR_SIZE := Vector2(332, 197) * SUPERSAMPLE
 const CLUSTER_RIGHT_PULL := 22.0 * SUPERSAMPLE
-## Adern des Reihen-Netzes: dünner als die Fenster-Verbindungen (Stiche an Pins).
+## Adern der Pyramide: dünner als die Fenster-Verbindungen.
 const COMBO_WIRING_WIDTH := 4.0 * SUPERSAMPLE
 const FRAME_COLOR := Color("#8be9fd")  # Neon-Cyan
 const FRAME_BG := Color("#1a1836aa")
@@ -94,8 +95,8 @@ const PIT_ACTION_FONT := 12 * SUPERSAMPLE
 const PIT_ACTION_FONT_MIN := 8 * SUPERSAMPLE
 ## Abstand der wandnahen Knöpfe (Beenden, Rückblick) zur Grubenwand.
 const PIT_WALL_MARGIN := 5.0 * SUPERSAMPLE
-## So tief unter dem Rand der Mulde steht die Kopfzeile (Anteil der Höhe): dort ist das Oval breit genug.
-const PIT_HEAD_SHARE := 0.11
+## So tief unter der Oberkante der Öffnung steht die Kopfzeile (Anteil der Höhe).
+const PIT_HEAD_SHARE := 0.02
 
 ## Licht-Trails: LEITERBAHNEN (rein achsenparallel) -
 ## Cyan in die Basis, Gold in Mult/Gesamtzahl.
@@ -120,9 +121,7 @@ const TRACE_RISE := 30.0 * SUPERSAMPLE
 
 var combo_cells: Dictionary = {}  # DiceScoring-Key -> ComboCellView
 
-## Adernetz der Kombinations-Reihen: senkrechte Sammelschienen zwischen den Spalten,
-## kurze Stiche an jeden Pin. Ersetzt Fenster UND gezeichnete Leiterbahnen -
-## die Reihen stehen direkt auf dem Filz.
+## Die Ader unter der Kombinations-Pyramide.
 var combo_wiring: LedStripView
 ## LED-Leiste Hub <-> Kombinationen (Geometrie via link_hub_to_cluster).
 var led_strip: LedStripView
@@ -148,6 +147,7 @@ var pit_beckon: VBoxContainer
 ## Schriftgrade des Lockruf-Schilds als Anteil der Grubenhöhe.
 const PIT_BECKON_TITLE := "WÜRFELN"
 const PIT_BECKON_RISE := 0.75
+const PIT_BECKON_WIDE := 0.47
 const PIT_BECKON_TITLE_SHARE := 0.16
 const PIT_BECKON_SUB_SHARE := 0.08
 ## Auf dem Rahmen: Schriftgrade als Anteil seiner Höhe (Titel allein, Titel mit Unterzeile, Unterzeile).
@@ -230,14 +230,11 @@ const PIT_SIDE_BET0 := 5
 const PIT_SIDE_BET1 := 6
 const PIT_SIDE_BET2 := 7
 
-## Die WANNE unter den Abschnitten des mittleren Balkens (StageBarsView.well_rect).
-const PIT_BAR := 8
-
 ## Die Grube des Lexikon-Bands, soweit sie unter der Anzeige liegt (LexikonPitView.pit_rect).
 const PIT_LEXIKON := 10
 
-## Der LEVEL-SCHACHT in der Mitte des Rads (HubView.shaft_place), offen nur ohne seinen Deckel.
-const PIT_LEVELS := 11
+## Das REGISTER der Bits auf der Hub-Seite (BossBoardBody.hole).
+const PIT_REGISTER := 11
 
 ## Die vier LAGER der Werkstatt, je Platz eines, offen bis unter den Block (PressBenchView.SLOT_SHELVES).
 const PIT_STORE0 := 12
@@ -284,20 +281,12 @@ var _pit_rects: Array[Rect2] = []
 var _pit_radii := PackedFloat32Array()
 ## Die EINE Haut, die jede Hebebühnen-Plattform trägt (display_skin).
 var _display_skin: ShaderMaterial
-## Die DREI BALKEN der Etappe; score_rect ist der mittlere Rahmen, in ihn münden Grube, Kombinationen und Charms.
-var stage_bars: StageBarsView
-var score_rect := Rect2()
-## Leisten, die in den Wertungs-Bildschirm münden: Grube (dicker Datenbus, von
-## unten), Kombinationen (von unten-links), und je Charm-Konsole eine kurze Ader
-## auf EINE gemeinsame Sammelschiene (charm_bus_strip), die als Stamm in den Score
-## läuft.
-var pit_score_strip: LedStripView
+## Der ganze SCHACHT der Grube (Außenkante unter dem Metallrahmen): in seinen Rand münden Kombinationen (links) und
+## Charms (oben, über EINE Sammelschiene).
+var well_rect := Rect2()
 ## Bank-Leiste: Grube-Unterkante -> Hub-Oberkante. Über sie fährt der Bank-Komet
-## der Rundenauszahlung (Zielbalken -> um die Grube -> Hub).
+## der Rundenauszahlung (um die Grube -> Hub).
 var pit_hub_strip: LedStripView
-var combos_score_strip: LedStripView
-## Das Bild des Balken-Busses; Grube- und Kombi-Leiste tragen darin nur ihre Routen.
-var stage_bus_strip: LedStripView
 var charm_bus_strip: LedStripView
 ## Geometrie der Charm-Sammelschiene (für die Kometen-Route Konsole -> Schiene ->
 ## Stamm -> Score).
@@ -469,10 +458,6 @@ func _build_content() -> void:
 
 	# Wertungs-Leisten (Grube/Kombis -> Score): früh gebaut, damit sie UNTER den
 	# Fenstern liegen; verlegt werden sie in link_score_strips.
-	pit_score_strip = LedStripView.new()
-	pit_score_strip.name = "PitScoreStrip"
-	pit_score_strip.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(pit_score_strip)
 
 	# Bank-Leiste: Grube-Unterkante -> Hub-Oberkante (Rundenauszahlung fährt hier
 	# als Bank-Komet in den Hub). Vervollständigt die Verdrahtung der Hub-Oberkante.
@@ -482,16 +467,6 @@ func _build_content() -> void:
 	pit_hub_strip.drawn = false
 	add_child(pit_hub_strip)
 
-	combos_score_strip = LedStripView.new()
-	combos_score_strip.name = "CombosScoreStrip"
-	combos_score_strip.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(combos_score_strip)
-	pit_score_strip.drawn = false
-	combos_score_strip.drawn = false
-	stage_bus_strip = LedStripView.new()
-	stage_bus_strip.name = "StageBusStrip"
-	stage_bus_strip.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(stage_bus_strip)
 
 	# Sammelschiene zuerst (liegt unter den Konsolen-Adern), dann je Konsole eine
 	# kurze Ader auf die Schiene.
@@ -533,8 +508,7 @@ func _build_content() -> void:
 	pit_window.add_child(pit_waves)
 	_build_pit_beckon()
 
-	# KEIN Fenster unter den Reihen: sie stehen auf dem Filz und sind mit echten
-	# LED-Adern verdrahtet (combo_wiring).
+	# KEIN Fenster unter der Pyramide: ihre Platten stehen auf dem Deck.
 	combo_wiring = LedStripView.new()
 	combo_wiring.name = "ComboWiring"
 	combo_wiring.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -544,10 +518,6 @@ func _build_content() -> void:
 	_seat_combo_rows(Rect2(Vector2(CLUSTER_CENTER_X - CLUSTER_SIZE.x * 0.5, CLUSTER_TOP), CLUSTER_SIZE))
 	_lay_combo_wiring()
 
-	stage_bars = StageBarsView.new()
-	stage_bars.name = "StageBars"
-	stage_bars.visible = false
-	add_child(stage_bars)
 	_build_pit_score()
 
 	# Nebenwetten-Fenster: Position/Größe setzt scene_root über
@@ -688,7 +658,7 @@ func place_pit_window(rect: Rect2, corner_radius: float, joined := false) -> voi
 	var style: StyleBoxFlat = pit_window.get_theme_stylebox("panel")
 	style.set_corner_radius_all(int(corner_radius))
 	if joined:
-		# Die Mulde ist Filz unter klarem Glas: das Fenster malt weder Grund noch Rahmen.
+		# Die Öffnung ist klares Glas: das Fenster malt weder Grund noch Rahmen.
 		style.bg_color = Color(0, 0, 0, 0)
 		style.set_border_width_all(0)
 	var inset := PIT_WAVES_INSET
@@ -696,12 +666,10 @@ func place_pit_window(rect: Rect2, corner_radius: float, joined := false) -> voi
 	pit_waves.size = rect.size - Vector2.ONE * inset * 2.0
 	var waves_material: ShaderMaterial = pit_waves.material
 	waves_material.set_shader_parameter("rect_size", pit_waves.size)
-	# Gefügt ist die Mulde ein Oval: die Pulse bleiben in ihm.
-	waves_material.set_shader_parameter("corner_radius",
-		pit_waves.size.y * 0.42 if joined else maxf(0.0, corner_radius - inset))
-	# Punkt-Pulse skalieren mit der Grubenhöhe (auflösungsunabhängig).
-	waves_material.set_shader_parameter("impulse_radius", pit_waves.size.y * 0.75)
-	waves_material.set_shader_parameter("impulse_width", pit_waves.size.y * 0.1)
+	waves_material.set_shader_parameter("corner_radius", maxf(0.0, corner_radius - inset))
+	# Punkt-Pulse skalieren mit der Grubenbreite (auflösungsunabhängig).
+	waves_material.set_shader_parameter("impulse_radius", pit_waves.size.x * 0.34)
+	waves_material.set_shader_parameter("impulse_width", pit_waves.size.x * 0.045)
 	_fit_pit_beckon()
 	pit_window.visible = true
 	_sync_reflection_windows()
@@ -728,11 +696,12 @@ const PIT_BECKON_HEAD := 18.0 * SUPERSAMPLE
 
 func _fit_pit_beckon() -> void:
 	var h := pit_window.size.y
+	var em := minf(h, pit_window.size.x * PIT_BECKON_WIDE)  # die Schrift mißt an der Breite
 	if _pit_beckon_on_rail and pit_rule_label != null and pit_rule_label.size.y > 0.0:
 		_fit_beckon_on_rail(pit_rule_label.size.y)
 		return
 	# Unter dem Rahmen und über dem Netz-Feld.
-	var head := pit_edge_px().y + PIT_WALL_MARGIN + PIT_BECKON_HEAD
+	var head := PIT_WALL_MARGIN + PIT_BECKON_HEAD
 	pit_beckon.position = Vector2(0.0, head)
 	pit_beckon.size = pit_window.size - Vector2(0.0, head)
 	if pit_info_bar != null and pit_info_bar.size.y > 0.0:
@@ -740,11 +709,11 @@ func _fit_pit_beckon() -> void:
 	# Weit oben, frei vom vollen Haufen.
 	pit_beckon.size.y *= PIT_BECKON_RISE
 	var title: Label = pit_beckon.get_child(0)
-	title.add_theme_font_size_override("font_size", int(h * PIT_BECKON_TITLE_SHARE))
-	title.add_theme_constant_override("outline_size", int(h * 0.02))
+	title.add_theme_font_size_override("font_size", int(em * PIT_BECKON_TITLE_SHARE))
+	title.add_theme_constant_override("outline_size", int(em * 0.02))
 	var sub: Label = pit_beckon.get_child(1)
-	sub.add_theme_font_size_override("font_size", int(h * PIT_BECKON_SUB_SHARE))
-	sub.add_theme_constant_override("outline_size", int(h * 0.012))
+	sub.add_theme_font_size_override("font_size", int(em * PIT_BECKON_SUB_SHARE))
+	sub.add_theme_constant_override("outline_size", int(em * 0.012))
 
 func _fit_beckon_on_rail(h: float) -> void:
 	var title: Label = pit_beckon.get_child(0)
@@ -1195,8 +1164,6 @@ func deck_furniture(extra: Array = []) -> Array:
 	var raw: Array = []
 	if pit_window != null and pit_window.size.x > 4.0:
 		raw.append(["CPU", Rect2(pit_window.position, pit_window.size), PcbDeckView.KIND_SOCKET])
-	for i in stage_frames().size():
-		raw.append(["BALKEN %d" % (i + 1), stage_frames()[i], PcbDeckView.KIND_DISPLAY])
 	raw.append(["ROM BANK", combo_card_rect(), PcbDeckView.KIND_CARD])
 	if hub != null and hub.size.x > 4.0:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
@@ -1252,44 +1219,31 @@ func deck_furniture(extra: Array = []) -> Array:
 				merged = true
 	return out
 
-## Die TOCHTERKARTE unter dem Kombi-Feld ist cluster_rect: dort enden die Adern von außen.
-
-## Die Grundrisse der vier Reihen, die oberste zuerst.
+## Die Grundrisse der fünf Ebenen, die Spitze zuerst.
 func combo_row_rects() -> Array[Rect2]:
 	return _combo_row_rects
 
-func combo_card_rect() -> Rect2:
-	if combo_cells.is_empty():
-		return Rect2()
-	# Der Kopfrand weicht dem Flansch der Balken darüber.
-	var rect := cluster_rect
-	if stage_bars_placed() and score_rect.end.y <= rect.position.y:
-		var top := score_rect.end.y + SCORE_FLANGE_WORLD * pixels_per_world() + CARD_TOP_AIR
-		rect = rect.grow_individual(0.0, rect.position.y - maxf(top, rect.position.y), 0.0, 0.0)
-	return rect
+## Der Grundriß einer Platte samt Steckplatz.
+func combo_plate_rect(row: int, slot: int) -> Rect2:
+	return _plate_px(ComboRowView.plate_rect(row, slot))
 
-## Die Anschlüsse aller Reihen als [Punkt, Richtung]: je Zeile links ein Kontakt, rechts das Gehäuse.
-func combo_pin_tips() -> Array:
-	var out: Array = []
-	for row in _combo_row_rects.size():
-		for line in ComboRowView.LINES:
-			for dir: float in [-1.0, 1.0]:
-				out.append([_combo_pin(row, line, dir), dir])
-	return out
+func _plate_px(rect: Rect2) -> Rect2:
+	var ppw := _combo_ppw()
+	return Rect2(_pyramid_top + rect.position * ppw, rect.size * ppw)
+
+## Die Mitte der Oberkante der Pyramide.
+func pyramid_top() -> Vector2:
+	return _pyramid_top
+
+var _pyramid_top := Vector2.ZERO
+
+func combo_card_rect() -> Rect2:
+	return Rect2() if combo_cells.is_empty() else cluster_rect
 
 ## Display-Pixel je Welt; vor attach_to (Tests ohne Tisch) gilt das Maß des echten Tisches.
 func _combo_ppw() -> float:
 	return pixels_per_world() if _z_span > 1.0 else COMBO_NOMINAL_PPW
 
-const COMBO_NOMINAL_PPW := 37.5
-
-func _combo_pin(row: int, line: int, dir: float) -> Vector2:
-	var rect := _combo_row_rects[row]
-	var ppw := _combo_ppw()
-	var x := rect.position.x - ComboRowView.PIN_OUT * ppw if dir < 0.0 else rect.end.x
-	return Vector2(x, rect.get_center().y + ComboRowView.line_z(line, rect.size.y / ppw) * ppw)
-
-const CARD_TOP_AIR := 6.0
 
 const DECK_MERGE_PX := 22.0
 const DECK_ADER_ROOM := 30.0
@@ -1386,7 +1340,7 @@ const PERMANENT_PITS: Array[int] = [
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY, 3, 4, 9,
-	PIT_SOCKET, PIT_ENERGY, PIT_BAR, PIT_LEXIKON, PIT_LEVELS,
+	PIT_SOCKET, PIT_ENERGY, PIT_LEXIKON, PIT_REGISTER,
 	PIT_STORE0, PIT_STORE0 + 1, PIT_STORE0 + 2, PIT_STORE0 + 3,
 	PIT_SIDE_BET0, PIT_SIDE_BET1, PIT_SIDE_BET2]
 
@@ -1450,10 +1404,7 @@ func _sync_reflection_windows() -> void:
 		rects.append(Vector4(pit_window.position.x, pit_window.position.y,
 			pit_window.position.x + pit_window.size.x, pit_window.position.y + pit_window.size.y))
 		radii.append(float(style.corner_radius_top_left))
-	# Der Kombi-Cluster ist KEIN Fenster: die Reihen stehen auf dem Filz.
-	for frame in stage_frames():
-		rects.append(Vector4(frame.position.x, frame.position.y, frame.end.x, frame.end.y))
-		radii.append(10.0)
+	# Die Kombinations-Pyramide ist KEIN Fenster: ihre Platten stehen auf dem Deck.
 	# Die Wett-Fassungen sind KEIN Fenster, sie stehen auf der Platine.
 	# Die WERKSTATT ist KEIN Fenster mehr: ihr Streifen hat seit 2026-09-03 keinen
 	# Schirm-Hintergrund, ihre Teile liegen auf dem Filz (wie der Kombi-Cluster).
@@ -1481,114 +1432,91 @@ func _sync_reflection_windows() -> void:
 ## Fuge zwischen der Grube und ihren Nachbarn links (Kombinationen) und rechts (Wett-Fassungen).
 const PIT_SIDE_GAP := LAYOUT_SIZE.x * 0.005
 
-## Stellt den Kombi-Cluster (Reihen + Adernetz) neben die Grube, so hoch wie sie und PIT_SIDE_GAP
-## vor ihr. Ohne Grube (Tests) steht er am Editor-Anker CombosBlock, rechts um CLUSTER_RIGHT_PULL
-## eingerückt.
-func place_combo_cluster(center_px: Vector2, pit_rect := Rect2()) -> void:
+## Stellt die Pyramide neben die Grube, PIT_SIDE_GAP vor ihr: ihr Feld endet auf der Unterkante von band und wächst nach
+## oben. Ohne Grube (Tests) steht sie am Editor-Anker CombosBlock, rechts um CLUSTER_RIGHT_PULL eingerückt.
+func place_combo_cluster(center_px: Vector2, band := Rect2()) -> void:
 	cluster_anchor_rect = Rect2(center_px - CLUSTER_ANCHOR_SIZE * 0.5, CLUSTER_ANCHOR_SIZE)
 	var corner := cluster_anchor_rect.end - Vector2(CLUSTER_RIGHT_PULL, 0.0)
-	if pit_rect.size.y <= 0.0:
-		pit_rect = Rect2(0.0, corner.y - CLUSTER_PADDING - CLUSTER_SIZE.y, 0.0, CLUSTER_SIZE.y)
+	var ppw := _combo_ppw()
+	var size := Vector2(ComboRowView.SIZE.x + CLUSTER_INSET.x + CLUSTER_INSET.z, ComboRowView.SIZE.y + CLUSTER_INSET.y + CLUSTER_INSET.w) * ppw
 	var right := corner.x - CLUSTER_PADDING
-	if pit_rect.size.x > 0.0:
+	var bottom := corner.y - CLUSTER_PADDING
+	if band.has_area():
 		# Die Karte steht links bündig mit dem Schwarzmarkt darunter (cluster_anchor_rect).
-		right = minf(pit_rect.position.x - PIT_SIDE_GAP,
-			cluster_anchor_rect.position.x + CLUSTER_PADDING + CLUSTER_SIZE.x)
-	_seat_combo_rows(Rect2(right - CLUSTER_SIZE.x, pit_rect.position.y, CLUSTER_SIZE.x, pit_rect.size.y))
+		right = minf(band.position.x - PIT_SIDE_GAP, cluster_anchor_rect.position.x + CLUSTER_PADDING + size.x)
+		bottom = band.end.y
+	_seat_combo_rows(Rect2(Vector2(right, bottom) - size, size))
 	_lay_combo_wiring()
 	link_hub_to_cluster()
 	link_score_strips()
 	_sync_reflection_windows()
 
-## Teilt das Feld in die vier Reihen und setzt die Zellen auf ihre Zeilen.
+## Setzt die Ebenen ins Feld und jede Zelle auf den beschrifteten Teil ihrer Platte.
 func _seat_combo_rows(field: Rect2) -> void:
-	var ppw := _combo_ppw()
-	var inset := CLUSTER_INSET * ppw
-	var inner := field.grow_individual(-inset.x, -inset.y, -inset.z, -inset.w)
-	var gap := ComboRowView.ROW_GAP * ppw
-	var high := (inner.size.y - gap * float(ComboRows.ROWS - 1)) / float(ComboRows.ROWS)
+	_pyramid_top = Vector2(field.get_center().x, field.position.y + CLUSTER_INSET.y * _combo_ppw())
 	_combo_row_rects.clear()
 	for row in ComboRows.ROWS:
-		var rect := Rect2(inner.position.x, inner.position.y + float(row) * (high + gap), inner.size.x, high)
-		_combo_row_rects.append(rect)
-		var keys := ComboRows.keys_of(row)
-		var seam := rect.get_center().x + ComboRowView.seam_of(rect.size.x / ppw) * ppw
-		var line_h := ComboRowView.line_pitch(high / ppw) * ppw
-		for line in keys.size():
-			var cell: ComboCellView = combo_cells[keys[line]]
-			cell.size = Vector2(seam - rect.position.x, line_h)
-			cell.position = Vector2(rect.position.x, _combo_pin(row, line, 1.0).y - line_h * 0.5)
-			cell.pivot_offset = cell.size / 2.0
+		var last := ComboRows.slots_of(row) - 1
+		_combo_row_rects.append(combo_plate_rect(row, 0).merge(combo_plate_rect(row, last)))
+		for slot in last + 1:
+			var cell: ComboCellView = combo_cells[ComboRows.key_at(row, slot)]
+			var rect := _plate_px(ComboRowView.text_rect(row, slot))
+			cell.position = rect.position
+			cell.size = rect.size
 	cluster_rect = field.grow(CLUSTER_PADDING)
 
 var _combo_row_rects: Array[Rect2] = []
 
-## Die Senkrechten des Kombi-Rings (links, rechts): mittig zwischen Kartenrand und Anschlüssen.
-func combo_rail_xs() -> PackedFloat32Array:
-	if _combo_row_rects.is_empty():
-		return PackedFloat32Array([cluster_rect.position.x, cluster_rect.end.x])
-	var card := combo_card_rect()
-	return PackedFloat32Array([(card.position.x + _combo_pin(0, 0, -1.0).x) * 0.5,
-		(card.end.x + _combo_pin(0, 0, 1.0).x) * 0.5])
+## Die rechte Senkrechte: von der Bodenschiene hinauf zur Ader der Grube.
+func combo_rail_x() -> float:
+	return (cluster_rect.end.x + _combo_row_rects[-1].end.x) * 0.5
 
-## Wo Adern von außen auf den Ring treffen: mittig.
+## Die Bodenschiene unter der untersten Ebene.
+func combo_rail_y() -> float:
+	return (cluster_rect.end.y + _combo_row_rects[-1].end.y) * 0.5
+
+## Wo Adern von außen auf die Bodenschiene treffen: mittig.
 func combo_tap_x() -> float:
-	var xs := combo_rail_xs()
-	return (xs[0] + xs[1]) * 0.5
+	return _pyramid_top.x
 
-## Die Quer-Schienen (oben, unten): mittig zwischen Kartenrand und Reihen.
-func combo_rail_ys() -> Vector2:
-	if _combo_row_rects.is_empty():
-		return Vector2(cluster_rect.position.y, cluster_rect.end.y)
-	var card := combo_card_rect()
-	return Vector2((card.position.y + _combo_row_rects[0].position.y) * 0.5,
-		(card.end.y + _combo_row_rects[-1].end.y) * 0.5)
-
-## Der Kombi-BUS im Stil aller Adern (zweispurig, RAIL_TRACKS): ein Ring um die Reihen; JEDER
-## Anschluß sitzt mit einem Stich auf der nahen Spur seiner Senkrechten.
+## Der Anschluß der Pyramide: EINE Schiene unter den Bodenplatten, an der jede mit einem Stich hängt, rechts hinauf und
+## unter den Rahmen der Grube. Alles Weitere trägt das Licht der Pyramide selbst.
 func _lay_combo_wiring() -> void:
 	if combo_wiring == null or combo_cells.is_empty():
 		return
-	var xs := combo_rail_xs()
-	var ys := combo_rail_ys()
+	var x := combo_rail_x()
+	var y := combo_rail_y()
 	var half := PcbDeckView.PITCH * 0.5
-	var mid := combo_tap_x()
-	var rails: Array[PackedVector2Array] = [PackedVector2Array([Vector2(mid, ys.x),
-		Vector2(xs[1], ys.x), Vector2(xs[1], ys.y), Vector2(xs[0], ys.y), Vector2(xs[0], ys.x),
-		Vector2(mid, ys.x)])]
-	# Haupt-Bus und Wertungs-Ader treffen den Ring in KNOTEN.
-	var reach := LedStripView.JUNCTION_REACH * PcbDeckView.PITCH
+	var first := combo_plate_rect(ComboRows.ROWS - 1, 0).get_center().x
+	var run := PackedVector2Array([Vector2(first, y), Vector2(x, y)])
 	var knots: Array = []
-	for end: Array in [[ys.x, Vector2(0, -1)], [ys.y, Vector2(0, 1)]]:
-		if end[1].y > 0.0 and _hub_joined():
-			continue  # unten zapft nichts mehr: der Haupt-Bus ist dort gefallen
-		if end[1].y < 0.0 and stage_bars_placed():
-			continue  # die Wertungs-Ader verläßt den Ring an der rechten Schiene
-		knots.append({"at": Vector2(mid, end[0]), "dir": end[1], "reach": reach,
+	var ends: Array = []
+	if not _hub_joined():
+		ends.append([Vector2(combo_tap_x(), y), Vector2(0, 1)])  # vereint ist der Haupt-Bus dort gefallen
+	if well_rect.has_area():
+		run.append_array([Vector2(x, combo_well_y()), Vector2(well_rect.position.x, combo_well_y())])
+	for end: Array in ends:
+		knots.append({"at": end[0], "dir": end[1], "reach": LedStripView.JUNCTION_REACH * PcbDeckView.PITCH,
 			"branch": LedStripView.TRACKS, "rail": LedStripView.RAIL_TRACKS})
+	var rails: Array[PackedVector2Array] = [run]
 	var stubs: Array[PackedVector2Array] = []
-	for pin in combo_pin_tips():
-		var tip: Vector2 = pin[0]
-		var dir: float = pin[1]
-		stubs.append(PackedVector2Array([tip, Vector2(xs[0 if dir < 0.0 else 1] - dir * half, tip.y)]))
+	for slot in ComboRows.slots_of(ComboRows.ROWS - 1):
+		var plate := combo_plate_rect(ComboRows.ROWS - 1, slot)
+		stubs.append(PackedVector2Array([Vector2(plate.get_center().x, plate.end.y), Vector2(plate.get_center().x, y - half)]))
 	combo_wiring.link_rails(rails, COMBO_WIRING_WIDTH, stubs)
 	combo_wiring.set_junctions(knots)
 
-## Kometen-Pfade zur Kombination index (HAND_PRIORITY): von beiden Quer-Schienen über die Senkrechten
-## auf die Höhe ihrer Zeile und in deren Anschlüsse - vier Pfade, gleiche Laufzeit, gleichzeitige Ankunft.
+## Kometen-Pfade zur Kombination index (HAND_PRIORITY): von der Mitte und vom rechten Ende der Bodenschiene unter ihre
+## Platte und hinauf - gleiche Laufzeit, gleichzeitige Ankunft.
 func wiring_paths_to_cell(index: int) -> Array[PackedVector2Array]:
 	var paths: Array[PackedVector2Array] = []
 	if index < 0 or index >= DiceScoring.HAND_PRIORITY.size():
 		return paths
-	var row := ComboRows.row_of(DiceScoring.HAND_PRIORITY[index])
-	var line := index % ComboRows.KEYS_PER_ROW
-	var xs := combo_rail_xs()
-	var ys := combo_rail_ys()
-	for dir: float in [-1.0, 1.0]:
-		var tip := _combo_pin(row, line, dir)
-		var bus_x := xs[0 if dir < 0.0 else 1]
-		for from_y: float in [ys.x, ys.y]:
-			paths.append(PackedVector2Array([Vector2(bus_x, from_y), Vector2(bus_x, tip.y), tip]))
+	var home := ComboRows.home_of(DiceScoring.HAND_PRIORITY[index])
+	var plate := combo_plate_rect(home.x, home.y)
+	var y := combo_rail_y()
+	for from_x: float in [combo_tap_x(), combo_rail_x()]:
+		paths.append(PackedVector2Array([Vector2(from_x, y), Vector2(plate.get_center().x, y), Vector2(plate.get_center().x, plate.end.y)]))
 	return paths
 
 func _add_combo_cell(key: String) -> void:
@@ -1599,31 +1527,11 @@ func _add_combo_cell(key: String) -> void:
 		DiceScoring.points_for(key), DiceScoring.mult_for(key))
 	combo_cells[key] = cell
 
-## --- Die drei Balken der Etappe ----------------------------------------------
+## --- Der Schacht der Grube --------------------------------------------------
 
-## Stellt die drei Balken über das Loch der Grube, den mittleren so breit wie den Hub.
-func place_stage_bars(pit: Rect2, hub_width: float) -> void:
-	stage_bars.place(StageBarsView.layout(pit, hub_width, pixels_per_world()))
-	stage_bars.visible = true
-	score_rect = stage_bars.frames[1]
-	_sync_reflection_windows()
-
-## Schneidet bzw. schließt das Loch der Wanne unter den Abschnitten der Mitte.
-func set_bar_well(open: bool) -> void:
-	if open and stage_bars_placed():
-		set_pit(PIT_BAR, stage_bars.well_rect(), stage_bars.well_radius())
-	else:
-		clear_pit(PIT_BAR)
-
-func stage_bars_placed() -> bool:
-	return stage_bars != null and stage_bars.visible and score_rect.has_area()
-
-func stage_frames() -> Array[Rect2]:
-	var none: Array[Rect2] = []
-	return stage_bars.frames if stage_bars_placed() else none
-
-func bar_center(i: int) -> Vector2:
-	return stage_bars.frames[i].get_center() if stage_bars_placed() else score_rect.get_center()
+## Meldet die Außenkante des Schachts; an ihr enden die Adern.
+func place_well(rect: Rect2) -> void:
+	well_rect = rect
 
 ## --- Wertungszahlen & Goldlicht der Zähl-Animation ----------------------------
 
@@ -1671,18 +1579,13 @@ func place_pit_counters(well: Rect2) -> void:
 	pit_total.place(well)
 	count_view.place(well, _pit_rim())
 
-## Der Umriß der Mulde in Display-Pixeln, geschlossen.
+## Der Umriß der Öffnung in Display-Pixeln, geschlossen.
 func _pit_rim() -> PackedVector2Array:
-	var out := PackedVector2Array()
 	if pit_window == null or pit_window.size.y <= 0.0:
-		return out
-	var mid := pit_window.position + pit_window.size * 0.5
-	var steps := 72
-	for k in steps + 1:
-		var turn := TAU * float(k) / float(steps)
-		var y := mid.y + sin(turn) * pit_window.size.y * 0.5
-		out.append(Vector2(mid.x + signf(cos(turn)) * maxf(pit_half_width_px(y), 0.0), y))
-	return out
+		return PackedVector2Array()
+	var a := pit_window.position
+	var b := a + pit_window.size
+	return PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y), a])
 
 ## Setzt Größe und Mitte BEIDER Zähler.
 func configure_pit_score(base_center_px: Vector2, mult_center_px: Vector2, new_size: Vector2) -> void:
@@ -1774,30 +1677,6 @@ func reset_pit_score() -> void:
 	mult_counter.visible = true
 	base_counter.set_value_silent(0)
 	mult_counter.set_value_silent(0)
-
-## Die Punkte verlassen die Grube: die Gesamtzahl wird Licht und fährt über den Bus in Balken i.
-## Liefert die Laufzeit; bei Ankunft setzt der Aufrufer den Stand der Balken.
-func assign_comet(i: int, color := PitScoreView.TOTAL_COLOR) -> float:
-	var path := assign_route(i)
-	_show_total(false)
-	reset_pit_score()
-	if path.size() < 2:
-		return 0.0
-	var travel := maxf(0.25, _path_length(path) / BANK_PULSE_SPEED)
-	var pulse := TracePulseView.new()
-	add_child(pulse)
-	pulse.setup(path, color, BANK_PULSE_CORE, BANK_PULSE_GLOW, travel, BANK_COMET)
-	return travel
-
-func assign_route(i: int) -> PackedVector2Array:
-	if not stage_bars_placed() or pit_window == null:
-		return PackedVector2Array()
-	var from := pit_total.center()
-	var to := bar_center(i)
-	if i == 1:
-		return PackedVector2Array([from, Vector2(from.x, pit_window.position.y), Vector2(from.x, score_rect.end.y), to])
-	var lane := _score_lane_y()
-	return PackedVector2Array([from, Vector2(from.x, lane), Vector2(to.x, lane), to])
 
 ## Schwebende Zuwachs-Zahl der Zähl-Animation ("+3", "×2"): schießt aus dem
 ## Würfel heraus, bremst hart ab und verlischt kurz vor dem Stillstand. Rein
@@ -2127,11 +2006,11 @@ const BANK_PULSE_CORE := 5.5 * SUPERSAMPLE
 const BANK_PULSE_GLOW := 18.0 * SUPERSAMPLE
 const BANK_COMET := 170.0 * SUPERSAMPLE
 
-## Lohn-Komet: vom Balken i auf den Grube-Datenbus, gespalten um beide Grubenhälften, unten wieder
-## vereint über die Bank-Leiste in den Hub. Liefert die Laufzeit.
-func bank_comet(light: Color, i := 1) -> float:
-	var left := _bank_route(false, i)
-	var right := _bank_route(true, i)
+## Lohn-Komet: von der Oberkante der Grube gespalten an beiden Seiten hinab, unten wieder vereint über die
+## Bank-Leiste in den Hub. Liefert die Laufzeit.
+func bank_comet(light: Color) -> float:
+	var left := _bank_route(false)
+	var right := _bank_route(true)
 	if left.size() < 2:
 		return 0.0
 	var travel := maxf(0.2, _path_length(left) / BANK_PULSE_SPEED)
@@ -2147,33 +2026,14 @@ func _bank_comet_color(stage_color: Color) -> Color:
 	return Color(stage_color.r * 1.8, stage_color.g * 1.8, stage_color.b * 1.8, 0.95)
 
 ## Halb-Route des Bank-Kometen (to_right = rechte Grubenhälfte, sonst linke).
-## Balken -> Grube-Datenbus -> um die Grubenhälfte -> Bank-Leiste -> Hub-Oberkante.
-func _bank_route(to_right: bool, i := 1) -> PackedVector2Array:
-	var path := PackedVector2Array()
-	if not stage_bars_placed() or pit_window == null or hub == null:
-		return path
-	var gb := bar_center(i)
+func _bank_route(to_right: bool) -> PackedVector2Array:
+	if not well_placed() or hub == null:
+		return PackedVector2Array()
 	var pr := Rect2(pit_window.position, pit_window.size)
 	var pcx := pr.get_center().x
-	var pit_top := pr.position.y
-	var pit_bottom := pr.end.y
 	var side_x := pr.end.x if to_right else pr.position.x
-	var hub_cx := hub.position.x + hub.size.x * 0.5
-	var hub_top := hub.position.y
-	path.append(gb)                          # Start: Zielbalken-Mitte
-	path.append(Vector2(gb.x, _score_lane_y()))  # runter auf den Bus zwischen Balken und Grube
-	path.append(Vector2(pcx, _score_lane_y()))   # rüber auf die Grubenspalte
-	path.append(Vector2(pcx, pit_top))       # Datenbus runter an die Grube-Oberkante
-	path.append(Vector2(side_x, pit_top))    # Spaltung: an die Ecke der Grubenhälfte
-	path.append(Vector2(side_x, pit_bottom)) # an der Grubenseite entlang nach unten
-	path.append(Vector2(pcx, pit_bottom))    # Wiedervereinigung unten mittig
-	path.append(Vector2(hub_cx, hub_top))    # Bank-Leiste in die Hub-Oberkante
-	return path
-
-func _score_strip(source: String) -> LedStripView:
-	match source:
-		"combos": return combos_score_strip
-		_: return pit_score_strip
+	return PackedVector2Array([Vector2(pcx, pr.position.y), Vector2(side_x, pr.position.y),
+		Vector2(side_x, pr.end.y), Vector2(pcx, pr.end.y), Vector2(hub.position.x + hub.size.x * 0.5, hub.position.y)])
 
 ## Ziel-Ankerpunkt (Screen-px): ein Zähler auf dem Rahmen oder die Gesamtzahl in der Grube.
 func _score_target_px(target: String) -> Vector2:
@@ -2183,55 +2043,43 @@ func _score_target_px(target: String) -> Vector2:
 	return counter.position + counter.value_anchor()
 
 ## Vollständige Route eines Zähl-Kometen: Quelle -> Zähler, achsenparallel. Würfel steigen gerade
-## auf den oberen Rahmen, Kombinationen und Charms kommen über den Bus zwischen Balken und Grube, die Charms am
-## mittleren Balken entlang auf der Seite ihres Zählers.
+## auf den oberen Rahmen, Charms kommen durch seine Mitte, Kombinationen von links den Rahmen hinauf.
 ## to_px = eine Platte der Zählung statt des Zählers in der Ecke.
 func score_route(from_px: Vector2, source: String, target: String, to_px := Vector2.INF) -> PackedVector2Array:
 	var in_field := to_px.is_finite()
 	if not in_field:
 		to_px = _score_target_px(target)
-	if target != "total" and source != "expansion" and stage_bars_placed() and pit_window != null and hub.size.x > 0.0:
-		return _counter_route(from_px, source, to_px, COUNT_RAIL if in_field else 0.0)
-	if source == "charm":
-		return _charm_route(from_px, to_px)
-	# Die Expansions flankieren die Wertung: ihr Licht tritt waagerecht ein.
-	if source == "expansion":
+	if source == "expansion" or not well_placed():
 		return PackedVector2Array([from_px, Vector2(to_px.x, from_px.y), to_px])
-	var strip := _score_strip(source)
 	var path := PackedVector2Array([from_px])
-	if strip != null and strip.strip_path.size() >= 2:
-		var entry := strip.strip_path[0]
-		var exit := strip.strip_path[strip.strip_path.size() - 1]
-		path.append(Vector2(from_px.x, entry.y))  # senkrecht auf die Quell-Kante
-		for p in strip.strip_path:
-			path.append(p)
-		path.append(Vector2(exit.x, to_px.y))     # senkrecht auf Zähler-Höhe
+	var lane := well_lane()
+	match source:
+		"charm":
+			path.append_array([Vector2(from_px.x, _charm_rail_y), Vector2(_charm_trunk_x, _charm_rail_y),
+				Vector2(_charm_trunk_x, lane.y), Vector2(to_px.x, lane.y)])
+		"combos":
+			var rail := combo_rail_x()
+			var tap := combo_well_y()
+			path.append_array([Vector2(rail, from_px.y), Vector2(rail, tap), Vector2(lane.x, tap), lane, Vector2(to_px.x, lane.y)])
+		_:
+			var gap := COUNT_RAIL if in_field else 0.0
+			path.append(Vector2(from_px.x, to_px.y - gap))
+			if in_field:
+				path.append(Vector2(to_px.x, to_px.y - gap))
 	path.append(to_px)
 	return path
 
 ## So weit über dem Feld der Zählung läuft das Licht der Würfel quer.
 const COUNT_RAIL := 9.0 * SUPERSAMPLE
+## So weit neben dem Glas läuft das Licht auf dem Graphit-Rahmen (Welt).
+const WELL_LANE := 0.3
 
-func _counter_route(from_px: Vector2, source: String, to_px: Vector2, rail_gap := 0.0) -> PackedVector2Array:
-	var lane := _score_lane_y()
-	var path := PackedVector2Array([from_px])
-	match source:
-		"charm":
-			var bar_x := score_rect.position.x if to_px.x < score_rect.get_center().x else score_rect.end.x
-			for corner: Vector2 in [Vector2(from_px.x, _charm_rail_y), Vector2(_charm_trunk_x, _charm_rail_y),
-					Vector2(_charm_trunk_x, score_rect.position.y), Vector2(bar_x, score_rect.position.y),
-					Vector2(bar_x, lane), Vector2(to_px.x, lane)]:
-				path.append(corner)
-		"combos":
-			var rail := combo_rail_xs()[1]
-			for corner: Vector2 in [Vector2(rail, from_px.y), Vector2(rail, lane), Vector2(to_px.x, lane)]:
-				path.append(corner)
-		_:
-			path.append(Vector2(from_px.x, to_px.y - rail_gap))
-			if rail_gap > 0.0:
-				path.append(Vector2(to_px.x, to_px.y - rail_gap))
-	path.append(to_px)
-	return path
+## Die Ecke oben links, an der das Licht auf dem Rahmen der Grube läuft (x der Seite, y der Oberkante).
+func well_lane() -> Vector2:
+	return pit_window.position - Vector2.ONE * WELL_LANE * pixels_per_world()
+
+func well_placed() -> bool:
+	return well_rect.has_area() and pit_window != null and pit_window.visible
 
 ## Das Licht eines Schlags in eine Platte der Zählung; ein Krit fährt als Bündel aus so vielen Strängen, wie er vervielfacht.
 func count_comet(from_px: Vector2, source: String, target: String, to_px: Vector2, travel: float, crit := 1.0) -> void:
@@ -2363,7 +2211,7 @@ func link_main_bus() -> void:
 	taps.append([Vector2(hub_x, lane), Vector2(0, 1), Vector2(hub_x, hub.position.y)])
 	main_bus.link_bus(PackedVector2Array([first, Vector2(first.x, lane), Vector2(last.x, lane), last]),
 		taps, pads, HUB_STRIP_WIDTH)
-	# Am Kombi-Ring beginnt die Ader erst am Knoten, den der Ring zeichnet.
+	# An der Bodenschiene beginnt die Ader erst am Knoten, den diese zeichnet.
 	main_bus.trim_start = _combo_knot_trim() if not combo_cells.is_empty() else 0.0
 
 ## Die Akku-Bank hängt als rechtes Ende am Haupt-Bus.
@@ -2371,13 +2219,13 @@ func place_energy_bank(rect: Rect2) -> void:
 	energy_bank_rect = rect
 	link_main_bus()
 
-## Wie weit eine Ader vor dem Kombi-Ring ungezeichnet bleibt: bis dorthin reicht sein Knoten.
+## Wie weit eine Ader vor der Bodenschiene ungezeichnet bleibt: bis dorthin reicht ihr Knoten.
 func _combo_knot_trim() -> float:
 	return (LedStripView.JUNCTION_REACH - 0.5) * PcbDeckView.PITCH
 
-## Wo Adern von unten auf den Kombi-Bus treffen: die äußere Spur seiner unteren Quer-Schiene.
+## Wo Adern von unten auf die Bodenschiene treffen: ihre äußere Spur.
 func _combo_bus_foot() -> float:
-	return combo_rail_ys().y + PcbDeckView.PITCH * 0.5
+	return combo_rail_y() + PcbDeckView.PITCH * 0.5
 
 ## Verlegt die LED-Leiste zwischen Hub (oben links) und Kombinationen-Fenster
 ## (nach place_hub UND place_combo_cluster rufen).
@@ -2424,85 +2272,38 @@ func link_hub_to_treasure() -> void:
 		HUB_STRIP_WIDTH, _hub_strip_exit_x(), _hub_strip_lane_y())
 	link_main_bus()
 
-## --- Wertungs-Leisten (Grube/Kombis -> Score) ----------------------------------
+## --- Adern in den Rand der Grube ------------------------------------------------
 
-## Die Grube-Leiste ist der Datenbus (dicker); die Kombi-Leiste bleibt schlank.
+## Die Sammelschiene der Charms ist dicker, die Kombi-Leiste bleibt schlank.
 const SCORE_STRIP_WIDTH := 3.4 * SUPERSAMPLE
 const SCORE_BUS_WIDTH := 4.8 * SUPERSAMPLE
 
-## So weit ragen die Fassungen in den Korridor zwischen Wertung und Grube (Welt):
-## der Flansch der Wertung von oben, der Sockel der Grube von unten.
-const SCORE_FLANGE_WORLD := 0.42
-const PIT_SOCKET_OUT_WORLD := 0.09
+## Auf dieser Höhe geht das Licht der Pyramide in die Grube: im Lichtfall über der untersten Ebene.
+func combo_well_y() -> float:
+	return (_combo_row_rects[-2].end.y + _combo_row_rects[-1].position.y) * 0.5
 
-## Mitte des SICHTBAREN Korridors zwischen den Fassungen von Wertung und Grube.
-func _score_lane_y() -> float:
-	var top := score_rect.end.y + SCORE_FLANGE_WORLD * pixels_per_world()
-	var bottom := score_rect.end.y + 24.0 * SUPERSAMPLE
-	if pit_window != null and pit_window.visible:
-		bottom = pit_window.position.y - PIT_SOCKET_OUT_WORLD * pixels_per_world()
-	return (top + bottom) * 0.5
-
-## Verlegt die Grube- und Kombi-Leiste in den Wertungs-Bildschirm (nach
-## place_stage_bars, place_pit_window UND place_combo_cluster rufen).
+## Verlegt die Adern von Kombinationen, Bank und Charms (nach place_well, place_pit_window UND place_combo_cluster rufen).
 func link_score_strips() -> void:
-	if not stage_bars_placed():
+	if not well_placed():
 		return
-	var lane := _score_lane_y()
-	var score_bottom := score_rect.end.y
-	# Grube <-> Score: der Datenbus steigt gerade von der Grubenmitte in die Score-Mitte.
-	if pit_score_strip != null and pit_window != null and pit_window.visible:
-		var pit_cx := pit_window.position.x + pit_window.size.x * 0.5
-		var score_cx := score_rect.get_center().x
-		pit_score_strip.link_path(PackedVector2Array([Vector2(pit_cx, pit_window.position.y),
-			Vector2(score_cx, score_bottom)]), SCORE_BUS_WIDTH)
-	# Grube -> Hub: Bank-Leiste im Korridor zwischen Grube-Unterkante und Hub-Oberkante
-	# (mittig, zwischen den beiden Hub-Ecken-Austritten von Kombi/Tray).
-	if pit_hub_strip != null and pit_window != null and pit_window.visible \
-			and hub != null and hub.size.x > 0.0:
+	if pit_hub_strip != null and hub != null and hub.size.x > 0.0:
 		var pcx := pit_window.position.x + pit_window.size.x * 0.5
 		var pit_bottom := pit_window.position.y + pit_window.size.y
-		var hub_cx := hub.position.x + hub.size.x * 0.5
-		var hub_top := hub.position.y
-		pit_hub_strip.link_edges(pit_bottom, pcx, hub_top, hub_cx,
-			(pit_bottom + hub_top) * 0.5, SCORE_BUS_WIDTH)
+		pit_hub_strip.link_edges(pit_bottom, pcx, hub.position.y, hub.position.x + hub.size.x * 0.5,
+			(pit_bottom + hub.position.y) * 0.5, SCORE_BUS_WIDTH)
 		link_main_bus()
-	# Kombinationen -> Bus: die äußere Schiene steigt in den Korridor und läuft mit dem Bus in den mittleren Balken.
-	if combos_score_strip != null and not combo_cells.is_empty():
-		var rail := combo_rail_xs()[1]
-		var mid := score_rect.get_center().x
-		combos_score_strip.link_path(PackedVector2Array([
-			Vector2(rail, combo_rail_ys().x - PcbDeckView.PITCH * 0.5), Vector2(rail, lane),
-			Vector2(mid, lane), Vector2(mid, score_bottom)]), SCORE_STRIP_WIDTH)
-	_link_stage_bus(lane, score_bottom)
-	# Charm-Laufwerke -> Score: je Laufwerk eine Ader, gebündelt wie ein Kabelbaum.
+	_lay_combo_wiring()
 	_link_charm_strips()
-
-## Der BALKEN-BUS im Korridor zwischen Balken und Grube: beide äußeren Balken sind seine Enden, Grube,
-## mittlerer Balken und Kombinationen zapfen ihn an.
-func _link_stage_bus(lane: float, bar_bottom: float) -> void:
-	var frames := stage_frames()
-	var left := frames[0].get_center().x
-	var right := frames[2].get_center().x
-	var mid := frames[1].get_center().x
-	var taps: Array = [[Vector2(mid, lane), Vector2(0, -1), Vector2(mid, bar_bottom)]]
-	if pit_window != null and pit_window.visible:
-		taps.append([Vector2(mid, lane), Vector2(0, 1), Vector2(mid, pit_window.position.y)])
-	if not combo_cells.is_empty():
-		var rail := combo_rail_xs()[1]
-		taps.append([Vector2(rail, lane), Vector2(0, 1), Vector2(rail, combo_rail_ys().x - PcbDeckView.PITCH * 0.5)])
-	stage_bus_strip.link_bus(PackedVector2Array([Vector2(left, bar_bottom), Vector2(left, lane),
-		Vector2(right, lane), Vector2(right, bar_bottom)]), taps, [] as Array[Rect2], SCORE_BUS_WIDTH)
 
 ## Der PROJEKTOR-BUS: jeder der zehn Ports hat sein Kontaktfeld, ob ein Projektor darauf steht
 ## oder nicht; jedes Feld zapft die Schiene über ein T-Stück an, und der Stamm verläßt sie
 ## mittig hinab in die Wertung.
 func _link_charm_strips() -> void:
-	if charm_body_rects.is_empty() or not stage_bars_placed():
+	if charm_body_rects.is_empty() or not well_placed():
 		return
 	var pad_front := charm_body_rects[0].end.y + CHARM_PAD_LIP
 	_charm_rail_y = pad_front + PcbDeckView.PITCH * CHARM_TAP_ROOM
-	_charm_trunk_x = score_rect.get_center().x
+	_charm_trunk_x = well_rect.get_center().x
 	var pads: Array[Rect2] = []
 	var xs: Array[float] = []
 	for body in charm_body_rects:
@@ -2514,23 +2315,12 @@ func _link_charm_strips() -> void:
 	for i in range(1, xs.size() - 1):
 		taps.append([Vector2(xs[i], _charm_rail_y), Vector2(0, -1), Vector2(xs[i], pad_front)])
 	taps.append([Vector2(_charm_trunk_x, _charm_rail_y), Vector2(0, 1),
-		Vector2(_charm_trunk_x, score_rect.position.y)])
+		Vector2(_charm_trunk_x, well_rect.position.y)])
 	var left: float = xs[0]
 	var right: float = xs[xs.size() - 1]
 	charm_bus_strip.link_bus(PackedVector2Array([Vector2(left, pad_front),
 		Vector2(left, _charm_rail_y), Vector2(right, _charm_rail_y), Vector2(right, pad_front)]),
 		taps, pads, SCORE_BUS_WIDTH)
-
-## Kometen-Route eines Charm-Schritts: Karte -> senkrecht auf die Schiene ->
-## waagerecht zum Stamm -> senkrecht in den Score bis zur Zielzahl.
-func _charm_route(from_px: Vector2, to_px: Vector2) -> PackedVector2Array:
-	return PackedVector2Array([
-		from_px,
-		Vector2(from_px.x, _charm_rail_y),
-		Vector2(_charm_trunk_x, _charm_rail_y),
-		Vector2(_charm_trunk_x, score_rect.position.y),
-		Vector2(_charm_trunk_x, to_px.y),
-		to_px])
 
 ## So weit ragt das Kontaktfeld um den Projektor-Körper (px).
 const CHARM_PAD_RIM := 12.0
@@ -2828,35 +2618,16 @@ func _path_length(path: PackedVector2Array) -> float:
 func _travel_time(path: PackedVector2Array) -> float:
 	return maxf(0.12, _path_length(path) / PULSE_SPEED)
 
-## Gemeinsame Rundenende-Bahn eines Charm-Kometen bis zur Hub-Oberkante:
-## Konsole -> Sammelschiene -> Stamm in den Punkte-Bildschirm, an dessen
-## RAHMEN zur Grubenspalte, der Datenbus an die Grube, um die Grubenhälfte
-## (Rahmen, nicht quer durchs Fenster) und über die Bank-Leiste an die
-## Hub-Oberkante - dieselbe Bahn wie der Bank-Komet der Rundenauszahlung.
+## Gemeinsame Rundenende-Bahn eines Charm-Kometen bis zur Hub-Oberkante: Konsole -> Sammelschiene -> Stamm in die
+## Oberkante der Grube -> an ihrem RAHMEN hinab -> Bank-Leiste.
 func _round_end_prefix(from_px: Vector2) -> PackedVector2Array:
-	var path := PackedVector2Array()
-	path.append(from_px)
-	path.append(Vector2(from_px.x, _charm_rail_y))
-	path.append(Vector2(_charm_trunk_x, _charm_rail_y))
-	var score_entry := Vector2(_charm_trunk_x, score_rect.position.y)
-	path.append(score_entry)
 	var pr := Rect2(pit_window.position, pit_window.size)
-	var pcx := pr.get_center().x
-	var bus := pit_score_strip.strip_path if pit_score_strip != null else PackedVector2Array()
-	var score_exit := Vector2(score_rect.get_center().x, score_rect.end.y)
-	if bus.size() >= 2:
-		score_exit = bus[bus.size() - 1]
-	for corner in _border_route(score_rect, score_entry, score_exit):
+	var entry := Vector2(pr.get_center().x, pr.position.y)
+	var exit := Vector2(entry.x, pr.end.y)
+	var path := PackedVector2Array([from_px, Vector2(from_px.x, _charm_rail_y), Vector2(_charm_trunk_x, _charm_rail_y), entry])
+	for corner in _border_route(pr, entry, exit):
 		path.append(corner)
-	path.append(score_exit)
-	for k in range(bus.size() - 2, 0, -1):
-		path.append(bus[k])
-	var pit_entry := Vector2(pcx, pr.position.y)
-	var pit_exit := Vector2(pcx, pr.end.y)
-	path.append(pit_entry)
-	for corner in _border_route(pr, pit_entry, pit_exit):
-		path.append(corner)
-	path.append(pit_exit)
+	path.append(exit)
 	path.append(Vector2(hub.position.x + hub.size.x * 0.5, hub.position.y))
 	return path
 
@@ -2864,7 +2635,7 @@ func _round_end_prefix(from_px: Vector2) -> PackedVector2Array:
 ## Rand über die Ziel-Adern (Geld-Leiste bzw. Werkstatt + Schublade) ans Ziel -
 ## _route_via_strips fährt Fensterrahmen entlang, nie quer durch einen Screen.
 func _round_end_route(from_px: Vector2, tail_strips: Array, to_px: Vector2) -> PackedVector2Array:
-	if pit_window == null or hub == null or score_rect.size.x <= 0.0:
+	if not well_placed() or hub == null:
 		return _orthogonal_path(from_px, to_px)
 	var path := _round_end_prefix(from_px)
 	var tail := _route_via_strips(path[path.size() - 1], tail_strips, to_px)
@@ -3054,11 +2825,11 @@ func _fit_decision_buttons() -> void:
 		return
 	var side_y := take_action_button.position.y
 	var room := PIT_ACTION_SIZE.x
-	# Die Knöpfe bleiben im Oval: so weit reicht das Glas an ihrer Unterkante.
+	# Die Knöpfe bleiben im Glas.
 	var lo := -INF
 	var hi := INF
 	if pit_window != null:
-		var reach := pit_half_width_px(pit_actions_root.position.y + side_y + PIT_ACTION_SIZE.y) - PIT_WALL_MARGIN
+		var reach := pit_window.size.x * 0.5 - PIT_WALL_MARGIN
 		var mid := pit_window.position.x + pit_window.size.x * 0.5 - pit_actions_root.position.x
 		lo = mid - reach
 		hi = mid + reach
@@ -3117,8 +2888,7 @@ func _place_pit_wing_buttons(side_y: float) -> void:
 			side_y - 2.0 * (PIT_ACTION_GAP + PIT_ACTION_SIZE.y))
 		return
 	var right := pit_window.position.x + pit_window.size.x - pit_actions_root.position.x
-	var mid := right - pit_window.size.x * 0.5
-	log_action_button.position = Vector2(mid + pit_half_width_px(pit_head_y()) - PIT_WALL_MARGIN - PIT_ACTION_SIZE.x,
+	log_action_button.position = Vector2(right - PIT_WALL_MARGIN - PIT_ACTION_SIZE.x,
 		pit_head_y() - pit_actions_root.position.y)
 
 ## Trifft pixel einen sichtbaren Aktions-Knopf? Die Wurzel spannt die ganze
@@ -3372,18 +3142,6 @@ static func interactive_under(node: Node, point: Vector2) -> bool:
 func pixels_per_world() -> float:
 	return float(size.x) / _z_span
 
-## So viel Glas deckt die Filzkehle am Rand der Mulde (x: links und rechts, y: oben), in Display-Pixeln.
-func pit_edge_px() -> Vector2:
-	return Vector2(DicePit.COVE.y, DicePit.COVE.x) * pixels_per_world()
-
-## Halbe Breite des Glases auf der Bildhöhe y (Display-Pixel): die Mulde ist ein Oval.
-func pit_half_width_px(y: float) -> float:
-	var half := pit_window.size * 0.5
-	var u := absf(pit_window.position.y + half.y - y) / half.y
-	if u >= 1.0:
-		return 0.0
-	return half.x * pow(1.0 - pow(u, DicePit.OPEN_POWER), 1.0 / DicePit.OPEN_POWER) - pit_edge_px().x
-
-## Oberkante der Kopfzeile (Rückblick) im Oval.
+## Oberkante der Kopfzeile (Rückblick).
 func pit_head_y() -> float:
 	return pit_window.position.y + pit_window.size.y * PIT_HEAD_SHARE

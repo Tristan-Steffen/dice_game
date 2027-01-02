@@ -98,10 +98,9 @@ func test_reset_reopens_the_button_for_the_next_round() -> void:
 	assert_false(view.cashout_requested)
 	assert_false(view.cashout_button.disabled, "die nächste Runde darf wieder kassieren")
 
-func test_the_head_names_level_and_spare_hands() -> void:
-	view.set_stage({"number": 3, "goal_stage": true, "target": 10, "level": 12, "levels": 5, "hands": 3, "energy": 1,
-		"quarter": 1, "run_level": 12, "run_goal": 50})
-	assert_eq(view.stage_label.text, "Viertel 1 geschafft · Level 12 · Lauf 12/50\n3 Hände ungespielt: +1 Energie, der Speicher ist voll")
+func test_the_head_names_what_was_won_and_spare_hands() -> void:
+	view.set_stage({"number": 3, "boss": true, "quarter": 1, "rows": 0, "bits": 16, "hands": 3, "energy": 1})
+	assert_eq(view.stage_label.text, "Boss 1 besiegt · 16 Bits\n3 Hände ungespielt: +1 Energie, der Speicher ist voll")
 	view.set_stage({})
 	assert_eq(view.stage_label.text, "")
 

@@ -1,6 +1,6 @@
 class_name ComboPart
 extends Resource
-## Ein MODUL für einen Steckplatz einer Kombinations-Reihe. Nur Anzeige-Daten,
+## Ein MODUL für den Steckplatz einer Kombination. Nur Anzeige-Daten,
 ## Stufe und Phase; die Wirkung löst ComboPartEffects über die id auf. Teile
 ## tragen Zustand (Zählwerk), darum wird jedes beim Erwerb instanziiert.
 
@@ -99,7 +99,7 @@ const TINTS := {
 ## STUFEN: zwei gleiche Module derselben Stufe verschmelzen zur nächsten.
 const MAX_LEVEL := 5
 const NUMERALS: Array[String] = ["", "I", "II", "III", "IV", "V"]
-# --- Die Werte in Reihe 1, je Stufe I bis V (Schwarzmarkt: nur einer) [U] ---
+# --- Die Werte auf Ebene 1, je Stufe I bis V (Schwarzmarkt: nur einer) [U] ---
 const SERIES_RESISTOR_POINTS := [4, 6, 10, 16, 25]
 const SOLDER_JOINT_MULT := [1.0, 1.5, 2.5, 4.0, 6.0]
 ## Je Kombinationswürfel, nicht je Auslösung.
@@ -118,7 +118,7 @@ const AFTERBURNER_CRIT := 2.0
 const PARALLEL_RETRIGGERS := 1
 const RESONATOR_GROWTH := 0.1
 
-## Die EINE Zahl jedes Moduls je Stufe; ohne Eintrag (Kopplung) ist ihm Stufe und Reihe gleich.
+## Die EINE Zahl jedes Moduls je Stufe; ohne Eintrag (Kopplung) ist ihm Stufe und Ebene gleich.
 const VALUES := {
 	SERIES_RESISTOR: SERIES_RESISTOR_POINTS, SOLDER_JOINT: SOLDER_JOINT_MULT, STARTER: STARTER_MULT,
 	SERIES_TERMINAL: SERIES_TERMINAL_MULT, COUNTER: COUNTER_GROWTH, COIN_VALIDATOR: COIN_VALIDATOR_MONEY,
@@ -126,14 +126,14 @@ const VALUES := {
 	SHUNT: SHUNT_TRIGGERS, AMPLIFIER_TUBE: [AMPLIFIER_TUBE_CRIT], HIGH_VOLTAGE_TUBE: [HIGH_VOLTAGE_TUBE_CRIT],
 	AFTERBURNER: [AFTERBURNER_CRIT], PARALLEL_CIRCUIT: [PARALLEL_RETRIGGERS], RESONATOR: [RESONATOR_GROWTH],
 }
-## Fester Zuschlag je Reihe über der untersten; bei Stufen-Modulen so viel, wie Stufe II über Stufe I liegt. [U]
+## Fester Zuschlag je Ebene über dem Boden; bei Stufen-Modulen so viel, wie Stufe II über Stufe I liegt. [U]
 const ROW_BONUS := {
 	SERIES_RESISTOR: 2, SOLDER_JOINT: 0.5, STARTER: 1, SERIES_TERMINAL: 1, COUNTER: 1, COIN_VALIDATOR: 1,
 	POWER_PICKUP: 1, RELAY: 1, OUTPUT_STAGE: 1, SHUNT: 1, AMPLIFIER_TUBE: 0.5, HIGH_VOLTAGE_TUBE: 1,
 	AFTERBURNER: 1, PARALLEL_CIRCUIT: 1, RESONATOR: 0.1,
 }
-## Reihen über der untersten.
-const TOP_TIER := 3
+## Ebenen über dem Boden.
+const TOP_TIER := 4
 ## Womit die Sammler beginnen.
 const COUNTER_START := 1
 const RESONATOR_START_TENTHS := 11
@@ -142,7 +142,7 @@ const TEXTS := {
 	SERIES_RESISTOR: ["Kombinationswürfel", "+%s Punkte", ""],
 	SOLDER_JOINT: ["Kombinationswürfel", "+%s Mult", ""],
 	STARTER: ["Kombinationswürfel", "+%s Mult", "nur in der ersten Hand"],
-	SERIES_TERMINAL: ["Je Modul der Reihe", "+%s Mult", ""],
+	SERIES_TERMINAL: ["Je getroffenem Modul", "+%s Mult", ""],
 	COUNTER: ["Jede Wertung, dauerhaft", "+%s Mult", ""],
 	COIN_VALIDATOR: ["Jede Wertung", "+$%s", ""],
 	POWER_PICKUP: ["Jede Wertung", "+%s Energie", ""],
@@ -154,7 +154,7 @@ const TEXTS := {
 	AFTERBURNER: ["Nach einem Fumble", "Krit ×%s", ""],
 	RESONATOR: ["Jede Wertung, dauerhaft", "Krit +%s", ""],
 	PARALLEL_CIRCUIT: ["Kombinationswürfel", "+%s Auslösung", "kostet 1 Energie"],
-	COUPLING: ["Andere Module der Reihe", "zählen doppelt", "in jeder Reihe gleich"],
+	COUPLING: ["Module darunter", "zählen doppelt", "auf jeder Ebene gleich"],
 }
 
 @export var id: String = ""
@@ -170,7 +170,7 @@ const TEXTS := {
 ## Zählwerk: dauerhafter Zuwachs, reist beim Umstecken mit. Nachbrenner: 1 = scharf
 ## (ein Fumble ist gefallen).
 @export var counter: int = 0
-## Laufzustand, nie gespeichert: Reihen über der untersten, für die es gerade zählt; schreibt allein merged_chip.
+## Laufzustand, nie gespeichert: Ebenen über dem Boden, für die es gerade zählt; schreibt allein lit_sockets.
 var tier := 0
 ## Laufzustand, nie gespeichert: wartet als Wahl aus einem Modul-Paket auf den Einbau.
 var from_pack := false
@@ -183,7 +183,7 @@ var from_secret_full := false
 var display_name: String:
 	get:
 		return base_name if level < 2 else "%s %s" % [base_name, NUMERALS[mini(level, MAX_LEVEL)]]
-## Als Text: die Wirkung in Reihe 1, darunter, wie sie wächst.
+## Als Text: die Wirkung auf Ebene 1, darunter, wie sie wächst.
 var description: String:
 	get:
 		return "\n".join([text_at(level), scale_text()]).strip_edges()
@@ -211,7 +211,7 @@ func found_level(base: int, paths: Dictionary) -> int:
 	var key := ItemPath.part(id)
 	return clampi(base + ItemPath.amount(paths, key) - ItemPath.value(key, 0), 1, MAX_LEVEL)
 
-## DER Wert: Stufe plus Zuschlag, at_tier Reihen über der untersten.
+## DER Wert: Stufe plus Zuschlag, at_tier Ebenen über dem Boden.
 func value_at(at_level: int, at_tier := 0) -> float:
 	var table: Array = VALUES.get(id, [])
 	return 0.0 if table.is_empty() else float(table[clampi(at_level, 1, table.size()) - 1]) + bonus_at(at_tier)
@@ -246,13 +246,13 @@ func stand() -> String:
 func text_at(at_level: int, at_tier := 0) -> String:
 	return "%s: %s%s." % [trigger(), effect_at(at_level, at_tier), " (%s)" % note() if note() != "" else ""]
 
-## "Stufe I bis V: 4 / 6 / 10 / 16 / 25.\nJe Reihe höher: +2." ("" = nichts ändert es).
+## "Stufe I bis V: 4 / 6 / 10 / 16 / 25.\nJe Ebene höher: +2." ("" = nichts ändert es).
 func scale_text() -> String:
 	var lines: Array[String] = []
 	if has_levels():
 		lines.append("Stufe I bis V: %s." % " / ".join(VALUES[id].map(number)))
 	if ROW_BONUS.has(id):
-		lines.append("Je Reihe höher: +%s." % number(ROW_BONUS[id]))
+		lines.append("Je Ebene höher: +%s." % number(ROW_BONUS[id]))
 	return "\n".join(lines)
 
 ## "2,5", "10".

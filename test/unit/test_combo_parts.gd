@@ -1,12 +1,18 @@
 extends GutTest
-## Steckplätze und Module: jede Wirkung, die feste Reihenfolge der Schritte,
+## Steckplätze und Module der Pyramide: jede Wirkung, die feste Reihenfolge der Schritte,
 ## die Spiegelgleichheit von Wertung, Schrittliste und Nehmen-Effekten und die
 ## GameRun-Wege (Einbau, Umstecken, Kauf, Schwarzmarkt, Zählwerk).
 
+const Pyramid := preload("res://test/pyramid_fixture.gd")
 const PAIR := DiceScoring.TWO_KIND
-## Die Reihe des Paars und die darüber.
-const ROW := 3
-const UPPER := 2
+const THREE_PAIRS := DiceScoring.THREE_PAIRS
+const TWO_PAIR := DiceScoring.TWO_PAIR
+## Die unterste Ebene (vier Plätze) und die darüber (drei).
+const ROW := 4
+const UPPER := 3
+## Trifft drei Plätze: die Drei Zweierpäsche, Zwei Paare und das Paar. Kopf 5, Schluß 3.
+const TRIO := [5, 5, 4, 4, 3, 3]
+const TRIO_EYES := 24
 
 var run: GameRun
 
@@ -44,17 +50,24 @@ func _fill_board() -> void:
 			sockets.append(ComboPart.amplifier_tube())
 		run.combo_parts[row] = sockets
 
-## Paar Fünfer, nur die zwei Würfel: Grundwert (10 + 10 Augen) × 2 = 40.
-func _score(parts: Array, ctx: Dictionary = {}) -> int:
-	return DiceScoring.score_category(PAIR, _d([5, 5]), _ids([]), false, _m(["", ""]),
-		{ROW: parts}, ctx)
+## Paar Fünfer, nur die zwei Würfel, ein Modul am Paar.
+func _score(part: ComboPart, ctx: Dictionary = {}) -> float:
+	return _score_at(PAIR, [5, 5], {PAIR: part}, ctx)
 
-func _breakdown(parts: Dictionary, ctx: Dictionary = {}) -> Dictionary:
-	return ScoreBreakdown.build(PAIR, _d([5, 5]), _ids([]), false, _m(["", ""]), parts, ctx)
+func _score_at(key: String, dice: Array, by_key: Dictionary, ctx: Dictionary = {}) -> float:
+	return DiceScoring.score_category(key, _d(dice), _ids([]), false, _blank(dice.size()), Pyramid.layout(by_key), ctx)
+
+func _blank(count: int) -> Array[String]:
+	return _m(range(count).map(func(_i: int) -> String: return ""))
+
+## Was eine Hand ohne Module zahlte, mit Zuschlägen auf Basis und Mult.
+func _pays(key: String, eyes: int, base_add := 0.0, mult_add := 0.0) -> float:
+	var own := DiceScoring.light_values({}, key)
+	return ceilf((own.x + eyes + base_add) * (own.y + mult_add))
 
 # --- Katalog -------------------------------------------------------------------
 
-func test_the_catalog_has_seventeen_parts_with_unique_ids():
+func test_the_catalog_has_sixteen_parts_with_unique_ids():
 	var ids: Array[String] = []
 	for part in ComboPart.all():
 		assert_false(ids.has(part.id), "doppelte id %s" % part.id)
@@ -92,20 +105,18 @@ func test_instantiate_gives_an_own_counter():
 # --- Wirkungen je Teil -----------------------------------------------------------
 
 func test_plain_pair_baseline():
-	assert_eq(_score([]), 40)
+	assert_eq(_score(null), _pays(PAIR, 10))
 
 func test_counter_reads_its_growth():
-	var counter := ComboPart.counter_part()
-	assert_eq(_score([counter]), 20 * 3)
-	counter.counter = 2
-	assert_eq(_score([counter]), 20 * 5)
+	assert_eq(_score(_counter(0)), _pays(PAIR, 10, 0, 1))
+	assert_eq(_score(_counter(2)), _pays(PAIR, 10, 0, 3))
 
 func test_relay_and_output_stage_retrigger_head_and_tail():
-	assert_eq(_score([ComboPart.relay()]), (10 + 15) * 2, "der Kopf löst einmal mehr aus")
-	assert_eq(_score([ComboPart.output_stage()]), (10 + 15) * 2, "der Schluss ebenso")
+	assert_eq(_score(ComboPart.relay()), _pays(PAIR, 15), "der Kopf löst einmal mehr aus")
+	assert_eq(_score(ComboPart.output_stage()), _pays(PAIR, 15), "der Schluss ebenso")
 
 func test_two_relays_stack():
-	assert_eq(_score([ComboPart.relay(), ComboPart.relay()]), (10 + 20) * 2)
+	assert_eq(_score_at(THREE_PAIRS, TRIO, {TWO_PAIR: ComboPart.relay(), PAIR: ComboPart.relay()}), _pays(THREE_PAIRS, TRIO_EYES + 10))
 
 func test_relay_counts_on_the_die_axis():
 	var chip: Array = [ComboPart.relay()]
@@ -115,92 +126,95 @@ func test_relay_counts_on_the_die_axis():
 		true, chip, 0, 1), 1, "nur der Kopf")
 
 func test_solder_joint_and_series_resistor_fire_per_firing():
-	assert_eq(_score([ComboPart.solder_joint()]), 20 * 4)
-	assert_eq(_score([ComboPart.series_resistor()]), 28 * 2)
+	assert_eq(_score(ComboPart.solder_joint()), _pays(PAIR, 10, 0, 2))
+	assert_eq(_score(ComboPart.series_resistor()), _pays(PAIR, 10, 8))
 
 func test_die_parts_skip_dice_outside_the_combination():
 	# Paar Fünfer mit einer losen 2: der Vollzähler zählt sie, die Kombination nicht.
 	var ids := _ids([Charm.FULL_COUNTER])
-	var plain := DiceScoring.score_category(PAIR, _d([5, 5, 2]), ids, false, _m(["", "", ""]), {})
-	var with_part := DiceScoring.score_category(PAIR, _d([5, 5, 2]), ids, false, _m(["", "", ""]),
-		{ROW: [ComboPart.series_resistor()]})
-	assert_eq(plain, (10 + 12) * 2)
-	assert_eq(with_part, (10 + 12 + 8) * 2, "nur die zwei Kombinationswürfel bekommen +4")
+	var plain := DiceScoring.score_category(PAIR, _d([5, 5, 2]), ids, false, _blank(3), {})
+	var with_part := DiceScoring.score_category(PAIR, _d([5, 5, 2]), ids, false, _blank(3),
+		Pyramid.layout({PAIR: ComboPart.series_resistor()}))
+	assert_eq(plain, _pays(PAIR, 12))
+	assert_eq(with_part, _pays(PAIR, 12, 8), "nur die zwei Kombinationswürfel bekommen +4")
 
 func test_crit_tubes_multiply():
-	assert_eq(_score([ComboPart.amplifier_tube()]), 60)
-	assert_eq(_score([ComboPart.high_voltage_tube()]), 120)
-	assert_eq(_score([ComboPart.amplifier_tube(), ComboPart.high_voltage_tube()]), 180)
+	var plain := _pays(PAIR, 10)
+	assert_eq(_score(ComboPart.amplifier_tube()), plain * 1.5)
+	assert_eq(_score(ComboPart.high_voltage_tube()), plain * 3)
+	assert_eq(_score_at(THREE_PAIRS, TRIO, {TWO_PAIR: ComboPart.amplifier_tube(), PAIR: ComboPart.high_voltage_tube()}),
+		ceilf(_pays(THREE_PAIRS, TRIO_EYES) * 4.5))
 
-func test_coupling_counts_every_other_part_of_its_row_once_more():
-	assert_eq(_score([ComboPart.coupling()]), 40, "allein nichts")
-	assert_eq(_score([ComboPart.coupling(), _counter(2)]), 20 * 8, "+3 Mult zweimal")
-	assert_eq(_score([ComboPart.coupling(), ComboPart.high_voltage_tube()]), 40 * 9, "zwei Schläge ×3")
-	assert_eq(_score([ComboPart.coupling(), ComboPart.relay()]), (10 + 20) * 2, "der Kopf zündet zweimal mehr")
-	var steps := ComboPartEffects.combo_steps({ROW: [ComboPart.coupling(), _counter(0)]}, ROW)
+func test_coupling_counts_every_part_below_it_twice():
+	var pays := func(part: ComboPart) -> float: return _score_at(THREE_PAIRS, TRIO, {THREE_PAIRS: ComboPart.coupling(), PAIR: part})
+	assert_eq(pays.call(null), _pays(THREE_PAIRS, TRIO_EYES), "allein nichts")
+	assert_eq(pays.call(_counter(2)), _pays(THREE_PAIRS, TRIO_EYES, 0, 6), "+3 Mult zweimal")
+	assert_eq(pays.call(ComboPart.high_voltage_tube()), _pays(THREE_PAIRS, TRIO_EYES) * 9, "zwei Schläge ×3")
+	assert_eq(pays.call(ComboPart.relay()), _pays(THREE_PAIRS, TRIO_EYES + 10), "der Kopf zündet zweimal mehr")
+	var layout := Pyramid.layout({THREE_PAIRS: ComboPart.coupling(), PAIR: _counter(0)})
+	var steps := ComboPartEffects.combo_steps(ComboPartEffects.lit_sockets(layout, THREE_PAIRS))
 	assert_eq(steps.size(), 2, "je Zählung ein Schritt")
-	assert_eq(int(steps[1]["slot"]), 1)
+	assert_eq(Vector2i(steps[1]["row"], steps[1]["slot"]), ComboRows.home_of(PAIR))
 
-func test_only_one_coupling_counts_per_row():
-	var layout := {UPPER: [ComboPart.coupling(), ComboPart.coupling(), _counter(0)]}
-	assert_eq(ComboPartEffects.combo_steps(layout, UPPER).size(), 2, "zwei Kopplungen zählen wie eine")
-	assert_eq(ComboPartEffects.weight(layout[UPPER], layout[UPPER][0]), 1, "eine Kopplung verstärkt keine andere")
-
-func test_coupling_stays_in_its_own_row():
-	var layout := {UPPER: [_counter(2), null, null], ROW: [ComboPart.coupling(), null]}
-	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), _ids([]), false, _m(["", ""]), layout), 40)
+func test_coupling_reaches_neither_up_nor_sideways():
+	assert_eq(_score_at(THREE_PAIRS, TRIO, {THREE_PAIRS: _counter(2), PAIR: ComboPart.coupling()}), _pays(THREE_PAIRS, TRIO_EYES, 0, 3))
+	assert_eq(_score_at(THREE_PAIRS, TRIO, {TWO_PAIR: _counter(2), PAIR: ComboPart.coupling()}), _pays(THREE_PAIRS, TRIO_EYES, 0, 3))
 
 func test_coupling_doubles_money_and_growth():
 	var counter := ComboPart.counter_part()
-	run.combo_parts[UPPER] = [ComboPart.coupling(), ComboPart.coin_validator(), counter]
+	run.combo_parts = Pyramid.layout({THREE_PAIRS: ComboPart.coupling(), TWO_PAIR: ComboPart.coin_validator(), PAIR: counter})
 	run.money = 0
-	assert_eq(run.book_combo_scored(DiceScoring.FULL_HOUSE), 2 * (2 + 1), "gekoppelt, je Zählung 2 und 1 der Reihe")
-	assert_eq(counter.counter, 2 * 2, "das Zählwerk ebenso")
+	assert_eq(run.book_combo_scored(THREE_PAIRS), 2 * ComboPart.COIN_VALIDATOR_MONEY[0])
+	assert_eq(counter.counter, 2 * ComboPart.COUNTER_GROWTH[0], "das Zählwerk ebenso")
 
 func test_coin_validator_pays_when_booked():
-	assert_eq(_score([ComboPart.coin_validator()]), 40, "die Wertung bleibt unberührt")
+	assert_eq(_score(ComboPart.coin_validator()), _pays(PAIR, 10), "die Wertung bleibt unberührt")
 	for level in [1, 2, 3, 4, 5]:
-		run.combo_parts[ROW] = [_at(ComboPart.coin_validator(), level), null]
+		run.combo_parts = Pyramid.layout({PAIR: _at(ComboPart.coin_validator(), level)})
 		run.money = 0
-		var paid: int = [2, 3, 5, 8, 12][level - 1]
+		var paid: int = ComboPart.COIN_VALIDATOR_MONEY[level - 1]
 		assert_eq(run.book_combo_scored(PAIR), paid)
 		assert_eq(run.money, paid)
 
-func test_the_counter_grows_with_every_scoring_of_its_row():
+func test_the_counter_grows_with_every_light_that_hits_it():
 	for level in [1, 2, 3, 4, 5]:
 		var part := _at(ComboPart.counter_part(), level)
-		run.combo_parts[ROW] = [part, null]
+		var step: int = ComboPart.COUNTER_GROWTH[level - 1]
+		run.combo_parts = Pyramid.layout({PAIR: part})
 		run.book_combo_scored(PAIR)
-		assert_eq(part.counter, [1, 2, 3, 4, 6][level - 1])
-		run.book_combo_scored(DiceScoring.THREE_KIND)
-		assert_eq(part.counter, 2 * [1, 2, 3, 4, 6][level - 1], "jede Kombination der Reihe zählt")
+		assert_eq(part.counter, step)
+		run.book_combo_scored(THREE_PAIRS)
+		assert_eq(part.counter, 2 * step, "auch das Licht von oben zählt")
 		run.book_combo_scored(DiceScoring.FULL_HOUSE)
-		assert_eq(part.counter, 2 * [1, 2, 3, 4, 6][level - 1], "eine fremde Reihe nicht")
+		assert_eq(part.counter, 2 * step, "das eines Full House trifft ihn nicht")
 
 # --- Reihenfolge und Spiegel -----------------------------------------------------
 
-func test_each_combo_part_is_its_own_step_in_socket_order():
-	var layout := {UPPER: [_counter(2), ComboPart.series_terminal(), _counter(1)]}
-	var bd := ScoreBreakdown.build(DiceScoring.FOUR_KIND, _d([5, 5, 5, 5]), _ids([]), false, _m(["", "", "", ""]), layout)
+func test_each_combo_part_is_its_own_step_in_falling_order():
+	var by_key := {THREE_PAIRS: _counter(2), TWO_PAIR: ComboPart.series_terminal(), PAIR: _counter(1)}
+	var bd := ScoreBreakdown.build(THREE_PAIRS, _d(TRIO), _ids([]), false, _blank(6), Pyramid.layout(by_key))
 	var steps: Array = bd["part_steps"]
 	assert_eq(steps.size(), 3)
 	assert_eq(String(steps[0]["part_id"]), ComboPart.COUNTER)
-	assert_eq(int(steps[1]["slot"]), 1)
-	assert_eq(int(steps[1]["row"]), UPPER)
-	assert_eq(int(steps[2]["base_after"]), DiceScoring.points_for(DiceScoring.FOUR_KIND))
-	assert_almost_eq(float(steps[2]["mult_after"]), DiceScoring.mult_for(DiceScoring.FOUR_KIND) + 3.0 + 3 * 3.0 + 2.0, 0.0001)
+	assert_eq(steps.map(func(step: Dictionary) -> Vector2i: return Vector2i(step["row"], step["slot"])),
+		by_key.keys().map(ComboRows.home_of))
+	var own := DiceScoring.light_values({}, THREE_PAIRS)
+	assert_eq(int(steps[2]["base_after"]), own.x)
+	assert_almost_eq(float(steps[2]["mult_after"]), own.y + 3.0 + 3 * ComboPart.SERIES_TERMINAL_MULT[0] + 2.0, 0.0001)
 
 func test_each_crit_part_strikes_alone():
-	var parts := {ROW: [ComboPart.amplifier_tube(), ComboPart.amplifier_tube()]}
-	var steps: Array = _breakdown(parts)["part_crit_steps"]
-	assert_eq(steps.size(), 2, "zwei Röhren, zwei Schläge")
+	var bd := ScoreBreakdown.build(THREE_PAIRS, _d(TRIO), _ids([]), false, _blank(6),
+		Pyramid.layout({TWO_PAIR: ComboPart.amplifier_tube(), PAIR: ComboPart.amplifier_tube()}))
+	assert_eq((bd["part_crit_steps"] as Array).map(func(step: Dictionary) -> int: return step["slot"]),
+		[ComboRows.home_of(TWO_PAIR).y, ComboRows.home_of(PAIR).y], "zwei Röhren, zwei Schläge")
 
-func test_die_parts_name_their_sockets_in_the_firing():
-	var parts := {ROW: [ComboPart.counter_part(), ComboPart.solder_joint()]}
-	var step: Dictionary = _breakdown(parts)["die_steps"][0]
-	var firing: Dictionary = step["die_triggers"][0]["firings"][0]
-	assert_eq(firing["part_slots"], [1])
-	assert_eq(float(firing["charm_mult_add"]), 1.0)
+func test_die_parts_name_their_plates_in_the_firing():
+	var bd := ScoreBreakdown.build(THREE_PAIRS, _d(TRIO), _ids([]), false, _blank(6),
+		Pyramid.layout({THREE_PAIRS: ComboPart.coupling(), TWO_PAIR: ComboPart.counter_part(), PAIR: ComboPart.solder_joint()}))
+	var firing: Dictionary = bd["die_steps"][0]["die_triggers"][0]["firings"][0]
+	var plate := ComboRows.ORDER.find(PAIR)
+	assert_eq(firing["part_slots"], [plate, plate], "gekoppelt zweimal")
+	assert_eq(float(firing["charm_mult_add"]), 2.0)
 
 ## Alle Paare von Modulen in jeder Stufe: Schrittliste und Wertung enden gleich, auch mit losem Würfel.
 func test_breakdown_totals_match_scoring_with_parts():
@@ -211,12 +225,13 @@ func test_breakdown_totals_match_scoring_with_parts():
 				for part in [a, b]:
 					if part.has_levels():
 						part.level = level
-				var layout := {UPPER: [a, b, ComboPart.relay()], ROW: [_at(ComboPart.solder_joint(), 2), _counter(2)]}
+				var layout := Pyramid.layout({DiceScoring.FOUR_KIND_AND_PAIR: a, DiceScoring.THREE_KIND: b, DiceScoring.FOUR_KIND: ComboPart.relay(),
+					PAIR: _at(ComboPart.solder_joint(), 2), TWO_PAIR: _counter(2)})
 				var ctx := {DiceScoring.CTX_FIRST_HAND: true, DiceScoring.CTX_ENERGY: 5,
 					DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(layout)}
-				for key: String in [DiceScoring.FOUR_KIND, PAIR]:
-					var dice := _d([5, 5, 5, 5, 2])
-					var mats := _m(["", "", "", "", ""])
+				for key: String in [DiceScoring.FOUR_KIND_AND_PAIR, PAIR]:
+					var dice := _d([5, 5, 5, 5, 2, 2])
+					var mats := _blank(6)
 					var bd := ScoreBreakdown.build(key, dice, _ids([]), false, mats, layout, ctx)
 					if int(bd["merge_total"]) != DiceScoring.score_category(key, dice, _ids([]), false, mats, layout, ctx):
 						bad.append("%s: %s + %s" % [key, a.display_name, b.display_name])
@@ -224,19 +239,18 @@ func test_breakdown_totals_match_scoring_with_parts():
 
 func test_trigger_counts_match_between_scoring_and_take():
 	# Knochen wächst je Zündung: die Def muss genau dort landen, wo die Schrittliste endet.
-	for chip: Array in [[ComboPart.relay()], [ComboPart.output_stage()], [ComboPart.relay(), ComboPart.relay()],
-			[_at(ComboPart.relay(), 3), _at(ComboPart.output_stage(), 2)]]:
+	for part: ComboPart in [ComboPart.relay(), ComboPart.output_stage(), _at(ComboPart.relay(), 3), _at(ComboPart.output_stage(), 2)]:
 		var defs: Array[DieDefinition] = [DieDefinition.standard(), DieDefinition.standard()]
 		defs[0].faces[0] = 5
 		defs[1].faces[0] = 5
 		defs[0].set_face_material(0, DieMaterial.BONE)
 		defs[1].set_face_material(0, DieMaterial.BONE)
 		var mats := _m([DieMaterial.BONE, DieMaterial.BONE])
-		var bd := ScoreBreakdown.build(PAIR, _d([5, 5]), _ids([]), false, mats, {ROW: chip})
+		var bd := ScoreBreakdown.build(PAIR, _d([5, 5]), _ids([]), false, mats, Pyramid.layout({PAIR: part}))
 		var order: Array[int] = []
 		order.assign(bd["eye_slots"])
 		MaterialEffects.apply_take_effects(defs, _d([0, 0]), mats, _d([0, 1]), _ids([]), -1, {},
-			order, false, [] as Array[int], 0, 0, [] as Array[DieDefinition], _d([0, 1]), 0, chip)
+			order, false, [] as Array[int], 0, 0, [] as Array[DieDefinition], _d([0, 1]), 0, [part])
 		for step: Dictionary in bd["die_steps"]:
 			var slot: int = step["slot"]
 			var groups: Array = step["die_triggers"]
@@ -265,18 +279,19 @@ func test_install_on_an_occupied_socket_swaps():
 
 func test_install_refuses_a_missing_socket():
 	run.stash_part(ComboPart.starter())
-	assert_false(run.install_pending_part(ROW, 5), "eine Reihe hat fünf Plätze")
+	assert_false(run.install_pending_part(ROW, 4), "die unterste Ebene hat vier Plätze")
+	assert_false(run.install_pending_part(0, 1), "die Spitze einen")
 	assert_false(run.install_pending_part(-1, 0))
 	assert_false(run.install_pending_part(ComboRows.ROWS, 0))
-	assert_true(run.install_pending_part(0, 4), "die oberste hat fünf")
+	assert_true(run.install_pending_part(0, 0))
 
-func test_move_swaps_between_rows():
+func test_move_swaps_between_levels():
 	run.combo_parts[UPPER] = [ComboPart.starter(), null, null]
 	run.combo_parts[ROW] = [ComboPart.relay(), null]
 	assert_true(run.move_part(UPPER, 0, ROW, 0))
 	assert_eq((run.parts_of(UPPER)[0] as ComboPart).id, ComboPart.RELAY)
 	assert_eq((run.parts_of(ROW)[0] as ComboPart).id, ComboPart.STARTER)
-	assert_true(run.move_part(UPPER, 0, UPPER, 2), "innerhalb einer Reihe")
+	assert_true(run.move_part(UPPER, 0, UPPER, 2), "innerhalb einer Ebene")
 	assert_null(run.parts_of(UPPER)[0])
 	assert_eq((run.parts_of(UPPER)[2] as ComboPart).id, ComboPart.RELAY)
 
@@ -286,10 +301,9 @@ func test_move_respects_the_edit_window():
 	assert_false(run.move_part(ROW, 1, ROW, 0), "ein leerer Platz hat nichts umzustecken")
 
 func test_a_longer_layout_closes_up():
-	assert_eq([0, 1, 2, 3].map(func(r: int) -> int: return run.socket_count(r)), [5, 5, 5, 5])
 	run.combo_parts[ROW] = [ComboPart.starter(), null, null, null, null, ComboPart.relay()]
 	var fitted := run.parts_of(ROW)
-	assert_eq(fitted.size(), 5, "eine längere Belegung rückt zusammen")
+	assert_eq(fitted.size(), 4, "eine längere Belegung rückt zusammen")
 	assert_eq(ComboPartEffects.part_count(fitted), 2, "nichts geht verloren, solange Platz ist")
 
 func test_can_place_counts_the_waiting_parts():

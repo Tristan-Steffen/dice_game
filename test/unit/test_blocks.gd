@@ -50,7 +50,6 @@ func test_swap_pool_refuses_bad_indices() -> void:
 func _begin() -> void:
 	engine.begin_stage()
 	Drive.strip(run)
-	Drive.set_goal(run, 1000000000)
 
 func _sixes(count: int) -> Array:
 	var values: Array = []
@@ -70,11 +69,11 @@ func test_every_block_plays_all_its_uses_in_any_order() -> void:
 		assert_false(engine.choose_block((block + 1) % GameRun.BLOCK_COUNT), "in der Hand steht der Block fest")
 		for k in 6:
 			assert_same(engine.active[k], run.owned_pool[block * 6 + k])
-		engine.take(engine.best_selection(), hands % 3)
+		engine.take(engine.best_selection())
 		hands += 1
 	assert_eq(hands, 6)
 	assert_eq(hands, GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK)
-	assert_eq(run.stage.phase, Stage.Phase.WON, "eine freie Etappe endet mit der letzten Hand")
+	assert_eq(run.stage.phase, Stage.Phase.WON, "eine Etappe am Turm endet mit der letzten Hand")
 
 func test_a_block_stays_chosen_until_its_uses_are_gone() -> void:
 	_fixed_pool(_sixes(GameRun.POOL_SIZE))
@@ -82,7 +81,7 @@ func test_a_block_stays_chosen_until_its_uses_are_gone() -> void:
 	engine.choose_block(2)
 	for left in range(GameRun.USES_PER_BLOCK - 1, -1, -1):
 		engine.throw()
-		engine.take(engine.best_selection(), 0)
+		engine.take(engine.best_selection())
 		assert_eq(run.uses_left(2), left)
 		assert_eq(run.chosen_block, 2 if left > 0 else -1)
 	assert_false(engine.choose_block(2), "aufgebraucht")
@@ -103,7 +102,7 @@ func test_playing_a_stage_never_changes_the_pool_order() -> void:
 		elif engine.best_selection().is_empty() or guard % 3 == 0:
 			engine.throw([] as Array[int])
 		else:
-			engine.take(engine.best_selection(), 0)
+			engine.take(engine.best_selection())
 	assert_true(engine.stage_over())
 	for i in before.size():
 		assert_same(run.owned_pool[i], before[i], "Sitz %d" % i)
@@ -114,8 +113,8 @@ func test_the_boomerang_keeps_the_use_on_the_first_taken_hand_only() -> void:
 	_begin()
 	engine.choose_block(1)
 	engine.throw()
-	assert_eq(engine.take(engine.best_selection(), 0)["booking"]["refunded_by"], Charm.RECYCLING)
+	assert_eq(engine.take(engine.best_selection())["booking"]["refunded_by"], Charm.RECYCLING)
 	assert_eq(run.uses_left(1), GameRun.USES_PER_BLOCK)
 	engine.throw()
-	assert_eq(engine.take(engine.best_selection(), 0)["booking"]["refunded_by"], "")
+	assert_eq(engine.take(engine.best_selection())["booking"]["refunded_by"], "")
 	assert_eq(run.uses_left(1), GameRun.USES_PER_BLOCK - 1)
